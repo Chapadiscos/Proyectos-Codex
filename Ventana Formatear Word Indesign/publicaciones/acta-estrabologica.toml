@@ -129,7 +129,7 @@ autor_comentario    = "Comentarios/Autor Comentario"
 texto               = "Comentarios/Texto Comentarios"
 texto_vineta        = "Comentarios/Texto Comentarios"
 texto_ideas         = "Comentarios/Texto Comentarios"
-titulo_bibliografia = "Comentarios/Titulo Bibliografia"   # como Ladillo 1, sin mayúsculas (así va en la revista)
+titulo_bibliografia = "Comentarios/Ladillo Bibliografia Comentarios"   # como Ladillo 1, sin mayúsculas (así va en la revista)
 ladillo_comentario  = "Comentarios/Ladillo Comentario\\/Resumen"   # «Resumen», «Comentario(s)»: Texto Comentarios con 2,38 mm antes (un cuarto del Ladillo 1) y nada después (la barra del nombre, «\\/»)
 
 [secciones.comentarios.reglas]
