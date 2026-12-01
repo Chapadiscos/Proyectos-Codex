@@ -17,6 +17,23 @@ maquetado = "/Users/jose/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2
 carpeta = "/Volumes/MACLINE SERVER/ESTRABOLOGIA/REVISTA ACTA ESTRABOLOGICA"
 numero  = 'ACTA ESTRABOLOGICA \d{4} N\.\s*\d+'
 
+# Foliación del número («Preparar número…» en la app, preparar_numero.py): sigue de un número
+# al siguiente y vuelve a empezar cada año. En el N.1 el contenido empieza en la 6 (portada,
+# junta, staff y sumario son la 1–5, con el prefijo «Pri»); en el N.2, en la siguiente a la
+# última del N.1. La sección del contenido es la 2.ª del documento. Las variables salen del
+# nombre de la carpeta: «ACTA ESTRABOLOGICA 2026 N.2» → Numero 2, Meses Julio-Diciembre, Año 2026,
+# Volumen LV (el 55 en 2026; uno más cada año).
+[numero]
+patron            = 'ACTA ESTRABOLOGICA (?P<anio>\d{4}) N\.\s*(?P<numero>\d+)'
+anterior          = "ACTA ESTRABOLOGICA {anio} N.{numero}"   # carpeta del número anterior
+documento         = "Acta Estrabologica*.indd"               # su .indd, dentro de esa carpeta
+inicio_primero    = 6
+seccion_contenido = 2
+meses             = ["Enero-Junio", "Julio-Diciembre"]
+volumen           = 55
+volumen_anio      = 2026
+variables         = { numero = "Numero", meses = "Meses", anio = "Año", volumen = "Volumen" }
+
 [parrafo]
 capitulo_titulo     = "Portadilla/Titulo español"
 autores             = "Portadilla/Autores"
