@@ -1253,6 +1253,15 @@ def _cabecera_comentarios(elementos, comentarista):
                 e.datos['lista'] = None
                 res.append(e)
             refs[-1].datos['fin_bibliografia'] = True     # su espacio después ([reglas] espacio_tras_bibliografia)
+    # Separación entre artículos: espacio antes del título de cada artículo (salvo el primero del
+    # comentarista) y del comentarista (icml no lo pone en el primero de la sección ni deja el
+    # espacio después de una bibliografía que vaya justo delante: se sumarían).
+    primero = True
+    for e in res:
+        if e.papel == 'comentarista' or (e.papel == 'titulo_comentario' and not primero):
+            e.datos['espacio_antes'] = True
+        if e.papel == 'titulo_comentario':
+            primero = False
     # Lo que no lleva texto (imágenes, tablas) va detrás del párrafo que en el Word iba antes
     vistos = set(id(e) for e in res)
     orden = {id(e): k for k, e in enumerate(elementos)}

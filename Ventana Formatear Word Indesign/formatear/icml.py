@@ -240,6 +240,10 @@ class Generador:
         cc = self.conf.get('citas', {})
         partes, anterior = [], None
         visibles = [e for e in elementos if e.papel not in FUERA_DEL_TEXTO]
+        # Un párrafo con espacio antes (Comentarios de Acta): el de delante no suma su espacio después
+        for k in range(1, len(visibles)):
+            if visibles[k].datos.get('espacio_antes'):
+                visibles[k - 1].datos.pop('fin_bibliografia', None)
         for k, e in enumerate(visibles):
             trozos = e.trozos
             if e.papel not in SIN_CITAS:
@@ -271,6 +275,9 @@ class Generador:
                 attrs += ' SpaceBefore="0"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
+            entre = self.conf.get('reglas', {}).get('espacio_entre_articulos')
+            if e.datos.get('espacio_antes') and entre is not None and k > 0:
+                attrs += ' SpaceBefore="%s"' % entre        # en puntos; no en el primero de la sección
             tras_bib = self.conf.get('reglas', {}).get('espacio_tras_bibliografia')
             if e.datos.get('fin_bibliografia') and tras_bib is not None:
                 attrs += ' SpaceAfter="%s"' % tras_bib       # en puntos
