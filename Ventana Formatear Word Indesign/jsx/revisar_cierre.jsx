@@ -148,8 +148,10 @@
             var c = C.vistas[i], it = lb.add("item", String(i + 1));
             it.subItems[0].text = TIPOS[c.tipo];
             it.subItems[1].text = c.pagina;
-            var t = contexto(c);
-            it.subItems[2].text = t.length > 80 ? t.substring(0, 80) + "…" : t;
+            // El texto de alrededor se lee una vez (aplicar no cambia el texto): leerlo de todos en
+            // cada Aplicar era lo que más tardaba
+            if (c.lineaLista === undefined) { var t = contexto(c); c.lineaLista = t.length > 80 ? t.substring(0, 80) + "…" : t; }
+            it.subItems[2].text = c.lineaLista;
         }
         titulo.text = (C.doc ? C.doc.name + ": " : "") + C.todas.length + " cambios pendientes";
         if (C.vistas.length) lb.selection = Math.min(sel || 0, C.vistas.length - 1);
@@ -176,7 +178,28 @@
                                           : "La URL pasa a hipervínculo sin cambiar su formato y sin borde visible; la puntuación final queda fuera.";
         }
         try { var t = rango(c); app.select(t); t.showText(); } catch (e) {}
+        recuperarFoco();
     }
+
+    // Tras enseñar el texto en el documento, la ventana vuelve a estar delante: si no, el
+    // primer clic en un botón solo la activa
+    function recuperarFoco() { try { w.active = true; } catch (e) {} }
+
+    // Tras aplicar: fuera de la lista ese cambio y los enlaces que quedan dentro del enlace
+    // nuevo (el DOI de una URL ya enlazada). Aplicar no cambia el texto (solo el formato de un
+    // signo o un hipervínculo), así que no hace falta volver a buscar en todo el documento: eso
+    // tardaba varios segundos en cada Aplicar y la ventana no respondía.
+    function quitarHecho(c) {
+        var cl = clave(c), quedan = [];
+        for (var i = 0; i < C.todas.length; i++) {
+            var x = C.todas[i];
+            if (x === c) continue;
+            if (c.tipo != "puntuacion" && x.tipo != "puntuacion" && clave(x) == cl && x.ini < c.ini + c.len && c.ini < x.ini + x.len) continue;
+            quedan.push(x);
+        }
+        C.todas = quedan;
+    }
+    function clave(c) { if (c.clave === undefined) try { c.clave = c.cont.toSpecifier(); } catch (e) { c.clave = ""; } return c.clave; }
 
     function rehacerFiltro(anterior) {
         var cuenta = {}, orden = ["puntuacion", "url", "doi"];
@@ -222,8 +245,9 @@
         var i = lb.selection.index, c = C.vistas[i];
         try { enUnPaso("Cierre: " + TIPOS[c.tipo], function () { aplicarCierre(C.doc, c); }); }
         catch (e) { alert("No se pudo hacer el cambio: " + e); return; }
-        // Se vuelve a buscar todo (al enlazar una URL, el DOI que contuviera ya no sale)
-        C.cargar(i);
+        quitarHecho(c);
+        rehacerFiltro(tipoElegido());
+        rellenar(i);
     };
     bOmitir.onClick = function () {
         if (!lb.selection) return;
