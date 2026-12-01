@@ -107,6 +107,8 @@ guion        = "–"
 [reglas]
 quitar_filiaciones  = true
 negritas_con_vineta = "auto"
+# El párrafo que presenta una lista («…varios factores:») va pegado a la primera viñeta
+pegar_a_vinetas     = true
 
 
 # ---- Secciones ---------------------------------------------------------------

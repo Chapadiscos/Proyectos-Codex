@@ -244,6 +244,12 @@ class Generador:
         for k in range(1, len(visibles)):
             if visibles[k].datos.get('espacio_antes'):
                 visibles[k - 1].datos.pop('fin_bibliografia', None)
+        # [reglas] pegar_a_vinetas: el párrafo que presenta una lista va pegado a la primera
+        # viñeta (sin espacio después)
+        if self.conf.get('reglas', {}).get('pegar_a_vinetas'):
+            for k in range(len(visibles) - 1):
+                if visibles[k + 1].papel in ('vineta', 'lista_num') and visibles[k].papel not in ('vineta', 'lista_num'):
+                    visibles[k].datos['sin_espacio_despues'] = True
         for k, e in enumerate(visibles):
             trozos = e.trozos
             if e.papel not in SIN_CITAS:
