@@ -145,6 +145,9 @@ espacio_entre_articulos = 27
 # Espacio después de la última referencia de una bibliografía que no lleva detrás otro artículo
 # ni otro comentarista (la última de la sección); si lo llevan, ya separa su espacio antes.
 espacio_tras_bibliografia = 27
+# Espacio después de la última viñeta de una lista cuando sigue texto (no un ladillo), en puntos:
+# 13,5 pt = 4,7625 mm, el espacio después de «Texto Comentarios»
+espacio_tras_vinetas = 13.5
 
 # Nombre completo de cada comentarista: la clave son palabras del nombre de su Word
 # («Dra Dorado López.docx» → «Dorado»), sin importar tildes ni mayúsculas. Si llega un Word

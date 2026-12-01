@@ -251,6 +251,16 @@ class Generador:
             for k in range(len(visibles) - 1):
                 if visibles[k + 1].papel in ('vineta', 'lista_num') and visibles[k].papel not in ('vineta', 'lista_num'):
                     visibles[k].datos['sin_espacio_despues'] = True
+        # [reglas] espacio_tras_vinetas (en puntos): la última viñeta de una lista se separa del
+        # texto que sigue; no si lo que sigue es un ladillo o un párrafo con su propio espacio antes
+        tras_vin = self.conf.get('reglas', {}).get('espacio_tras_vinetas')
+        if tras_vin is not None:
+            separa_solo = set(NIVEL_LADILLO) | {'ladillo_comentario', 'comentarista', 'titulo_comentario'}
+            for k in range(len(visibles) - 1):
+                a, b = visibles[k], visibles[k + 1]
+                if (a.papel in ('vineta', 'lista_num') and b.papel not in LISTA
+                        and b.papel not in separa_solo and not b.datos.get('espacio_antes')):
+                    a.datos['espacio_tras_lista'] = tras_vin
         for k, e in enumerate(visibles):
             trozos = e.trozos
             if e.papel not in SIN_CITAS:
@@ -285,6 +295,8 @@ class Generador:
                 attrs += ' NumberingContinue="false"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
+            elif e.datos.get('espacio_tras_lista') is not None:
+                attrs += ' SpaceAfter="%s"' % e.datos['espacio_tras_lista']     # en puntos
             entre = self.conf.get('reglas', {}).get('espacio_entre_articulos')
             if e.datos.get('espacio_antes') and entre is not None and k > 0:
                 attrs += ' SpaceBefore="%s"' % entre        # en puntos; no en el primero de la sección
