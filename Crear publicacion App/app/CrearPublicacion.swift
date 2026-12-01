@@ -185,6 +185,38 @@ struct Partes: Decodable {
     }
 }
 
+/// Sección de una publicación ([secciones.<clave>] del .toml: Acta Estrabológica)
+struct SeccionPublicacion: Decodable, Hashable {
+    let clave: String
+    let nombre: String
+    let maqueta: String?
+
+    /// Las secciones del .toml (con el Python del motor, que trae tomllib); vacío si no tiene
+    static func leer(_ toml: String) -> [SeccionPublicacion] {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: python)
+        p.arguments = ["-I", "-c", "import tomllib,json,sys; s=tomllib.load(open(sys.argv[1],'rb')).get('secciones',{}); print(json.dumps([{'clave':k,'nombre':v.get('nombre',k),'maqueta':v.get('maqueta')} for k,v in s.items()]))", toml]
+        let salida = Pipe()
+        p.standardOutput = salida
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return [] }
+        let datos = salida.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (try? JSONDecoder().decode([SeccionPublicacion].self, from: datos)) ?? []
+    }
+
+    /// La que encaja con el nombre de la carpeta de los Word («Comentarios Literatura» →
+    /// comentarios): alguna palabra de su clave o su nombre, sin tildes ni mayúsculas
+    static func propuesta(_ lista: [SeccionPublicacion], carpeta: String) -> SeccionPublicacion? {
+        func palabras(_ x: String) -> Set<String> {
+            Set(x.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 })
+        }
+        let c = palabras(carpeta)
+        return lista.first { !palabras($0.clave + " " + $0.nombre).isDisjoint(with: c) }
+    }
+}
+
 struct SeccionDoc: Identifiable {
     let id = UUID()
     let documento: String
@@ -860,11 +892,13 @@ final class Taller: ObservableObject {
         importacion = Importacion(nombre: nombre, words: words)
     }
 
-    func confirmarImportacion(_ i: Importacion) {
+    func confirmarImportacion(_ i: Importacion, seccion: SeccionPublicacion? = nil) {
+        if let seccion { UserDefaults.standard.set(seccion.clave, forKey: "seccion:" + publicacion) }
         let titulo = "Importando «\(i.nombre)»" + (i.words.count > 1 ? " (\(i.words.count) Word)" : "") +
-            " con «\(publicacionActual?.nombre ?? "")»"
+            " con «\(publicacionActual?.nombre ?? "")»" + (seccion.map { " · \($0.nombre)" } ?? "")
         ejecutar(.galerada, titulo, accion: "Galerada montada", documento: i.nombre + ".indd",
-                 programa: "importar.py", args: i.words.map(\.path) + ["--publicacion", publicacion]) { [weak self] ok in
+                 programa: "importar.py",
+                 args: i.words.map(\.path) + ["--publicacion", publicacion] + (seccion.map { ["--seccion", $0.clave] } ?? [])) { [weak self] ok in
             guard ok, let self else { return }
             self.destino = .documento(i.nombre + ".indd")
             // Galerada nueva: el recorrido del capítulo empieza de cero
@@ -1881,11 +1915,28 @@ struct HojaSeccion: View {
 struct HojaImportar: View {
     @ObservedObject var taller: Taller
     let importacion: Importacion
+    @State private var secciones: [SeccionPublicacion] = []
+    @State private var seccion: SeccionPublicacion?
     @Environment(\.dismiss) private var cerrar
+
+    /// Las secciones de la publicación elegida y la propuesta: la que encaja con la carpeta de
+    /// los Word o, si no, la última usada con esta publicación
+    private func cargarSecciones() {
+        let toml = taller.publicacion, carpeta = importacion.nombre
+        Task {
+            let lista = await Task.detached { SeccionPublicacion.leer(toml) }.value
+            guard toml == taller.publicacion else { return }
+            let ultima = UserDefaults.standard.string(forKey: "seccion:" + toml)
+            secciones = lista
+            seccion = SeccionPublicacion.propuesta(lista, carpeta: carpeta)
+                ?? lista.first { $0.clave == ultima } ?? lista.first
+        }
+    }
 
     var body: some View {
         let color = Seccion.galerada.color
-        let maqueta = taller.publicacionActual.flatMap { taller.datos($0).maqueta }
+        let maqueta = seccion?.maqueta.map { motor.appendingPathComponent($0) }
+            ?? taller.publicacionActual.flatMap { taller.datos($0).maqueta }
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 ZStack {
@@ -1914,6 +1965,14 @@ struct HojaImportar: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: 320)
+                if !secciones.isEmpty {
+                    Rotulo("Sección")
+                    Picker("", selection: $seccion) {
+                        ForEach(secciones, id: \.self) { s in Text(s.nombre).tag(Optional(s)) }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 320)
+                }
                 Label(maqueta.map { "Maqueta: " + $0.lastPathComponent } ?? "Esta publicación no tiene maqueta",
                       systemImage: maqueta == nil ? "exclamationmark.triangle.fill" : "rectangle.split.2x1")
                     .font(.system(size: 11.5))
@@ -1928,15 +1987,21 @@ struct HojaImportar: View {
                 Spacer()
                 Button("Cancelar", role: .cancel) { cerrar() }.keyboardShortcut(.cancelAction)
                 Button("Importar con «\(taller.publicacionActual?.nombre ?? "")»") {
-                    taller.confirmarImportacion(importacion)
+                    taller.confirmarImportacion(importacion, seccion: secciones.isEmpty ? nil : seccion)
                     cerrar()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(taller.publicacionActual == nil)
+                .disabled(taller.publicacionActual == nil || !secciones.isEmpty && seccion == nil)
             }
         }
         .padding(22)
         .frame(width: 520)
+        .onAppear { cargarSecciones() }
+        .onChange(of: taller.publicacion) { _ in
+            secciones = []
+            seccion = nil
+            cargarSecciones()
+        }
     }
 }
 
