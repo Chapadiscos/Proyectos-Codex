@@ -4,6 +4,7 @@
 // - Aceptar: hace esa corrección (un paso de deshacer). Solo se cambian los caracteres que
 //   cambian, así el resto conserva su formato (la cursiva dentro de unas comillas, por ejemplo).
 //   La ventana se queda en la corrección hecha, seleccionada en el documento, hasta pulsar Siguiente.
+// - Aceptar y buscar siguiente: la hace y pasa directamente a la próxima.
 // - Omitir: la deja como está; no vuelve a salir mientras la ventana siga abierta.
 // - Aceptar todas: las de la lista (todas o las de la regla elegida), en un paso de deshacer.
 // El «después» se calcula con la misma búsqueda GREP en un documento oculto: es exactamente lo
@@ -305,6 +306,8 @@
     var hueco = gBot.add("group"); hueco.alignment = ["fill", "center"];
     var bAceptar = gBot.add("button", undefined, "Aceptar");
     bAceptar.helpTip = "Hace esta corrección (un Cmd+Z la deshace) y la enseña hecha; Siguiente pasa a la próxima";
+    var bAceptarSig = gBot.add("button", undefined, "Aceptar y buscar siguiente");
+    bAceptarSig.helpTip = "Hace esta corrección (un Cmd+Z la deshace) y pasa directamente a la próxima";
     var bOmitir = gBot.add("button", undefined, "Omitir");
     bOmitir.helpTip = "La deja como está y pasa a la siguiente";
     var bTodas = gBot.add("button", undefined, "Aceptar todas");
@@ -358,7 +361,7 @@
         var it = lb.selection;
         pCmp.text = "Corrección";
         C.proxima = undefined;
-        bAceptar.enabled = bOmitir.enabled = bAnt.enabled = bSig.enabled = !!it;
+        bAceptar.enabled = bAceptarSig.enabled = bOmitir.enabled = bAnt.enabled = bSig.enabled = !!it;
         bTodas.enabled = C.vistas && C.vistas.length > 0;
         if (!it) { antes.text = despues.text = regla.text = ""; return; }
         var c = C.vistas[it.index];
@@ -377,7 +380,7 @@
             var nuevo = null, error = "";
             try { nuevo = calcular(c); } catch (e) { error = ": " + e; }
             despues.text = nuevo === null ? "(no se ha podido calcular" + error + "; pulsa Actualizar)" : contexto(c, nuevo);
-            bAceptar.enabled = nuevo !== null;
+            bAceptar.enabled = bAceptarSig.enabled = nuevo !== null;
         }
         try {
             var t = c.tipo == "ladillos" ? c.cont.characters[c.ini2].paragraphs[0] : rango(c);
@@ -396,7 +399,7 @@
         C.rellenando = true;
         lb.selection = null;
         C.rellenando = false;
-        bAceptar.enabled = bOmitir.enabled = bAnt.enabled = false;
+        bAceptar.enabled = bAceptarSig.enabled = bOmitir.enabled = bAnt.enabled = false;
         bSig.enabled = C.vistas.length > 0;
         C.proxima = Math.min(proxima, C.vistas.length - 1);
         pCmp.text = "Corrección hecha";
@@ -466,7 +469,9 @@
         if (lb.selection && lb.selection.index < C.vistas.length - 1) lb.selection = lb.selection.index + 1;
     };
 
-    bAceptar.onClick = function () {
+    // verHecha: la ventana se queda en la corrección hecha (Aceptar) o pasa a la próxima
+    // (Aceptar y buscar siguiente)
+    function aceptar(verHecha) {
         if (!lb.selection) return;
         var i = lb.selection.index, c = C.vistas[i], textoAntes = antes.text, previas = {};
         for (var k = 0; k < C.todas.length; k++) {
@@ -478,9 +483,12 @@
         // Solo se vuelve a buscar en el párrafo corregido (ver rebuscarParrafo); la ventana se
         // queda en la hecha y «Siguiente» lleva a la próxima.
         if (c.tipo != "ladillos") rebuscarParrafo(c, previas);
-        seguir(i);
-        mostrarHecha(c, textoAntes, i);
-    };
+        seguir(i);                      // la lista sin la hecha: en «i» queda la próxima
+        if (verHecha) mostrarHecha(c, textoAntes, i);
+        else if (!C.vistas.length) regla.text = "✓ " + c.regla.nombre + ". No queda ninguna: pulsa «Terminar».";
+    }
+    bAceptar.onClick = function () { aceptar(true); };
+    bAceptarSig.onClick = function () { aceptar(false); };
     bOmitir.onClick = function () {
         if (!lb.selection) return;
         var i = lb.selection.index, c = C.vistas[i], quedan = [];
@@ -540,7 +548,7 @@
     C.lista = lb;
     C.calcular = calcular; C.repartir = repartir;
     C.campos = { filtro: filtro, antes: antes, despues: despues, regla: regla, titulo: titulo };
-    C.botones = { anterior: bAnt, siguiente: bSig, aceptar: bAceptar, omitir: bOmitir, todas: bTodas,
+    C.botones = { anterior: bAnt, siguiente: bSig, aceptar: bAceptar, aceptarSiguiente: bAceptarSig, omitir: bOmitir, todas: bTodas,
                   terminar: bTerminar, actualizar: bActualizar };
     C.destruir = function () { try { w.close(); } catch (e) {} cerrarBorrador(); $.global.revisarCorrecciones = null; };
     C.cargar();
