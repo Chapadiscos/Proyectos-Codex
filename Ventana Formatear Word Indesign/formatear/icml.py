@@ -280,6 +280,9 @@ class Generador:
             # (norma para todas las publicaciones)
             if anterior is not None and NIVEL_LADILLO.get(e.papel, 0) > NIVEL_LADILLO.get(anterior.papel, 9):
                 attrs += ' SpaceBefore="0"'
+            # Cada bibliografía empieza en 1 (varias en un documento: los comentarios de Acta)
+            if e.papel == 'bibliografia' and (k == 0 or visibles[k - 1].papel != 'bibliografia'):
+                attrs += ' NumberingContinue="false"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
             entre = self.conf.get('reglas', {}).get('espacio_entre_articulos')
