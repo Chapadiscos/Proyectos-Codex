@@ -595,6 +595,27 @@ final class Taller: ObservableObject {
         }
     }
 
+    /// Las páginas del documento elegido (una sección de la revista) al .indd del número de su
+    /// carpeta (llevar_al_numero.py): primero el resumen, que incluye la foliación del número, y
+    /// si se confirma, se aplica (un Cmd+Z en el número, sin guardar)
+    func llevarAlNumero() {
+        guard let ruta = rutaDestino, let nombre = nombreDestino else {
+            aviso = Aviso(titulo: "Elige el documento", texto: "Elige en «Documento» la sección maquetada (guardada en la carpeta del número).")
+            return
+        }
+        let args = [ruta, "--publicacion", publicacion]
+        ejecutar(.cierre, "Llevar «\(nombre)» al número", accion: "Revisado para llevar al número", documento: nombre,
+                 programa: "llevar_al_numero.py", args: args) { [weak self] ok in
+            guard ok, let self, let texto = self.ejecuciones.last?.texto else { return }
+            self.pregunta = Pregunta(titulo: "¿Llevar «\(nombre)» al número?",
+                                     texto: texto + "\n\nSe hace en el .indd del número (abierto o se abre) y no se guarda: un Cmd+Z lo deshace todo.",
+                                     boton: "Llevar al número") { [weak self] in
+                self?.ejecutar(.cierre, "Llevando «\(nombre)» al número", accion: "Llevado al número", documento: nombre,
+                               programa: "llevar_al_numero.py", args: args + ["--aplicar"])
+            }
+        }
+    }
+
     func elegirMaquetado() {
         let panel = NSOpenPanel()
         panel.title = "Elige el último InDesign maquetado de la publicación (no se modifica: se trabaja con una copia)"
@@ -1572,6 +1593,11 @@ struct TarjetaSeccion: View {
                        color: color) { taller.cierre(aplicar: false) }
                 Accion(icono: "checkmark.seal.fill", titulo: "Finalizar capítulo", detalle: "Aplica el cierre (Cmd+Z lo deshace)",
                        color: color, principal: true, hecho: taller.hecho(.cierre, taller.nombreDestino)) { taller.cierre(aplicar: true) }
+                if taller.tieneNumero {
+                    Accion(icono: "arrow.right.doc.on.clipboard", titulo: "Llevar al número…",
+                           detalle: "Cambia las páginas de esta sección en el .indd del número por las de este documento (y prepara su foliación)",
+                           color: color, enInDesign: true) { taller.llevarAlNumero() }
+                }
             }
         }
     }
