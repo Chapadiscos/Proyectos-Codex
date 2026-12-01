@@ -17,11 +17,14 @@
 // - Cornisa de la sección: en la galerada va en la maestra; en el número, como marco en cada
 //   página interior (así está en la revista).
 // - Foliación y variables: la primera sección del contenido empieza en preparar.inicio y las
-//   demás siguen; variables del número.
+//   demás siguen; variables del número. El contenido tiene que empezar en una página del mismo
+//   lado que su número: si el número anterior acaba en par (42 → 43, impar) y las páginas
+//   comunes son impares (5), va una página en blanco detrás de ellas (y se quita si sobra).
 // Con «aplicar», todo en un paso de deshacer sobre el número abierto (o se abre), sin guardar.
 
 var ARGS = arguments;
 var ETIQUETA = "seccion";
+var BLANCA = "pagina_blanca";   // etiqueta de la página en blanco detrás de las comunes
 
 function leerJSON(ruta) {
     var f = File(ruta);
@@ -137,7 +140,13 @@ function diferenciasDeEstilos(n, g) {
             hay.push({ clave: c, ini: ini, fin: fin });
         }
         var comunes = hay.length ? hay[0].ini : n.pages.length;
-        if (!hay.length && datos.paginas_comunes && n.pages.length > datos.paginas_comunes)
+        // Página en blanco detrás de las comunes: la marcada o, si alguien la puso a mano, una
+        // página vacía justo detrás de las comunes
+        var pc = datos.paginas_comunes || comunes, blanca = null;
+        for (var i = 0; i < comunes; i++) if (n.pages[i].extractLabel(BLANCA)) blanca = n.pages[i];
+        if (!blanca && comunes == pc + 1 && !n.pages[pc].allPageItems.length) blanca = n.pages[pc];
+        var hacenFalta = (pc + 1) % 2 != datos.preparar.inicio % 2;     // ¿empezaría en el lado contrario?
+        if (!hay.length && datos.paginas_comunes && n.pages.length > datos.paginas_comunes + (blanca ? 1 : 0))
             return "ERROR: «" + n.name + "» tiene " + n.pages.length + " páginas y ninguna sección llevada con la app: el número tiene que empezar " +
                    "solo con las " + datos.paginas_comunes + " páginas comunes (portada, junta, staff y sumario)";
         var viejas = [], anterior = null, misma = null;
@@ -159,6 +168,10 @@ function diferenciasDeEstilos(n, g) {
         if (misma) o.push("«" + nombres[clave] + "» ya está (págs. «" + n.pages[misma.ini].name + "»–«" + n.pages[misma.fin].name + "»): sus " +
                           viejas.length + " páginas se cambian por las " + g.pages.length + " de «" + g.name + "»");
         else o.push("«" + nombres[clave] + "» se coloca detrás de la página «" + (anterior ? n.pages.itemByID(anterior).name : "-") + "»: " + g.pages.length + " páginas de «" + g.name + "»");
+        if (hacenFalta && !blanca) o.push("Página en blanco detrás de las " + pc + " comunes: se añade (el contenido empieza en la " + pr.inicio +
+                                          ", impar: tiene que caer en página impar)");
+        else if (!hacenFalta && blanca) o.push("Página en blanco detrás de las comunes: se quita (el contenido empieza en la " + pr.inicio + ", par)");
+        else if (blanca) o.push("Página en blanco detrás de las comunes: ya está");
         o.push("Foliación: el contenido empieza en la " + pr.inicio + "; variables " + (function () { var a = []; for (var v in pr.variables) a.push(v + " = " + pr.variables[v]); return a.join(", "); })());
         o.push("Estilos de la galerada que se cargan en el número: " + (est.cambian.length ? est.cambian.length + " cambian (" + est.cambian.join(", ") + ")" : "ninguno cambia") +
                (est.nuevos.length ? "; " + est.nuevos.length + " nuevos (" + est.nuevos.join(", ") + ")" : ""));
@@ -176,6 +189,23 @@ function diferenciasDeEstilos(n, g) {
                 n.importStyles(ImportFormat.TEXT_STYLES_FORMAT, archivo, pisar);
                 n.importStyles(ImportFormat.TABLE_AND_CELL_STYLES_FORMAT, archivo, pisar);
                 n.importStyles(ImportFormat.OBJECT_STYLES_FORMAT, archivo, pisar);
+
+                // Página en blanco detrás de las comunes, si hace falta (o fuera, si sobra)
+                var ultimaComun = n.pages[pc - 1].getElements()[0];
+                if (hacenFalta && !blanca) {
+                    blanca = n.pages.add(LocationOptions.AFTER, ultimaComun);
+                    try { blanca.appliedMaster = NothingEnum.NOTHING; } catch (e) {}
+                } else if (!hacenFalta && blanca) {
+                    blanca.remove();
+                    blanca = null;
+                }
+                if (blanca) blanca.insertLabel(BLANCA, "1");
+                // Sin secciones delante, la nueva va detrás de las comunes (y de la blanca)
+                if (!misma) {
+                    var hayAntes = false;
+                    for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] < orden[clave]) hayAntes = true;
+                    if (!hayAntes) anterior = (blanca || ultimaComun).id;
+                }
 
                 // Páginas: delante del pliego que sigue a la página «anterior» («detrás de» un
                 // pliego los dejaría al revés)
