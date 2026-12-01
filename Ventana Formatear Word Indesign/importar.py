@@ -144,9 +144,42 @@ def convertir_doc(doc, destino_dir):
     return destino
 
 
-def preparar(docxs, conf, destino_dir, nombre):
+def carpeta_del_numero(docxs, conf):
+    """Revista con [salida] (Acta Estrabológica): el documento va a la carpeta del número en el
+    servidor. El número sale de la ruta de los Word (alguna carpeta de encima se llama como
+    «numero», p. ej. «ACTA ESTRABOLOGICA 2026 N.2») y la carpeta es <carpeta>/<ese nombre>.
+    None si la publicación no lo pide; error si no se encuentra."""
+    sal = conf.get('salida', {})
+    if not sal.get('carpeta'):
+        return None
+    d = os.path.dirname(os.path.abspath(docxs[0]))
+    while d != os.path.dirname(d):
+        if re.fullmatch(sal.get('numero', '.+'), os.path.basename(d), re.I):
+            destino = os.path.join(sal['carpeta'], os.path.basename(d))
+            if not os.path.isdir(destino):
+                sys.exit('No existe la carpeta del número en el servidor: %s' % destino)
+            return destino
+        d = os.path.dirname(d)
+    sys.exit('Los Word no están dentro de la carpeta de un número («%s»): no sé dónde guardar el documento'
+             % sal.get('numero', ''))
+
+
+def apartar_anterior(ruta):
+    """Si ya hay un documento con ese nombre (en la carpeta del número), a la Papelera."""
+    if not os.path.exists(ruta):
+        return
+    r = subprocess.run(['osascript', '-e', 'tell application "Finder" to delete (POSIX file %s as alias)' % texto_applescript(ruta)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('Ya existe %s y no lo he podido mandar a la Papelera: %s' % (ruta, r.stderr.strip()))
+    print('El documento anterior con ese nombre está en la Papelera: %s' % os.path.basename(ruta))
+
+
+def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
+    """carpeta_indd: dónde van el documento y sus imágenes (Enlaces) si no es destino_dir (el
+    ICML y el manifiesto se quedan siempre en destino_dir)."""
     os.makedirs(destino_dir, exist_ok=True)
-    enlaces = os.path.join(destino_dir, 'Enlaces')
+    enlaces = os.path.join(carpeta_indd or destino_dir, 'Enlaces')
     carpeta = os.path.dirname(os.path.abspath(docxs[0]))      # la de los Word originales: figuras
     convertidos = {}
     for k, d in enumerate(docxs):
@@ -343,7 +376,7 @@ def preparar(docxs, conf, destino_dir, nombre):
     with open(os.path.join(AQUI, 'informes', nombre + '-marcas.json'), 'w', encoding='utf-8') as f:
         json.dump({'documento': nombre + '.indd', 'marcas': marcas}, f, ensure_ascii=False, indent=1)
 
-    nombre_indd = os.path.join(destino_dir, nombre + '.indd')
+    nombre_indd = os.path.join(carpeta_indd or destino_dir, nombre + '.indd')
     manifiesto = {
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
@@ -454,7 +487,12 @@ def main():
             sys.exit('Los Word de un capítulo tienen que estar en la misma carpeta')
         carpeta = carpetas.pop()
     nombre = os.path.basename(os.path.normpath(carpeta))
-    ruta, m = preparar(docs, conf, os.path.join(args.salida, nombre), nombre)
+    numero = carpeta_del_numero(docs, conf)
+    if numero and not args.solo_preparar:
+        apartar_anterior(os.path.join(numero, nombre + '.indd'))
+    ruta, m = preparar(docs, conf, os.path.join(args.salida, nombre), nombre, numero)
+    if numero:
+        print('Documento: %s' % m['destino'])
     seguidos = conf.get('reglas', {}).get('varios_words') == 'seguidos'
     print('Word: ' + ' + '.join('%s%s' % (os.path.basename(d), ' (texto)' if k == 0 and len(m['words']) > 1 and not seguidos else '')
                                 for k, d in enumerate(m['words'])))

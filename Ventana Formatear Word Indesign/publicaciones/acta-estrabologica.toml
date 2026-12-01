@@ -10,6 +10,13 @@
 maqueta   = "publicaciones/maquetas/Acta Estrabologica Comentarios.indd"
 maquetado = "/Users/jose/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2026 N.2/Acta Estrabologica VLVN2.indd"
 
+# Dónde se crea el documento importado: en la carpeta del número del servidor. El número sale de
+# la ruta de los Word (…/ACTA ESTRABOLOGICA 2026 N.2/REVISADOS/Comentarios Literatura/…), estén en
+# el escritorio o en el servidor. Si ya hay un documento con ese nombre, va a la Papelera.
+[salida]
+carpeta = "/Volumes/MACLINE SERVER/ESTRABOLOGIA/REVISTA ACTA ESTRABOLOGICA"
+numero  = 'ACTA ESTRABOLOGICA \d{4} N\.\s*\d+'
+
 [parrafo]
 capitulo_titulo     = "Portadilla/Titulo español"
 autores             = "Portadilla/Autores"
