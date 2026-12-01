@@ -1226,8 +1226,10 @@ def _cabecera_comentarios(elementos, comentarista):
             if e.papel in ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia') and RE_BIBLIO.match(e.texto) and n_bib:
                 e.papel = 'titulo_bibliografia'
             elif e.papel in ('ladillo1', 'ladillo2', 'ladillo3') or RE_ROTULO_COMENTARIO.match(e.texto):
-                # Rótulo suelto: texto en negrita, con inicial mayúscula
+                # Rótulo suelto: texto en negrita, con inicial mayúscula y sin espacio después
+                # (como en la revista: «Resumen» pegado a lo que sigue)
                 e.papel = 'texto'
+                e.datos['sin_espacio_despues'] = True
                 t = e.texto.strip()
                 if mayusculas(t) > 0.8:
                     e.trozos = [replace(e.trozos[0], texto=t[0] + t[1:].lower(), b=True)]

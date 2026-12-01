@@ -269,6 +269,8 @@ class Generador:
             # (norma para todas las publicaciones)
             if anterior is not None and NIVEL_LADILLO.get(e.papel, 0) > NIVEL_LADILLO.get(anterior.papel, 9):
                 attrs += ' SpaceBefore="0"'
+            if e.datos.get('sin_espacio_despues'):
+                attrs += ' SpaceAfter="0"'
             if e.papel in NIVEL_LADILLO:
                 trozos = sangrar_tras_numero(trozos)
             quitar = e.papel in SIN_NEGRITA
