@@ -34,6 +34,7 @@ import os
 import re
 import shutil
 import struct
+import unicodedata
 import subprocess
 import sys
 import uuid
@@ -99,6 +100,58 @@ def rotulo_en_ingles(origen):
     return False
 
 
+# LATAM: de qué publicación, país y grupo es un Excel del autor, por su nombre (petición del usuario, 2026-11-30).
+# Economía Latinoamericana: gráficos por tema, «G_EconomiaLatinoamericana_10_…». Indicadores Macrofinancieros: fichas
+# por país, «G1_Argentina», «G4cont_México», «ACTUALIZADO_G_EconomiaLatinoamericana_Cos_01 - final», «CARD_03»…
+PAISES_LATAM = {
+    # clave sin acentos ni espacios → (nombre, código de los .ai, grupo)
+    "argentina": ("Argentina", "Arg", "grandes"), "brasil": ("Brasil", "Br", "grandes"),
+    "chile": ("Chile", "Ch", "grandes"), "colombia": ("Colombia", "Co", "grandes"),
+    "mexico": ("México", "Mx", "grandes"), "peru": ("Perú", "Pe", "grandes"),
+    "costarica": ("Costa Rica", "Cos", "card"), "guatemala": ("Guatemala", "Gua", "card"),
+    "honduras": ("Honduras", "Hon", "card"), "nicaragua": ("Nicaragua", "Nic", "card"),
+    "repdom": ("República Dominicana", "Rep", "card"), "repdominicana": ("República Dominicana", "Rep", "card"),
+    "republicadominicana": ("República Dominicana", "Rep", "card"),
+    "elsalvador": ("El Salvador", "Salv", "card"), "salvador": ("El Salvador", "Salv", "card"),
+}
+CODIGOS_LATAM = {c: (n, g) for n, c, g in PAISES_LATAM.values()}
+CODIGOS_LATAM["CARD"] = ("conjunto de la región", "card")
+GRUPOS_LATAM = {"grandes": "países grandes", "card": "Centroamérica y República Dominicana (CARD)"}
+
+
+def ficha_latam(nombre, lengua="es"):
+    """{"publicacion", "texto", "aviso"?} de un Excel de LATAM según su nombre, o None si no lo es."""
+    base = unicodedata.normalize("NFKD", Path(nombre).stem).encode("ascii", "ignore").decode()
+    prefijo = "GIng" if lengua == "en" else "G"
+    m = re.search(r'EconomiaLatinoamericana_(Arg|Br|Ch|Co|Mx|Pe|Cos|Gua|Hon|Nic|Rep|Salv|CARD)_(\d+)(_?cont)?', base, re.I)
+    if m:
+        codigo = next(c for c in CODIGOS_LATAM if c.lower() == m.group(1).lower())
+        numero, cont = int(m.group(2)), bool(m.group(3))
+        cuadro = False
+    else:
+        m = re.match(r'(?:ACTUALIZADO_)?([GC])(\d+)(cont)?_([A-Za-z]+?)(?:_esp)?$', base, re.I)
+        clave = m.group(4).lower() if m else ""
+        if not m or clave not in PAISES_LATAM:
+            t = re.search(r'EconomiaLatinoamericana_(\d+)(?=[_ .]|$)', base)
+            if not t:
+                return None
+            n = int(t.group(1))
+            return {"publicacion": "economia-latinoamericana",
+                    "texto": f"LATAM · Economía Latinoamericana · gráfico {n} (por tema, varios países) · en Illustrator: "
+                             f"{prefijo}_EconomiaLatinoamericana_{n:02d}.ai"}
+        codigo = PAISES_LATAM[clave][1]
+        numero, cont, cuadro = int(m.group(2)), bool(m.group(3)), m.group(1).upper() == "C"
+    pais, grupo = CODIGOS_LATAM[codigo]
+    ai = f"{prefijo}_EconomiaLatinoamericana_{codigo}_{numero:02d}{'_cont' if cont else ''}.ai"
+    ficha = {"publicacion": "indicadores-macrofinancieros",
+             "texto": f"LATAM · Indicadores Macrofinancieros · grupo {GRUPOS_LATAM[grupo]} · {pais} · gráfico {numero}"
+                      f"{' (continuación)' if cont else ''} · en Illustrator: {ai}"}
+    if cuadro:
+        ficha["aviso"] = (f"«{Path(nombre).name}» empieza por «C»: parece un cuadro de {pais}, no un gráfico (los .ai de "
+                          f"{pais} son los «G»)")
+    return ficha
+
+
 def empezar(origen):
     origen = Path(origen).resolve()
     if not origen.exists():
@@ -117,7 +170,13 @@ def empezar(origen):
     estado = {"origen": str(origen), "idioma": lengua, "motivo_idioma": motivo, "actual": 0,
               "pasos": [{"n": 0, "titulo": "Copia exacta del original", "archivo": v0.name, "detalle": []}]}
     guardar_estado(trabajo, estado)
-    return {"trabajo": str(trabajo), **estado}
+    return {"trabajo": str(trabajo), **estado, **latam_de(estado)}
+
+
+def latam_de(estado):
+    """Para la app: la ficha LATAM del original (publicación, país y grupo), si lo es."""
+    ficha = ficha_latam(estado.get("origen", ""), estado.get("idioma", "es"))
+    return {"latam": ficha} if ficha else {}
 
 
 def reiniciar(trabajo):
@@ -300,6 +359,50 @@ def marcar_detalle(libro, detalle, orden_documento=False):
     return salida
 
 
+ELIMINAR = b"\x00eliminar"   # en `cambios`: la parte se quita del libro
+
+
+def quitar_activex(z):
+    """Controles ActiveX (botones, casillas de las hojas de datos; LATAM CARD 3): Excel para Mac no los admite y al
+    abrir el libro pregunta y se queda esperando. Se quitan de la copia (decisión del usuario, 2026-11-30): las
+    partes activeX, sus relaciones, el bloque <controls> de cada hoja y su figura en el VML. Devuelve (cambios,
+    número de controles)."""
+    nombres = z.namelist()
+    activex = [n for n in nombres if n.startswith("xl/activeX/")]
+    if not activex:
+        return {}, 0
+    cambios = {n: ELIMINAR for n in activex}
+    tipos = z.read("[Content_Types].xml").decode("utf-8")
+    tipos = re.sub(r'<Override PartName="/xl/activeX/[^"]*"[^>]*/>', "", tipos)
+    cambios["[Content_Types].xml"] = tipos.encode("utf-8")
+    total = 0
+    for rels_hoja in [n for n in nombres if re.match(r'xl/worksheets/_rels/sheet\d+\.xml\.rels$', n)]:
+        r = z.read(rels_hoja).decode("utf-8")
+        controles = re.findall(r'<Relationship\b[^>]*relationships/control"[^>]*/>', r)
+        if not controles:
+            continue
+        ids = {re.search(r'\bId="([^"]+)"', c).group(1) for c in controles}
+        hoja_n = rels_hoja.replace("_rels/", "").replace(".rels", "")
+        hoja = z.read(hoja_n).decode("utf-8")
+        shapes = re.findall(r'<control\b[^>]*shapeId="(\d+)"', hoja)
+        total += len(set(shapes)) or len(controles)
+        hoja = re.sub(r'<mc:AlternateContent\b[^>]*>\s*<mc:Choice\b[^>]*>\s*<controls>.*?</mc:AlternateContent>\s*'
+                      r'(?=</controls>)', "", hoja, flags=re.S)
+        hoja = re.sub(r'<controls>.*?</controls>', "", hoja, flags=re.S)
+        cambios[hoja_n] = hoja.encode("utf-8")
+        # Las imágenes de los controles (controlPr r:id) también salen de las relaciones
+        r = re.sub(r'<Relationship\b[^>]*relationships/control"[^>]*/>', "", r)
+        cambios[rels_hoja] = r.encode("utf-8")
+        vml = re.search(r'Target="\.\./drawings/(vmlDrawing\d+\.vml)"', r)
+        if vml and shapes:
+            ruta_vml = "xl/drawings/" + vml.group(1)
+            texto = z.read(ruta_vml).decode("utf-8", "replace")
+            for sid in shapes:
+                texto = re.sub(rf'<v:shape\b[^>]*o:spid="_x0000_s{sid}".*?</v:shape>', "", texto, flags=re.S)
+            cambios[ruta_vml] = texto.encode("utf-8")
+    return cambios, total
+
+
 def reescribir_zip(origen, destino, cambios):
     """Copia el .xlsx entrada a entrada, en el mismo orden y compresión; solo cambia las de `cambios`."""
     en_memoria = isinstance(destino, io.BytesIO)
@@ -307,6 +410,8 @@ def reescribir_zip(origen, destino, cambios):
     with zipfile.ZipFile(origen) as zin, zipfile.ZipFile(tmp, "w") as zout:
         for info in zin.infolist():
             datos = cambios.get(info.filename)
+            if datos is ELIMINAR:
+                continue
             zout.writestr(info, datos if datos is not None else zin.read(info.filename))
     if not en_memoria:
         os.replace(tmp, destino)
@@ -437,6 +542,13 @@ def paso1(trabajo, pid):
         # Títulos de panel que el autor dejó dentro de un gráfico (cuadro de texto del gráfico): a la hoja
         dibujo, formas_cambiadas, sacados, vacias = sacar_titulos_de_graficos(z, ruta, dibujo)
     cambios0, detalle0 = {}, []
+    with zipfile.ZipFile(base) as z:
+        sin_ax, n_ax = quitar_activex(z)
+    if n_ax:
+        cambios0.update(sin_ax)
+        detalle0.append(f"Aviso: el libro traía {n_ax} control{'es' if n_ax > 1 else ''} ActiveX (botones o casillas de "
+                        "las hojas de datos), que Excel para Mac no admite: al abrirlo preguntaba y se quedaba esperando. "
+                        "Quitados de la copia (el original del autor no se toca)")
     if sacados or vacias:
         cambios0[ruta] = dibujo.encode("utf-8")
         cambios0.update(formas_cambiadas)
@@ -453,7 +565,7 @@ def paso1(trabajo, pid):
         cambios0[ruta] = dibujo.encode("utf-8")
         detalle0.append("Desagrupado lo que el autor había agrupado con el gráfico: " +
                         ", ".join(f"«{n}»" for n in deshechos) + " (cada elemento en su sitio)")
-    if deshechos or sacados or vacias:
+    if deshechos or sacados or vacias or n_ax:
         previo = io.BytesIO()
         reescribir_zip(base, previo, cambios0)
     else:
@@ -597,6 +709,24 @@ def filas_segun_modo(z, ruta, dibujo, modo="auto", recuadro=False):
     return filas or filas_de_paneles(z, ruta, dibujo, forzar=True)
 
 
+SEPARACION_COMPUESTO = round(5.04 * 36000)  # EMU entre las partes de un gráfico compuesto (la de las columnas de los recuadros)
+
+
+def es_compuesto(dibujo, filas):
+    """¿Las filas de paneles son en realidad un solo gráfico de varias partes? (LATAM 3, aranceles: 2 filas de 3 con un
+    único título «3.a»; LATAM 13: 3 partes). Sí si alguna fila tiene 3 o más y hay menos títulos de panel que partes
+    (decisión del usuario, 2026-11-30). Entonces va con la retícula de un solo gráfico: las partes repartidas en la
+    columna 1 y una leyenda común en la columna 2."""
+    if not filas:
+        return False
+    paneles = sum(len(f) for f in filas[0])
+    if max(len(f) for f in filas[0]) < 3:
+        return False
+    titulos = sum(1 for a in ANCLA.finditer(dibujo) if "<xdr:txBody>" in a.group(0)
+                  and RE_PANEL.match(html.unescape(texto_forma(a.group(0)))))
+    return titulos < paneles
+
+
 def es_solo_leyenda(xml, alto):
     """¿Un gráfico que solo enseña la leyenda (la leyenda común del 2.1 y el 8.3, las sueltas del 3.5)?"""
     ley = re.search(r'<c:legend>.*?</c:legend>', xml, re.S)
@@ -672,12 +802,18 @@ def reticula_y_pastilla(z, pid, modo="auto", recuadro=False):
     dibujo = z.read(ruta).decode("utf-8")
     # Paneles lado a lado: la retícula de los recuadros (dos columnas iguales y sus filas); la pastilla, la de siempre
     lado_a_lado = filas_segun_modo(z, ruta, dibujo, modo, recuadro)
+    nota_compuesto = []
+    if lado_a_lado and es_compuesto(dibujo, lado_a_lado):
+        # Un gráfico de varias partes: la retícula de un solo gráfico
+        nota_compuesto.append(f"Gráfico compuesto de {sum(len(f) for f in lado_a_lado[0])} partes (un solo título): la retícula "
+                       "de un solo gráfico; las partes, en la columna 1, y la leyenda común, en la columna 2")
+        lado_a_lado = None
     if lado_a_lado and ret.get("grupo_lado_a_lado"):
         with zipfile.ZipFile(PROYECTO / ret["archivo"]) as zr:
             dibujo_lad = zr.read(dibujo_de_hoja(zr, ret["hoja_lado_a_lado"])).decode("utf-8")
         grupo = next(a.group(0) for a in ANCLA.finditer(dibujo_lad) if nombre_forma(a.group(0)) == ret["grupo_lado_a_lado"])
 
-    detalle = []
+    detalle = list(nota_compuesto)
     quitar = []
     for m in ANCLA.finditer(dibujo):
         a = m.group(0)
@@ -1808,16 +1944,21 @@ SOLO_EN_GRAFICO = []
 def hoja_de(z, nombre):
     wb = z.read("xl/workbook.xml").decode("utf-8")
     m = re.search(r'<sheet\b(?=[^>]*\bname="' + re.escape(nombre) + r'")(?=[^>]*\br:id="([^"]+)")[^>]*/>', wb)
-    if m:
+    # La hoja del gráfico oculta no vale (LATAM 7: «Gráfico» oculta, de una versión vieja, y el bueno en «G7»)
+    if m and not (nombre == HOJA_GRAFICO and re.search(r'\bstate="(?:hidden|veryHidden)"', m.group(0))):
         return rels(z, "xl/workbook.xml")[m.group(1)][1]
     if nombre == HOJA_GRAFICO:
-        # Hay autores que la llaman de otra forma («G1» y «D1» para los datos): la primera hoja con gráficos
+        # Hay autores que la llaman de otra forma («G1» y «D1» para los datos): la primera hoja visible con gráficos
         relaciones = rels(z, "xl/workbook.xml")
-        for rid in re.findall(r'<sheet\b[^>]*\br:id="([^"]+)"', wb):
-            hoja = relaciones[rid][1]
+        for h in re.findall(r'<sheet\b[^>]*/>', wb):
+            if re.search(r'\bstate="(?:hidden|veryHidden)"', h):
+                continue
+            hoja = relaciones[re.search(r'\br:id="([^"]+)"', h).group(1)][1]
             for tipo, dibujo in rels(z, hoja).values():
                 if tipo.endswith("/drawing") and any(t.endswith("/chart") for t, _ in rels(z, dibujo).values()):
                     return hoja
+        if m:
+            return rels(z, "xl/workbook.xml")[m.group(1)][1]
     raise Fallo(f"No hay hoja «{nombre}»")
 
 
@@ -1971,6 +2112,9 @@ MM = 72 / 25.4
 SUBIDA_GRAFICO = 0.5 * MM
 ENTRE_PANELES = 8.5 * MM
 HASTA_FUENTES = 5 * MM
+
+
+
 FILAS_PANEL, FILAS_MIN_TRAZADO = 9, 7
 # Las 9 filas se miden por lo que se ve: de lo alto de la letra del número más alto del eje a lo bajo de la de
 # las categorías. Las cajas de texto de Excel sobran por arriba (1,7 pt) y por abajo (los 4 pt bajo las
@@ -3070,13 +3214,33 @@ def paso2(trabajo, pid=None):
         graficos.sort(key=lambda g: (round(g[0] / (10 * 36000)), caja(partes[g[1]])[0]))
         # Paneles lado a lado: por filas, cada panel en una de las dos columnas iguales de la retícula de los recuadros
         lado = filas_segun_modo(z, ruta, dibujo, estado.get("paneles", "auto"), es_recuadro(trabajo))
-        if lado and abs(w1 - w2) > 0.05 * w1:
+        compuesto = bool(lado) and es_compuesto(dibujo, lado)
+        if lado and not compuesto and abs(w1 - w2) > 0.05 * w1:
             detalle.append("Aviso: los paneles van lado a lado, pero la retícula no es la de los recuadros (dos columnas "
                            "iguales): rehaz el paso 1 («Retícula, pastilla y textos») con esta versión de la app")
             lado = None
         if lado:
             filas_l, sueltas_l = lado
             columnas_l = [(x1, w1), (x2, w2)]
+            # Columna de cada panel en su fila: con 1, todo el ancho; con 2, las dos columnas de los recuadros; con 3 o
+            # más, el ancho de la retícula repartido a partes iguales en el orden del autor, con la misma separación que
+            # entre las dos columnas (LATAM 3, aranceles: 2 filas de 3; petición del usuario, 2026-11-30)
+            hueco_l, x_l, ancho_l = x2 - (x1 + w1), x1, x2 + w2 - x1
+            if compuesto:
+                # Gráfico compuesto: las partes se reparten la columna 1 (la leyenda común, en la columna 2)
+                hueco_l, ancho_l = SEPARACION_COMPUESTO, w1
+
+            def columna_lado(j, n_fila):
+                if compuesto:
+                    n_c = max(len(f_) for f_ in filas_l)
+                    w_c = round((ancho_l - hueco_l * (n_c - 1)) / n_c)
+                    return x_l + j * (w_c + hueco_l), w_c
+                if n_fila == 1:
+                    return x_l, ancho_l
+                if n_fila == 2:
+                    return columnas_l[j % 2]
+                w_c = round((ancho_l - hueco_l * (n_fila - 1)) / n_fila)
+                return x_l + j * (w_c + hueco_l), w_c
             # Los textos sueltos (unidades, texto del centro de una tarta…) van con el panel en cuya caja caen, no solo
             # con el más cercano a lo alto: en una fila hay dos a la misma altura (2.1: el «%» y el «4,5» del panel b)
             paneles_l = [ig for f in filas_l for ig in f]
@@ -3129,7 +3293,7 @@ def paso2(trabajo, pid=None):
         # del marco del gráfico, unos milímetros por debajo de su borde)
         de_panel = {}
         candidatos_tp = [ig for f in filas_l for ig in f] if lado else [ig for _, ig, _ in graficos]
-        titulo_fila = {}
+        titulo_fila, titulo_comun = {}, {}
         if lado:
             # Con título de fila («8.1.a …», a lo ancho) y subtítulos numerados por panel («1  Número…», «2  Importe…»)
             libres_t = list(titulos_panel)
@@ -3141,7 +3305,13 @@ def paso2(trabajo, pid=None):
                 if subs and nums:
                     titulo_fila[k] = min(nums)[1]
                     libres_t.remove(min(nums))
-            titulos_panel = [t for t in titulos_panel if t[1] not in titulo_fila.values()]
+                elif len(f) >= 2 and len(nums) == 1 and not subs and (
+                        len(f) >= 3 or caja(partes[nums[0][1]])[2] > 1.5 * columna_lado(0, len(f))[1]):
+                    # Un solo título para toda la fila, sin subtítulos (LATAM 3: «3.a …» sobre seis paneles): a lo
+                    # ancho, y todos los paneles de la fila debajo de él
+                    titulo_comun[k] = nums[0][1]
+                    libres_t.remove(nums[0])
+            titulos_panel = [t for t in titulos_panel if t[1] not in titulo_fila.values() and t[1] not in titulo_comun.values()]
         lineas_fila = {}
         for y, i in sorted(titulos_panel):
             # (lado a lado, también por la columna: los títulos de una fila están a la misma altura)
@@ -3156,7 +3326,7 @@ def paso2(trabajo, pid=None):
             # (8.2: el título del b en dos líneas)
             for k, f in enumerate(filas_l):
                 lineas_fila[k] = max([max(1, lineas_parrafos(textos_lineas(partes[de_panel[ig]]),
-                                                             (x2 + w2 - x1 if len(f) == 1 else columnas_l[j % 2][1]) / EMU_PT,
+                                                             columna_lado(j, len(f))[1] / EMU_PT,
                                                              8, medir)) for j, ig in enumerate(f) if ig in de_panel] or [1])
 
         ancho_util = x2 + w2 - x1
@@ -3178,7 +3348,7 @@ def paso2(trabajo, pid=None):
                     xg = z.read(relaciones[rid_de[ig]][1]).decode("utf-8")
                     if es_tarta(xg) or es_horizontal(xg):
                         continue
-                    ancho_c = (x2 + w2 - x1) if len(f) == 1 else columnas_l[j % 2][1]
+                    ancho_c = columna_lado(j, len(f))[1]
                     tr = ancho_c / EMU_PT - ancho_numeros_eje(xg, medir)
                     _, _, _, fc, ac = filas_categorias(xg, tr, paso_pt)
                     maximos.append((max(FILAS_PANEL, FILAS_MIN_TRAZADO + fc), ac))
@@ -3191,6 +3361,17 @@ def paso2(trabajo, pid=None):
                 if aviso_f:
                     detalle.append(aviso_f.replace("en una fila", f"en la fila {k + 1}"))
             completo = (x1, x2 + w2 - x1)
+            if compuesto:
+                # Gráfico compuesto: una sola leyenda, la de la primera parte que la tenga, en la columna 2 (como la de
+                # un gráfico normal); las de las demás partes, fuera
+                con_ley = [ig for f in filas_l for ig in f if plan_l.get(ig)]
+                for ig in con_ley:
+                    plan_l[ig] = "quitar"
+                if con_ley:
+                    plan_l[con_ley[0]] = "derecha_compuesto"
+                detalle.append(f"Gráfico compuesto de {sum(len(f) for f in filas_l)} partes en {len(filas_l)} fila"
+                               f"{'s' if len(filas_l) > 1 else ''}: repartidas en la columna 1, en el orden del autor y "
+                               f"separadas {SEPARACION_COMPUESTO / 36000:.1f} mm; leyenda común en la columna 2".replace(".", ",", 1))
         else:
             orden = [(n, ig, rid, None, None) for n, (_, ig, rid) in enumerate(graficos, 1)]
         for n, ig, rid, fila_k, col_j in orden:
@@ -3199,17 +3380,18 @@ def paso2(trabajo, pid=None):
             if fila_k is not None:
                 # Lado a lado: el panel en su columna (como si fuera la columna 1) y la fila empieza donde acabó la
                 # anterior
-                x1, w1 = columnas_l[col_j % 2]
-                if len(filas_l[fila_k]) == 1:
-                    # Solo en su fila (número impar de paneles; sobre todo en los recuadros): a todo el ancho de la
-                    # retícula (petición del usuario, 2026-11-27)
-                    x1, w1 = completo
+                # (solo en su fila, a todo el ancho de la retícula: número impar de paneles, sobre todo en los recuadros;
+                # petición del usuario, 2026-11-27; tres o más, repartidos a partes iguales)
+                x1, w1 = columna_lado(col_j, len(filas_l[fila_k]))
                 ancho_util = ancho_graf = w1
                 fondo = fondo_filas.get(fila_k - 1)
                 modo_ley = plan_l.get(ig)
                 if modo_ley == "comun":
                     # La leyenda común, debajo de los dos paneles y centrada: el gráfico del primero se ensancha
                     ancho_graf = completo[1]
+                elif modo_ley == "derecha_compuesto":
+                    # La leyenda común del gráfico compuesto, en la columna 2: el gráfico se ensancha hasta su final
+                    ancho_graf = x2 + w2 - x1
                 W = ancho_graf / EMU_PT
             linea = f"Panel {n}:"
             ruta_graf = relaciones[rid][1]
@@ -3272,6 +3454,21 @@ def paso2(trabajo, pid=None):
                 inicio = final_tp + TITULO_PANEL_A_GRAFICO - subida
                 techo_panel = final_tp
                 linea += f" título a {arriba / MM:.1f} mm ({lineas_tp} línea{'s' if lineas_tp > 1 else ''});".replace(".", ",")
+            elif fila_k is not None and fila_k in titulo_comun:
+                # Título común de la fila, a lo ancho de la retícula; los paneles de la fila, debajo
+                af = partes[titulo_comun[fila_k]]
+                lf, tf_m, rf, bf = margenes(af)
+                lineas_f = max(1, lineas_parrafos(textos_lineas(af), completo[1] / EMU_PT, 8, medir))
+                arriba = fondo_pastilla + crece + PASTILLA_A_TITULO_PANEL if es_primero else fondo + ENTRE_PANELES
+                if col_j == 0:
+                    partes[titulo_comun[fila_k]] = colocar(af, completo[0] - lf, round(arriba * EMU_PT) - tf_m,
+                                                           completo[1] + lf + rf,
+                                                           tf_m + bf + round(lineas_f * INTERLINEA_TITULO_PANEL * EMU_PT))
+                    linea += (f" título común de la fila a {arriba / MM:.1f} mm, a lo ancho ({lineas_f} "
+                              f"línea{'s' if lineas_f > 1 else ''});").replace(".", ",")
+                final_tp = arriba + lineas_f * INTERLINEA_TITULO_PANEL
+                inicio = final_tp + TITULO_PANEL_A_GRAFICO - subida
+                techo_panel = final_tp
             else:
                 inicio = (INICIO_SIN_TITULO_PANEL + crece if es_primero else fondo + ENTRE_PANELES) - subida
                 techo_panel = fondo_pastilla + crece if es_primero else fondo + ENTRE_PANELES / 2
@@ -3287,7 +3484,7 @@ def paso2(trabajo, pid=None):
             motivo = sin_leyenda(xml, caja(partes[ig])[2] / EMU_PT)
             if fila_k is not None:
                 # Lado a lado la leyenda se trata aparte (debajo de la fila, debajo del panel o a la derecha de la tarta)
-                motivo = None if modo_ley == "derecha" else (motivo or "lado a lado")
+                motivo = None if modo_ley in ("derecha", "derecha_compuesto") else (motivo or "lado a lado")
             elif motivo and horizontal:
                 # Barras horizontales: el trazado se queda en la columna 1 (sus unidades acaban al final de ella)
                 detalle.append(f"Aviso: el panel {n} va sin leyenda (el autor {motivo}): barras horizontales, el "
@@ -3654,7 +3851,8 @@ def paso2(trabajo, pid=None):
                 # La leyenda común va en otro gráfico de la fila: esta, fuera
                 xml = re.sub(r'<c:legend>.*?</c:legend>', "", xml, count=1, flags=re.S)
                 cambios[ruta_graf] = xml.encode("utf-8")
-                detalle.append(f"Aviso: panel {n}: leyenda quitada: la común de la fila ya va debajo de los paneles")
+                detalle.append(f"Aviso: panel {n}: leyenda quitada: " + ("el gráfico compuesto lleva una sola, en la "
+                               "columna 2" if compuesto else "la común de la fila ya va debajo de los paneles"))
             partes[ig] = colocar(partes[ig], x1, round(arriba_marco * EMU_PT), ancho_graf, round(H * EMU_PT))
             fondo = inicio + alto_panel + extra_ley
             if fila_k is not None:
@@ -4741,8 +4939,11 @@ def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir):
             except (OverflowError, ValueError):
                 pass
         if 9 in meses:
-            notas.append("Aviso: el eje de fechas tiene septiembre y Excel para Mac lo escribe «⟪sept⟫» (la guía pide "
-                         "3 letras, mmm-aa): si sale en el eje, hay que corregirlo a mano en el PDF")
+            # El archivo está bien: Excel para Mac toma las abreviaturas de macOS (CLDR, «sept») y Windows las suyas
+            # («sep»); probado con todas las variantes de español: en Mac ninguna da «sep» (2026-11-30)
+            notas.append("Aviso: el eje de fechas tiene septiembre: solo en Mac sale «⟪sept⟫» (Excel para Mac usa las "
+                         "abreviaturas de macOS); en Windows sale bien, «sep». Si el PDF se exporta desde el Mac, "
+                         "corregirlo a mano en Illustrator")
 
     # Números de los ejes de valores
     datos = valores_por_eje(xml)
@@ -6332,6 +6533,16 @@ ESTILOS_SERIES = {
         {"trama": ("dkVert", "7F3C2F", "C9796B"), "linea": ("C9796B", "solid", "diamond", 6),
          "nombre": "marrón, verticales oscuras / sólida con rombo"},
     ],
+    # LATAM/Indicadores Macrofinancieros (.ai del 2.º semestre de 2026; petición del usuario, 2026-11-30): colores
+    # lisos de «Nueva imagen 2019», sin tramas; líneas continuas de 1 pt distinguidas por el color, en el orden de los
+    # .ai (CARD 3: azul, granate, naranja, verde, turquesa, marrón); las tartas y anillos, con los tonos claros del
+    # .ai (Argentina 1: azul, naranja, granate, verde, turquesa, marrón, rosa)
+    "Nueva imagen 2019": [
+        {"relleno": c, "tarta": t, "linea": (c, "solid", None, None), "ancho": 12700, "nombre": n}
+        for c, t, n in [("004081", "4475AE", "azul"), ("A32938", "EC9763", "granate"), ("F06800", "9B4855", "naranja"),
+                        ("246C24", "5AB366", "verde"), ("00A39B", "67C1C2", "turquesa"), ("694B37", "A3826A", "marrón"),
+                        ("F53FAB", "CA6871", "rosa")]
+    ],
 }
 ANCHO_LINEA_SERIE = 28575    # 2,25 pt (decisión del usuario; el del TERMINADO del 2.6)
 MARCADOR_SOLO = ("circle", 5)   # series que son solo marcadores: círculo sólido de 5 pt sin borde (TERMINADO 2.6)
@@ -6394,7 +6605,11 @@ ORDEN_MARCADOR = ["symbol", "size", "spPr", "extLst"]
 SIN_LINEA = '<a:ln><a:noFill/></a:ln>'
 
 
-def sppr_trama(estilo):
+def sppr_trama(estilo, tarta=False):
+    if estilo.get("relleno"):
+        # Colores lisos (paletas sin tramas: Nueva imagen 2019)
+        color = estilo["tarta"] if tarta and estilo.get("tarta") else estilo["relleno"]
+        return f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>{SIN_LINEA}</c:spPr>'
     preset, frente, fondo = estilo["trama"]
     return (f'<c:spPr><a:pattFill prst="{preset}"><a:fgClr><a:srgbClr val="{frente}"/></a:fgClr><a:bgClr>'
             f'<a:srgbClr val="{fondo}"/></a:bgClr></a:pattFill>{SIN_LINEA}</c:spPr>')
@@ -6403,7 +6618,7 @@ def sppr_trama(estilo):
 def sppr_linea(estilo):
     color, guion, _, _ = estilo["linea"]
     remate = "rnd" if guion == "sysDot" else "flat"   # punto redondo: remate redondo
-    return (f'<c:spPr><a:ln w="{ANCHO_LINEA_SERIE}" cap="{remate}"><a:solidFill><a:srgbClr val="{color}"/>'
+    return (f'<c:spPr><a:ln w="{estilo.get("ancho", ANCHO_LINEA_SERIE)}" cap="{remate}"><a:solidFill><a:srgbClr val="{color}"/>'
             f'</a:solidFill><a:prstDash val="{guion}"/><a:round/></a:ln></c:spPr>')
 
 
@@ -6417,6 +6632,9 @@ def marcador(simbolo, tamano, color):
 # Recta de referencia en una dispersión (la diagonal de 45°, dos puntos): negra de 1 pt, sin marcadores, como en el
 # .ai (G_IA2025_1.31, panel a; petición del usuario, 2026-11-26). Ocupa su lugar en el orden de estilos
 ANCHO_RECTA_REFERENCIA = 12700
+
+
+RE_GRADO_INVERSION = re.compile(r'grado de inversi[oó]n|investment grade', re.I)
 
 
 def es_recta_referencia(tipo, ser):
@@ -6699,7 +6917,7 @@ def etiquetas_claras(ser, estilo, apilado=False):
     """Etiquetas dentro de una barra con trama oscura (la negra de la guía): en blanco, que en negro no se leen
     (G_IA2025_1.27, petición del usuario, 2026-11-26). Las de fuera de la barra («outEnd») siguen en negro. Devuelve
     (serie, ¿cambiada?)."""
-    _, frente, fondo = estilo["trama"]
+    _, frente, fondo = estilo["trama"] if estilo.get("trama") else (None, estilo["relleno"], estilo["relleno"])
     # También sobre la trama verde de la guía (7DB749; petición del usuario, 2026-11-27, G_MemoriaSupervision_7.3)
     if (luminancia(frente) + luminancia(fondo)) / 2 >= 0.4 and frente.upper() not in TRAMAS_CON_ETIQUETA_BLANCA:
         return ser, False
@@ -6761,7 +6979,7 @@ def puntos_tarta(ser, tipo, estilos):
     nuevos, siguiente = [], 0
     for k in range(n):
         dpt = hijos(viejos[str(k)]) if str(k) in viejos else [["idx", f'<c:idx val="{k}"/>'], ["bubble3D", '<c:bubble3D val="0"/>']]
-        poner(dpt, ORDEN_DPT, "spPr", sppr_trama(estilos[siguiente % len(estilos)]))
+        poner(dpt, ORDEN_DPT, "spPr", sppr_trama(estilos[siguiente % len(estilos)], tarta=True))
         if k not in ceros:
             siguiente += 1
         nuevos.append("<c:dPt>" + "".join(t for _, t in dpt) + "</c:dPt>")
@@ -6886,6 +7104,15 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         s = {**s, "ser": limpia}
         nueva = con_estilo(s, estilo)
         recta = s["clase"] == "linea" and es_recta_referencia(s["tipo"], s["ser"])
+        if s["clase"] == "linea" and RE_GRADO_INVERSION.search(nombre_serie(s["ser"])):
+            # «Grado de inversión» (calificaciones soberanas, LATAM): la línea de referencia negra y discontinua de los
+            # .ai, fuera de los colores (2026-11-30, CARD 3 y Argentina 3)
+            h_g = hijos(nueva)
+            poner(h_g, ORDEN_SERIE[s["tipo"]], "spPr", '<c:spPr><a:ln w="19050" cap="flat"><a:solidFill><a:srgbClr '
+                  'val="000000"/></a:solidFill><a:prstDash val="dash"/><a:round/></a:ln></c:spPr>')
+            nueva = "<c:ser>" + "".join(t for _, t in h_g) + "</c:ser>"
+            nueva = re.sub(r'<c:marker>.*?</c:marker>', marcador(None, 0, None), nueva, count=1, flags=re.S)
+            detalle.append(f"«{nombre_serie(s['ser'])}»: línea de referencia negra discontinua de 1,5 pt, como en los .ai")
         if recta:
             nueva = nueva.replace(f'<a:ln w="{ANCHO_LINEA_SERIE}"', f'<a:ln w="{ANCHO_RECTA_REFERENCIA}"', 1)
             nueva = re.sub(r'<c:marker>.*?</c:marker>', marcador(None, 0, None), nueva, count=1, flags=re.S)
@@ -6915,9 +7142,12 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         elif recta:
             descripcion = f"recta de referencia: sólida {estilo['linea'][0]}, 1 pt, sin marcadores"
         elif s["clase"] == "linea":
-            descripcion = estilo["nombre"].split(" / ")[1] + f" {estilo['linea'][0]}, 2,25 pt"
+            ancho_pt = f"{estilo.get('ancho', ANCHO_LINEA_SERIE) / 12700:g}".replace(".", ",")
+            descripcion = (f"línea sólida {estilo['nombre']} {estilo['linea'][0]}, {ancho_pt} pt" if estilo.get("relleno")
+                           else estilo["nombre"].split(" / ")[1] + f" {estilo['linea'][0]}, {ancho_pt} pt")
         else:
-            descripcion = estilo["nombre"].split(" / ")[0]
+            descripcion = (f"{estilo['nombre']}, color liso {estilo['relleno']}" if estilo.get("relleno")
+                           else estilo["nombre"].split(" / ")[0])
         detalle.append(f"{k + 1}. «{nombre_serie(s['ser'])}» ({que}): {descripcion}")
         if s["clase"] == "linea" and es_promedio(nombre_serie(s["ser"])):
             detalle.append(f"Aviso: «{nombre_serie(s['ser'])}» es un ⟪promedio, una media o una tendencia⟫ de otra serie: por norma va "
@@ -7048,14 +7278,62 @@ def paso5(trabajo, pid=None):
                         lineas.append(", ".join(f"«{h}»" for h in hechos) + f" (sombreado dibujado): color de la "
                                       f"publicación {color}, transparencia {TRANSPARENCIA_SOMBREADO} %, sin borde")
             detalle += [(l if l.startswith("Aviso") else f"Panel {n}: {l}") for l in lineas]
-    detalle.append(f"Estilos de la paleta {tema} («Excel. Guía líneas y tramas colores 2026»); tramas sin borde; "
-                   "líneas de 2,25 pt; orden de la guía de gráficos, pág. 7")
+    if estilos[0].get("relleno"):
+        detalle.append(f"Estilos de la paleta {tema}: colores lisos (sin tramas), líneas continuas de "
+                       f"{estilos[0].get('ancho', ANCHO_LINEA_SERIE) / 12700:g} pt; tartas y anillos en tonos claros")
+    else:
+        detalle.append(f"Estilos de la paleta {tema} («Excel. Guía líneas y tramas colores 2026»); tramas sin borde; "
+                       "líneas de 2,25 pt; orden de la guía de gráficos, pág. 7")
     detalle += aviso_separador_ingles(estado)
     return nuevo_paso(trabajo, TRAMAS_COLORES_LINEAS, cambios, detalle)
 
 # ---------------------------------------------------------------- herramienta: sin eje vertical
 
 SIN_EJE_VERTICAL = "Sin eje vertical, valor sobre cada barra"
+LINEAS_DE_1_PT = "Líneas de las series de 1 pt"
+
+
+def lineas_de_1_pt(trabajo, pid=None):
+    """Herramienta (excepción; petición del usuario, 2026-11-30): las líneas de las series de todos los paneles pasan
+    de 2,25 pt (las del paso 5) a 1 pt. Solo las de las series (y su muestra en la leyenda, que la sigue); ejes,
+    divisiones, línea base, rectas de referencia y bordes de marcadores no se tocan. Deja una versión nueva."""
+    estado = leer_estado(trabajo)
+    _, pasos = nombres(trabajo)
+    base = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    requiere(estado, (TRAMAS_COLORES_LINEAS,), f"«{LINEAS_DE_1_PT}»")
+    cambios, detalle, total = {}, [], 0
+    with zipfile.ZipFile(base) as z:
+        ruta = dibujo_de_hoja(z, HOJA_GRAFICO)
+        dibujo = z.read(ruta).decode("utf-8")
+        relaciones = rels(z, ruta)
+        caja = medidas_hoja(z, dibujo)
+        graficos = sorted((caja(a)[1], re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', a).group(1))
+                          for a in partes_dibujo(dibujo) if ANCLA.fullmatch(a) and "<c:chart " in a)
+        for n, (_, rid) in enumerate(graficos, 1):
+            ruta_graf = relaciones[rid][1]
+            xml = z.read(ruta_graf).decode("utf-8")
+            nombres_c = []
+
+            def serie(m):
+                ser = m.group(0)
+                h = hijos(ser)
+                sppr = hijo(h, "spPr")
+                if not sppr or f'<a:ln w="{ANCHO_LINEA_SERIE}"' not in sppr:
+                    return ser
+                nombres_c.append(nombre_serie(ser).strip() or "serie sin nombre")
+                return ser.replace(sppr, sppr.replace(f'<a:ln w="{ANCHO_LINEA_SERIE}"', '<a:ln w="12700"', 1), 1)
+            nuevo = re.sub(r'<c:ser>.*?</c:ser>', serie, xml, flags=re.S)
+            if nombres_c:
+                cambios[ruta_graf] = nuevo.encode("utf-8")
+                total += len(nombres_c)
+                detalle.append(f"Panel {n}: líneas de 2,25 a 1 pt: " + ", ".join(f"«{x}»" for x in nombres_c))
+            else:
+                detalle.append(f"Panel {n}: sin líneas de 2,25 pt")
+    if not total:
+        detalle.insert(0, "Aviso: ninguna serie tenía líneas de 2,25 pt (¿falta «Tramas, colores y líneas»?)")
+    else:
+        detalle.insert(0, f"Líneas de las series de 2,25 a 1 pt ({total}); la leyenda las sigue")
+    return nuevo_paso(trabajo, LINEAS_DE_1_PT, cambios, detalle)
 AIRE_TRAZADO_SIN_EJE = 1.0   # del borde del marco al trazado sin eje vertical (pt; en el TERMINADO, casi pegado)
 
 
@@ -8162,7 +8440,7 @@ def info(archivo):
 
 
 def main(args):
-    ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t)}, "ir": ir, "paneles": paneles, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "sin_eje_vertical": sin_eje_vertical, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
+    ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t), **latam_de(leer_estado(t))}, "ir": ir, "paneles": paneles, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "sin_eje_vertical": sin_eje_vertical, "lineas_de_1_pt": lineas_de_1_pt, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
                "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas}
     if not args or args[0] not in ordenes:
         print(__doc__, file=sys.stderr)

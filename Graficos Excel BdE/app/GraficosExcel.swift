@@ -31,6 +31,30 @@ struct Paso: Decodable, Identifiable {
     var id: Int { n }
 }
 
+/// Un Excel abierto en la app (historial; petición del usuario, 2026-11-30)
+struct Reciente: Codable, Identifiable, Hashable {
+    var ruta: String
+    var fecha: Date
+    var id: String { ruta }
+    var url: URL { URL(fileURLWithPath: ruta) }
+    var nombre: String { url.deletingPathExtension().lastPathComponent }
+    var carpeta: String { url.deletingLastPathComponent().lastPathComponent }
+    var existe: Bool { FileManager.default.fileExists(atPath: ruta) }
+    /// Con maquetación empezada (su carpeta «(pasos)» sigue ahí)
+    var enCurso: Bool {
+        var base = url.deletingPathExtension().path
+        if !base.hasSuffix(" maquetado") { base += " maquetado" }
+        return FileManager.default.fileExists(atPath: base + " (pasos)")
+    }
+}
+
+/// De qué publicación de LATAM, país y grupo es el Excel del autor (el motor lo saca del nombre del archivo)
+struct FichaLatam: Decodable {
+    let publicacion: String
+    let texto: String
+    let aviso: String?
+}
+
 struct Publicacion: Codable, Identifiable, Hashable {
     var id: String
     var nombre: String
@@ -154,6 +178,7 @@ struct Respuesta: Decodable {
     let a_mano: Bool?
     let paneles: String?
     let comprobacion: [String]?
+    let latam: FichaLatam?
 }
 
 /// Los pasos de maquetación que la app sabe hacer, en orden
@@ -175,6 +200,11 @@ let herramientaSinEje = PasoMaquetacion(id: 0, titulo: "Sin eje vertical, valor 
 let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico solo en la columna 1",
     detalle: "Cuando la app avisa de que un panel va sin leyenda (o la tiene oculta) y su gráfico ocupa las dos columnas: el trazado vuelve a acabar al final de la columna 1, los textos sueltos del gráfico se mueven con él y las etiquetas del eje horizontal se recalculan para el ancho nuevo (cuerpo y dirección, guía pág. 11). Después de «Tamaño y colocación».",
     icono: "rectangle.lefthalf.inset.filled", orden: "solo_columna_1")
+
+/// Herramienta: las líneas de las series de 2,25 a 1 pt (petición del usuario, 2026-11-30)
+let herramientaLineas1pt = PasoMaquetacion(id: 0, titulo: "Líneas de las series de 1 pt",
+    detalle: "Cambia todas las líneas de las series de los gráficos de 2,25 pt a 1 pt (la leyenda las sigue). No toca ejes, líneas de división, línea base ni marcadores. Después de «Tramas, colores y líneas».",
+    icono: "line.diagonal", orden: "lineas_de_1_pt")
 
 let pasosMaquetacion = [
     PasoMaquetacion(id: 1, titulo: "Retícula, pastilla y textos",
@@ -395,6 +425,52 @@ final class Taller: ObservableObject {
     @Published var ahora = Date()
     /// Resultado de «Comparar con el original» (se borra al cambiar de versión: ya no vale)
     @Published var comparacion: [String] = []
+    /// Publicación, país y grupo del Excel de LATAM abierto (en la cabecera)
+    @Published var latam: String?
+    /// Historial de los Excel abiertos, el último primero (como mucho `maximoRecientes`)
+    @Published var recientes: [Reciente] = Taller.leerRecientes()
+    /// El original del autor del Excel abierto ahora (para marcarlo en la lista)
+    var recienteAbierto: String? {
+        guard let t = trabajo else { return nil }
+        var base = t.deletingPathExtension().lastPathComponent
+        if base.hasSuffix(" maquetado") { base = String(base.dropLast(" maquetado".count)) }
+        return t.deletingLastPathComponent().appendingPathComponent(base + ".xlsx").path
+    }
+    static let maximoRecientes = 30
+
+    static func leerRecientes() -> [Reciente] {
+        guard let d = UserDefaults.standard.data(forKey: "recientes"),
+              let l = try? JSONDecoder().decode([Reciente].self, from: d) else { return [] }
+        return l
+    }
+
+    func apuntarReciente(_ url: URL) {
+        // Siempre el original del autor, no la copia «… maquetado»
+        var base = url.deletingPathExtension().lastPathComponent
+        if base.hasSuffix(" maquetado (2)") { base = String(base.dropLast(4)) }
+        if base.hasSuffix(" maquetado") {
+            let original = url.deletingLastPathComponent().appendingPathComponent(String(base.dropLast(" maquetado".count)) + ".xlsx")
+            if FileManager.default.fileExists(atPath: original.path) { return apuntarReciente(original) }
+        }
+        recientes.removeAll { $0.ruta == url.path }
+        recientes.insert(Reciente(ruta: url.path, fecha: Date()), at: 0)
+        if recientes.count > Taller.maximoRecientes { recientes = Array(recientes.prefix(Taller.maximoRecientes)) }
+        guardarRecientes()
+    }
+
+    func quitarReciente(_ r: Reciente) {
+        recientes.removeAll { $0.ruta == r.ruta }
+        guardarRecientes()
+    }
+
+    func borrarRecientes() {
+        recientes = []
+        guardarRecientes()
+    }
+
+    private func guardarRecientes() {
+        if let d = try? JSONEncoder().encode(recientes) { UserDefaults.standard.set(d, forKey: "recientes") }
+    }
     /// Hay una versión de la app más nueva que la que está abierta (se ha compilado después de arrancar), como en
     /// Cuadros Excel BdE (petición del usuario, 2026-11-25)
     @Published var appNueva = false
@@ -552,6 +628,7 @@ final class Taller: ObservableObject {
     /// que ya tiene copia, sigue donde se quedó.
     func abrir(_ url: URL) {
         UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: "carpeta")
+        apuntarReciente(url)
         var base = url.deletingPathExtension().lastPathComponent
         if base.hasSuffix(" maquetado (2)") { base = String(base.dropLast(4)) }   // la segunda copia: la primera
         let copia = base.hasSuffix(" maquetado") ? url.deletingLastPathComponent().appendingPathComponent(base + ".xlsx")
@@ -564,6 +641,17 @@ final class Taller: ObservableObject {
             guard let r = await self.llamarMotor(seguir ? ["estado", copia.path] : ["empezar", url.path], registro: id) else { return false }
             self.aplicar(r)
             self.anotar(id, seguir ? "Sigue la maquetación en el paso \(self.actual)." : "Copia exacta creada: \(copia.lastPathComponent)")
+            // LATAM: publicación, país y grupo por el nombre del archivo; la publicación se elige sola (petición del
+            // usuario, 2026-11-30: Economía Latinoamericana o Indicadores Macrofinancieros, y en estos el país)
+            self.latam = r.latam?.texto
+            if let f = r.latam {
+                self.anotar(id, f.texto)
+                if let aviso = f.aviso { self.anotar(id, "Aviso: " + aviso) }
+                if f.publicacion != self.publicacion, let p = self.publicaciones.first(where: { $0.id == f.publicacion }) {
+                    self.publicacion = p.id
+                    self.anotar(id, "Publicación: «\(p.nombre)» (por el nombre del archivo)")
+                }
+            }
             self.anotar(id, "Idioma: \(self.idioma == "en" ? "inglés" : "castellano") (\(r.motivo_idioma ?? "por el nombre del archivo"))")
             return await self.mostrar(id)
         }
@@ -735,6 +823,7 @@ final class Taller: ObservableObject {
                     }
                 }
                 self.trabajo = nil
+                self.latam = nil
                 self.pasos = []
                 self.actual = 0
                 self.comparacion = []
@@ -1042,6 +1131,7 @@ final class Taller: ObservableObject {
                 }
                 (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
                 self.trabajo = nil
+                self.latam = nil
                 self.pasos = []
                 self.actual = 0
                 self.comparacion = []
@@ -1759,6 +1849,37 @@ struct BarraLateral: View {
                     }
                     return true
                 }
+                if !taller.recientes.isEmpty {
+                    // Historial a la vista (petición del usuario, 2026-11-30): un clic abre el archivo
+                    HStack {
+                        Rotulo("Recientes")
+                        Spacer()
+                        Menu {
+                            Button("Mostrar el último en el Finder") {
+                                if let r = taller.recientes.first(where: { $0.existe }) {
+                                    NSWorkspace.shared.activateFileViewerSelecting([r.url])
+                                }
+                            }
+                            Button("Quitar los que ya no están") {
+                                for r in taller.recientes where !r.existe { taller.quitarReciente(r) }
+                            }
+                            Button("Borrar el historial", role: .destructive) { taller.borrarRecientes() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(taller.recientes) { r in
+                                FilaReciente(reciente: r, abierto: taller.recienteAbierto == r.ruta,
+                                             abrir: { taller.abrir(r.url) }, quitar: { taller.quitarReciente(r) })
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                    .disabled(taller.enCurso != nil)
+                    Text("● maquetación empezada").font(.system(size: 9.5)).foregroundStyle(.tertiary)
+                }
                 if let t = taller.trabajo {
                     HStack(spacing: 6) {
                         Button { taller.verEnExcel() } label: { Label("Abrir en Excel", systemImage: "arrow.up.forward.app") }
@@ -1818,6 +1939,12 @@ struct Cabecera: View {
                 Text(taller.nombreAbierto ?? "Ningún Excel").font(.system(size: 20, weight: .bold))
                     .lineLimit(1).truncationMode(.middle)
                 Text(detalle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if let latam = taller.latam {
+                    Text(latam.replacingOccurrences(of: "LATAM · ", with: ""))
+                        .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(colorApp)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
             }
             Spacer()
             let pendientes = taller.avisosPendientes
@@ -1966,6 +2093,12 @@ struct TarjetaMaquetar: View {
                    color: colorApp, principal: false, marca: hechaColumna1 ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaColumna1.titulo).count,
                    verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaColumna1.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaColumna1) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !colocado)
+            let tramas = taller.pasos.contains { $0.titulo == "Tramas, colores y líneas" && $0.n <= taller.actual }
+            let hechaLineas = taller.pasos.contains { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual }
+            Accion(icono: herramientaLineas1pt.icono, titulo: herramientaLineas1pt.titulo, detalle: herramientaLineas1pt.detalle,
+                   color: colorApp, principal: false, marca: hechaLineas ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaLineas1pt.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaLineas1pt) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramas)
             Label("Siguientes pasos: los iremos añadiendo", systemImage: "ellipsis")
                 .font(.system(size: 10.5)).foregroundStyle(.tertiary)
         }
@@ -2096,6 +2229,44 @@ struct TarjetaTerminar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.06)))
             }
+        }
+    }
+}
+
+struct FilaReciente: View {
+    let reciente: Reciente
+    let abierto: Bool
+    let abrir: () -> Void
+    let quitar: () -> Void
+    @State private var encima = false
+
+    var body: some View {
+        Button(action: abrir) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(reciente.enCurso ? "●" : " ").font(.system(size: 9)).foregroundStyle(colorApp)
+                    .frame(width: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(reciente.nombre).font(.system(size: 11.5, weight: abierto ? .bold : .regular))
+                        .lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(reciente.existe ? Color.primary : Color.secondary)
+                    Text(reciente.carpeta + " · " + reciente.fecha.formatted(date: .abbreviated, time: .shortened)
+                         + (reciente.existe ? "" : " · ya no está"))
+                        .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 3).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(abierto ? colorApp.opacity(0.14)
+                                                               : (encima ? colorApp.opacity(0.07) : Color.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!reciente.existe)
+        .onHover { encima = $0 }
+        .help(reciente.ruta)
+        .contextMenu {
+            Button("Mostrar en el Finder") { NSWorkspace.shared.activateFileViewerSelecting([reciente.url]) }
+            Button("Quitar del historial") { quitar() }
         }
     }
 }
@@ -2578,6 +2749,15 @@ struct GraficosExcelApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Elegir Excel…") { taller.elegir() }.keyboardShortcut("o")
+                Menu("Abrir reciente") {
+                    ForEach(taller.recientes) { r in
+                        Button((r.enCurso ? "● " : "") + r.nombre) { taller.abrir(r.url) }.disabled(!r.existe)
+                    }
+                    if !taller.recientes.isEmpty {
+                        Divider()
+                        Button("Borrar el historial") { taller.borrarRecientes() }
+                    }
+                }
                 Button("Nueva publicación…") { taller.nuevaPublicacion() }.keyboardShortcut("n")
             }
         }

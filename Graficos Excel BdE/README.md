@@ -603,6 +603,16 @@ menos de 25 mm de alto o cuya leyenda lo ocupa todo son «solo leyenda»; no cue
     los escribe Excel, en esas unidades («320», «285,1»); si no, el trazado empezaba tarde y acababa antes.
   - La leyenda común centrada lleva 12 pt de holgura: sin ellos Excel pasaba «Compras en TPV» (8.2) a una segunda
     fila que no se ve, y la app no puede saberlo para avisar.
+  - Gráfico compuesto (LATAM 3, aranceles: 6 partes en 2 filas de 3 con un solo título «3.a»; LATAM 13: 3 partes;
+    decisión del usuario, 2026-11-30): si alguna fila tiene 3 o más paneles y hay menos títulos de panel que partes
+    (`es_compuesto`), se trata como UN gráfico: retícula de un solo gráfico (no la de los recuadros), las partes
+    repartidas a partes iguales en la columna 1, en el orden del autor y separadas 5 mm (`SEPARACION_COMPUESTO`), y
+    una sola leyenda (la de la primera parte que la tenga) en la columna 2, como en un gráfico normal; las demás
+    leyendas, fuera, con aviso.
+  - Filas de 3 o más paneles que no son un compuesto: el ancho de la retícula repartido a partes iguales.
+  - Un solo título numerado para toda la fila y sin subtítulos (LATAM 3: «3.a …» sobre seis paneles; con 3 o más
+    paneles, o si su cuadro es más ancho que una columna y media): título común a lo ancho y todos los paneles de la
+    fila debajo de él (`titulo_comun`).
   - Mismas series en los paneles (o solo uno la tiene; 8.2): una leyenda común debajo de los paneles, entradas en
     horizontal y la fila centrada en el ancho de la retícula; el gráfico del primer panel se ensancha a las dos
     columnas para llevarla; las de los demás, fuera (aviso).
@@ -616,6 +626,31 @@ menos de 25 mm de alto o cuya leyenda lo ocupa todo son «solo leyenda»; no cue
     eje con cifras, el trazado empieza a esa distancia del borde del marco en vez de pegado, para que cuadren.
   - Tartas con categorías distintas (2.9, 3.3): anillo de 8 filas a la izquierda de su media página y la leyenda a
     la derecha, centrada a su altura.
+
+### LATAM: publicación, país y grupo por el nombre del archivo (`ficha_latam`, 2026-11-30)
+
+Al abrir un Excel de LATAM, la app anota en la actividad (y deja en la cabecera, bajo el nombre del archivo) de qué
+publicación es, el país y su grupo, y con qué .ai compararlo; si la publicación elegida no es esa, la cambia (y lo
+dice). Economía Latinoamericana: gráficos por tema, «G_EconomiaLatinoamericana_10_…» → «G_EconomiaLatinoamericana_10.ai».
+Indicadores Macrofinancieros: fichas por país, grupo de los países grandes (Argentina, Brasil, Chile, Colombia,
+México, Perú: «G1_Argentina» → «…_Arg_01.ai», «G4cont_México» → «…_Mx_04_cont.ai») o de Centroamérica y República
+Dominicana (CARD: Costa Rica, Guatemala, Honduras, Nicaragua, República Dominicana, El Salvador, más el conjunto
+«CARD_03/04»; «ACTUALIZADO_…_Cos_01 - final» → «…_Cos_01.ai»). En inglés, «GIng_…». Los «C1_…» de inglés: aviso
+de que parecen un cuadro, no un gráfico.
+
+### LATAM: Indicadores Macrofinancieros con la paleta «Nueva imagen 2019» (2026-11-30)
+
+- Indicadores Macrofinancieros usa la paleta «Nueva imagen 2019» (`tema` en publicaciones.json): colores lisos sin
+  tramas, líneas continuas de 1 pt distinguidas por el color (azul 004081, granate A32938, naranja F06800, verde
+  246C24, turquesa 00A39B, marrón 694B37, rosa F53FAB), y tartas y anillos en los tonos claros de los .ai (4475AE,
+  EC9763…). Economía Latinoamericana sigue con BdE_2026.
+- «Grado de inversión» (calificaciones soberanas): línea negra discontinua de 1,5 pt, fuera de los colores.
+- Los filetes de arriba y abajo de LATAM (granates) no los pone la app: se añaden en Illustrator (decisión del
+  usuario, 2026-11-30).
+- Controles ActiveX (CARD 3): Excel para Mac pregunta al abrir y se queda esperando; el paso 1 los quita de la copia,
+  con aviso.
+- Hoja del gráfico oculta (LATAM 7: «Gráfico» oculta y el bueno en «G7»): no vale; la primera hoja visible con
+  gráficos.
 
 ### Comprobación en Excel al terminar el paso 5 (`comprobar`, 2026-11-27)
 
@@ -641,6 +676,13 @@ Si el decimal sale 0 en todas las cifras con etiqueta de la serie («130,0», «
 quita directamente (`decimal_cero`, 2026-11-27), con aviso. Si así quedan como las tenía el autor (la regla de la
 guía les había puesto el decimal: cuenta los decimales de los datos en bruto, sin las unidades del eje), ni cambio
 ni aviso.
+
+### Herramienta «Líneas de las series de 1 pt» (`lineas_de_1_pt`, 2026-11-30)
+
+Excepción, en «Excepciones a los gráficos»: las líneas de las series de todos los paneles pasan de 2,25 pt (las del
+paso 5) a 1 pt; la muestra de la leyenda las sigue. Solo las series con línea de 2,25 pt: ejes, divisiones, línea
+base, rectas de referencia y marcadores no se tocan. Después de «Tramas, colores y líneas» (si se rehace el paso 5,
+vuelven a 2,25). Deja una versión nueva.
 
 ### Herramienta «Sin leyenda: gráfico solo en la columna 1» (`solo_columna_1`, 2026-11-26)
 
@@ -699,6 +741,15 @@ Para los gráficos de barras verticales que lo pidan (modelo: «G_DO26XX_04 TERM
   Ya no abre nada en Excel al acabar (2026-11-27): los dos libros se superponen al comparar. Cierra también en
   Excel el original del autor que abrió la comparación, sin guardar (`cerrarOriginal`).
 
+### Historial de Excel abiertos (2026-11-30)
+
+Cada Excel que se abre (botón, arrastrar o el menú) se apunta en un historial (`recientes` en las preferencias de la
+app, hasta 30, el último primero; siempre el original del autor, no la copia «… maquetado»). La lista está a la vista
+en el panel de la izquierda, debajo del recuadro «Excel del autor» (sin abrir ningún menú): nombre, carpeta y fecha;
+un clic lo abre; «●» si tiene la maquetación empezada (su carpeta «(pasos)»); el abierto, resaltado; los que ya no
+están, desactivados. Con el botón derecho, «Mostrar en el Finder» y «Quitar del historial»; en «…», «Mostrar el
+último en el Finder», «Quitar los que ya no están» y «Borrar el historial». En el menú Archivo, «Abrir reciente».
+
 ### App actualizada (2026-11-25, como en Cuadros Excel BdE)
 
 Cada 10 s la app mira si su ejecutable es más nuevo que su arranque (se ha compilado o instalado después de
@@ -746,7 +797,10 @@ de la hoja y el texto suelto: «1.1» va a «Gráfico 1.1», no a «1.1.a»).
 
 Septiembre: con el código de la guía, Excel para Mac escribe «sept» (comprobado: los otros once meses salen con 3
 letras, y en inglés todos). Si un eje de fechas en castellano tiene septiembre, el paso 1 avisa («Aviso: panel N:
-…»).
+…»). El archivo está bien: Excel para Mac toma las abreviaturas de macOS (CLDR, «sept») y Windows las suyas
+(«sep»); el mismo libro sale «sep» en Windows. En Mac ninguna variante de español da «sep» (2026-11-30: es-ES,
+es-MX, es-CO «sep.»; es-CL «sept.»; es-PE «Set.»; es-US, es-419 y el resto «sept»). Solo hay que corregirlo en
+Illustrator si el PDF se exporta desde el Mac.
 
 ### Gráficos de tarta (guía, págs. 16 y 17; prueba: «G_MemoriaSupervision_2.3 CIRCULAR»)
 
