@@ -130,7 +130,7 @@ texto               = "Comentarios/Texto Comentarios"
 texto_vineta        = "Comentarios/Texto Comentarios"
 texto_ideas         = "Comentarios/Texto Comentarios"
 titulo_bibliografia = "Comentarios/Titulo Bibliografia"   # como Ladillo 1, sin mayúsculas (así va en la revista)
-ladillo_comentario  = "Comentarios/Ladillo Comentario"    # «Resumen», «Comentario(s)»: Texto Comentarios con los espacios del Ladillo 1
+ladillo_comentario  = "Comentarios/Ladillo Comentario\\/Resumen"   # «Resumen», «Comentario(s)»: Texto Comentarios con los espacios del Ladillo 1 (la barra del nombre, «\\/»)
 
 [secciones.comentarios.reglas]
 quitar_filiaciones  = true
