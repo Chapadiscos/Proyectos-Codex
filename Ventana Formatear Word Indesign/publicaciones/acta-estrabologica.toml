@@ -28,6 +28,7 @@ numero  = 'ACTA ESTRABOLOGICA \d{4} N\.\s*\d+'
 patron            = 'ACTA ESTRABOLOGICA (?P<anio>\d{4}) N\.\s*(?P<numero>\d+)'
 anterior          = "ACTA ESTRABOLOGICA {anio} N.{numero}"   # carpeta del número anterior
 documento         = "Acta Estrabologica*.indd"               # su .indd, dentro de esa carpeta
+documento_nuevo   = "Acta Estrabologica V{volumen}N{numero}.indd"   # «Crear número…»: VLVIN1 = vol. LVI, n.º 1
 inicio_primero    = 6
 seccion_contenido = 2
 meses             = ["Enero-Junio", "Julio-Diciembre"]
