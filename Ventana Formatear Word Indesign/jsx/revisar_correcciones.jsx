@@ -66,11 +66,14 @@
         } catch (e) { return c.regla.nombre + "|" + c.texto; }
     }
 
-    function buscar(d, reglas) {
+    // ambito: un párrafo (tras aceptar solo se vuelve a buscar en el corregido: en todo el
+    // documento tardaba casi un minuto y la ventana no respondía) o nada (todo el documento)
+    function buscar(d, reglas, ambito) {
         var res = [];
         for (var r = 0; r < reglas.length; r++) {
             var rg = reglas[r];
             if (rg.tipo == "ladillos_seguidos") {
+                if (ambito) continue;
                 var pares = ladillosPendientes(d, rg);
                 for (var i = 0; i < pares.length; i++) {
                     var a = pares[i][0], b = pares[i][1];
@@ -79,7 +82,7 @@
                 }
                 continue;
             }
-            var hs = hallazgos(d, rg, C.estilos);
+            var hs = hallazgos(d, rg, C.estilos, ambito);
             for (var i = 0; i < hs.length; i++) {
                 var t = hs[i].t;
                 res.push({ regla: rg, tipo: rg.estilo ? "estilo" : "cambiar", cont: t.parent, ini: t.index,
@@ -99,13 +102,42 @@
             } catch (e) {}
             c.huella = huella(c);
         }
-        // Por página; dentro de la misma historia o celda, por posición.
-        res.sort(function (a, b) {
-            return a.clavePag - b.clavePag || (a.clave == b.clave ? a.ini - b.ini : a.orden - b.orden);
-        });
+        ordenar(res);
         var quedan = [];
         for (var i = 0; i < res.length; i++) if (!C.omitidas[res[i].huella]) quedan.push(res[i]);
         return quedan;
+    }
+
+    // Por página; dentro de la misma historia o celda, por posición.
+    function ordenar(res) {
+        res.sort(function (a, b) {
+            return a.clavePag - b.clavePag || (a.clave == b.clave ? a.ini - b.ini : a.orden - b.orden);
+        });
+    }
+
+    // Tras una corrección: las del párrafo corregido se buscan otra vez (una corrección puede
+    // crear otra, «n=31» → «n = 31» y luego la «n» en cursiva, o hacer innecesaria la de al
+    // lado); las nuevas quedan marcadas para que se vea que no es la misma otra vez.
+    function claveNueva(x) { return x.regla.nombre + "|" + x.texto; }
+    // previas: {regla|texto: cuántas} de la misma historia o celda antes de aceptar
+    function rebuscarParrafo(c, previas) {
+        var par;
+        try { par = rango({ cont: c.cont, ini: c.ini, len: Math.max(1, c.lenHecha || c.len) }).paragraphs[0]; } catch (e) { return; }
+        var ini = par.index, fin = par.index + par.length, cl = c.clave, quedan = [];
+        for (var i = 0; i < C.todas.length; i++) {
+            var x = C.todas[i];
+            if (x.clave == cl && x.tipo != "ladillos" && x.ini >= ini && x.ini < fin) continue;
+            quedan.push(x);
+        }
+        var nuevas = buscar(C.doc, C.reglas, par);
+        for (var i = 0; i < nuevas.length; i++) {
+            var k = claveNueva(nuevas[i]);
+            if (previas[k] > 0) previas[k]--; else nuevas[i].nueva = true;
+            quedan.push(nuevas[i]);
+        }
+        for (var i = 0; i < quedan.length; i++) quedan[i].orden = i;
+        ordenar(quedan);
+        C.todas = quedan;
     }
 
     // ---- el «después» --------------------------------------------------------------------------
@@ -307,10 +339,15 @@
         C.vistas = visibles();
         for (var i = 0; i < C.vistas.length; i++) {
             var c = C.vistas[i], it = lb.add("item", String(i + 1));
-            it.subItems[0].text = c.regla.nombre;
+            it.subItems[0].text = (c.nueva ? "↻ nueva · " : "") + c.regla.nombre;
             it.subItems[1].text = c.pagina;
-            var t = c.tipo == "ladillos" ? visible(c.texto) : contexto(c, c.texto);
-            it.subItems[2].text = t.length > 80 ? t.substring(0, 80) + "…" : t;
+            // El texto de alrededor se lee una vez (solo cambia en el párrafo corregido, y esas
+            // se vuelven a buscar): leerlo de las 180 en cada Aceptar era lo que más tardaba
+            if (c.lineaLista === undefined) {
+                var t = c.tipo == "ladillos" ? visible(c.texto) : contexto(c, c.texto);
+                c.lineaLista = t.length > 80 ? t.substring(0, 80) + "…" : t;
+            }
+            it.subItems[2].text = c.lineaLista;
         }
         titulo.text = (C.doc ? C.doc.name + ": " : "") + C.todas.length + " correcciones pendientes";
         if (C.vistas.length) lb.selection = Math.min(sel || 0, C.vistas.length - 1);
@@ -327,7 +364,8 @@
         var c = C.vistas[it.index];
         bAnt.enabled = it.index > 0;
         bSig.enabled = it.index < C.vistas.length - 1;
-        regla.text = c.regla.nombre + ": " + (c.regla.descripcion || "");
+        regla.text = (c.nueva ? "↻ Nueva: aparece al hacer la corrección anterior en el mismo sitio. " : "") +
+                     c.regla.nombre + ": " + (c.regla.descripcion || "");
         if (c.tipo == "ladillos") {
             antes.text = visible(c.texto) + "\n(con espacio entre los dos)";
             despues.text = visible(c.texto) + "\n(sin espacio entre los dos)";
@@ -346,7 +384,12 @@
             app.select(t);
             t.showText();
         } catch (e) {}
+        recuperarFoco();
     }
+
+    // Tras enseñar el texto en el documento, la ventana vuelve a estar delante: si no, el
+    // primer clic en un botón solo la activa (parecía que Aceptar no hacía caso)
+    function recuperarFoco() { try { w.active = true; } catch (e) {} }
 
     // Tras Aceptar: la corrección hecha, seleccionada en el documento; Siguiente lleva a la próxima.
     function mostrarHecha(c, textoAntes, proxima) {
@@ -368,6 +411,7 @@
             if (c.tipo == "ladillos") t = c.cont.characters[c.ini2].paragraphs[0];
             if (t) { app.select(t); t.showText(); }
         } catch (e) {}
+        recuperarFoco();
     }
 
     C.cargar = function (sel) {
@@ -424,12 +468,17 @@
 
     bAceptar.onClick = function () {
         if (!lb.selection) return;
-        var i = lb.selection.index, c = C.vistas[i], textoAntes = antes.text;
+        var i = lb.selection.index, c = C.vistas[i], textoAntes = antes.text, previas = {};
+        for (var k = 0; k < C.todas.length; k++) {
+            var x = C.todas[k];
+            if (x !== c && x.clave == c.clave) previas[claveNueva(x)] = (previas[claveNueva(x)] || 0) + 1;
+        }
         try { enUnPaso("Corrección: " + c.regla.nombre, function () { aplicar(c); }); }
         catch (e) { alert("No se pudo hacer la corrección: " + e); return; }
-        // Se vuelve a buscar todo: una corrección puede crear otra o cambiar la de al lado
-        // («<25%» → «<25 %» y luego el punto final). La ventana se queda en la hecha.
-        C.cargar(i);
+        // Solo se vuelve a buscar en el párrafo corregido (ver rebuscarParrafo); la ventana se
+        // queda en la hecha y «Siguiente» lleva a la próxima.
+        if (c.tipo != "ladillos") rebuscarParrafo(c, previas);
+        seguir(i);
         mostrarHecha(c, textoAntes, i);
     };
     bOmitir.onClick = function () {

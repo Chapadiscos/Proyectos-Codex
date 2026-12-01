@@ -38,7 +38,8 @@ function opcionesGrep() {
 
 // Lo que encuentra una regla GREP y le toca cambiar: [{t: Text, ec: estilo de carácter (reglas
 // con «estilo»)}], con los filtros solo / excluir / excluir_texto aplicados.
-function hallazgos(d, rg, estilos) {
+// ambito: dónde buscar (por defecto, todo el documento; un párrafo tras una corrección)
+function hallazgos(d, rg, estilos, ambito) {
     var excl = rg.excluir || [], solo = rg.solo || [];
     // Lista de patrones, no uno con «|»: en ExtendScript, «A$|^B$|C$» encaja con cualquier texto.
     var excl_texto = [], et = rg.excluir_texto || [];
@@ -49,7 +50,7 @@ function hallazgos(d, rg, estilos) {
     opcionesGrep();
     app.findGrepPreferences = NothingEnum.NOTHING;
     app.findGrepPreferences.findWhat = rg.buscar;
-    var hallados = d.findGrep(), res = [];
+    var hallados = (ambito || d).findGrep(), res = [];
     app.findGrepPreferences = NothingEnum.NOTHING;
     for (var i = 0; i < hallados.length; i++) {
         var est = "", ec = null;
