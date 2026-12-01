@@ -271,6 +271,9 @@ class Generador:
                 attrs += ' SpaceBefore="0"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
+            tras_bib = self.conf.get('reglas', {}).get('espacio_tras_bibliografia')
+            if e.datos.get('fin_bibliografia') and tras_bib is not None:
+                attrs += ' SpaceAfter="%s"' % tras_bib       # en puntos
             if e.papel in NIVEL_LADILLO:
                 trozos = sangrar_tras_numero(trozos)
             quitar = e.papel in SIN_NEGRITA

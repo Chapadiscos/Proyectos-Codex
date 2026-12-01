@@ -135,6 +135,9 @@ negritas_con_vineta = "auto"
 # Los Word de los comentaristas van seguidos, cada uno con su cabecera de comentarios
 cabecera     = "comentarios"
 varios_words = "seguidos"
+# Espacio después de la última referencia de cada bibliografía, antes del comentario siguiente
+# (en puntos: 9,525 pt = 3,36 mm, el mismo que lleva el rótulo «Bibliografía» por delante)
+espacio_tras_bibliografia = 9.525
 
 # Nombre completo de cada comentarista: la clave son palabras del nombre de su Word
 # («Dra Dorado López.docx» → «Dorado»), sin importar tildes ni mayúsculas. Si llega un Word

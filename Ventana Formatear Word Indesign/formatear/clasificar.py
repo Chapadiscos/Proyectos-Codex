@@ -1252,6 +1252,7 @@ def _cabecera_comentarios(elementos, comentarista):
                 e.nivel = 0
                 e.datos['lista'] = None
                 res.append(e)
+            refs[-1].datos['fin_bibliografia'] = True     # su espacio después ([reglas] espacio_tras_bibliografia)
     # Lo que no lleva texto (imágenes, tablas) va detrás del párrafo que en el Word iba antes
     vistos = set(id(e) for e in res)
     orden = {id(e): k for k, e in enumerate(elementos)}
