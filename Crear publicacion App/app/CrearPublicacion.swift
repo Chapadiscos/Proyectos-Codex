@@ -565,6 +565,36 @@ final class Taller: ObservableObject {
         return DatosPublicacion(maqueta: maqueta, maquetado: primerGrupo("^maquetado\\s*=\\s*\"([^\"]*)\"", t).map(quitarEscapes) ?? "")
     }
 
+    /// Revista con foliación por números ([numero] en su .toml: Acta Estrabológica)
+    var tieneNumero: Bool {
+        !publicacion.isEmpty && leer(URL(fileURLWithPath: publicacion)).range(of: "(?m)^\\[numero\\]", options: .regularExpression) != nil
+    }
+
+    /// Foliación y variables del .indd de un número (preparar_numero.py): primero enseña lo que
+    /// cambiaría y, si se confirma, lo aplica (un paso de deshacer, sin guardar)
+    func prepararNumero() {
+        let panel = NSOpenPanel()
+        panel.title = "Elige el InDesign del número (en la carpeta «ACTA ESTRABOLOGICA AAAA N.N»)"
+        panel.allowedContentTypes = [UTType(filenameExtension: "indd") ?? .data]
+        if let c = primerGrupo("(?m)^carpeta\\s*=\\s*\"([^\"]*)\"", leer(URL(fileURLWithPath: publicacion))) {
+            panel.directoryURL = URL(fileURLWithPath: UserDefaults.standard.string(forKey: "carpetaNumero") ?? c)
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.standard.set(url.deletingLastPathComponent().deletingLastPathComponent().path, forKey: "carpetaNumero")
+        let args = [url.path, "--publicacion", publicacion]
+        ejecutar(.galerada, "Foliación de «\(url.lastPathComponent)»", accion: "Número revisado", documento: nil,
+                 programa: "preparar_numero.py", args: args) { [weak self] ok in
+            guard ok, let self, let texto = self.ejecuciones.last?.texto,
+                  texto.contains("Cambiaría:") else { return }
+            self.pregunta = Pregunta(titulo: "¿Preparar «\(url.lastPathComponent)»?",
+                                     texto: texto + "\n\nSe hace en el documento abierto (o se abre) y no se guarda: un Cmd+Z lo deshace.",
+                                     boton: "Preparar") { [weak self] in
+                self?.ejecutar(.galerada, "Preparando «\(url.lastPathComponent)»", accion: "Número preparado", documento: nil,
+                               programa: "preparar_numero.py", args: args + ["--aplicar"])
+            }
+        }
+    }
+
     func elegirMaquetado() {
         let panel = NSOpenPanel()
         panel.title = "Elige el último InDesign maquetado de la publicación (no se modifica: se trabaja con una copia)"
@@ -1119,6 +1149,10 @@ struct BarraLateral: View {
                         Button("Nueva publicación…") { taller.elegirMaquetado() }
                         Button("Actualizar publicación…") { taller.actualizando = taller.publicacionActual }
                             .disabled(taller.publicacionActual == nil)
+                        if taller.tieneNumero {
+                            Divider()
+                            Button("Preparar número…") { taller.prepararNumero() }
+                        }
                         Divider()
                         Button("Mostrar su configuración en el Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: taller.publicacion)])
