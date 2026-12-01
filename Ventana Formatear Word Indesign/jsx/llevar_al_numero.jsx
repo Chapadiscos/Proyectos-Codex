@@ -35,15 +35,30 @@ function leerJSON(ruta) {
     return eval("(" + t + ")");
 }
 
+// Misma ruta aunque una venga como «/var/…» y la otra como «/private/var/…» (carpeta temporal)
+function mismaRuta(a, b) {
+    function n(x) { return String(x).replace(/^\/private(?=\/(var|tmp|etc)\/)/, ""); }
+    return n(a) == n(b);
+}
+
 function abierto(ruta) {
     for (var i = 0; i < app.documents.length; i++)
-        try { if (app.documents[i].fullName.fsName == File(ruta).fsName) return app.documents[i]; } catch (e) {}
+        // Por su id: app.documents[i] cuenta por posición y cambia al abrir otro documento
+        try { if (mismaRuta(app.documents[i].fullName.fsName, File(ruta).fsName)) return app.documents.itemByID(app.documents[i].id); } catch (e) {}
     return null;
+}
+
+// ¿Lo ha abierto este script? Solo entonces se cierra al terminar (si ya estaba abierto,
+// InDesign devuelve el mismo documento y cerrarlo perdería lo que no esté guardado).
+function yaAbiertos() {
+    var r = {};
+    for (var i = 0; i < app.documents.length; i++) r[app.documents[i].id] = 1;
+    return r;
 }
 
 function abrir(ruta, visible) {
     app.scriptPreferences.userInteractionLevel = UserInteractionLevels.NEVER_INTERACT;
-    try { return app.open(File(ruta), visible); }
+    try { var d = app.open(File(ruta), visible); return app.documents.itemByID(d.id); }
     finally { app.scriptPreferences.userInteractionLevel = UserInteractionLevels.INTERACT_WITH_ALL; }
 }
 
@@ -109,10 +124,10 @@ function diferenciasDeEstilos(n, g) {
 (function () {
     if (app.modalState) return "ERROR: InDesign tiene un cuadro de diálogo abierto";
     var modo = ARGS[0], datos = leerJSON(ARGS[1]);
-    var g = abierto(datos.galerada), cerrarG = !g;
-    if (!g) g = abrir(datos.galerada, false);
+    var antes0 = yaAbiertos();
+    var g = abierto(datos.galerada) || abrir(datos.galerada, false), cerrarG = !antes0[g.id];
     var n = abierto(datos.numero), cerrarN = false;
-    if (!n) { n = abrir(datos.numero, modo == "aplicar"); cerrarN = modo != "aplicar"; }
+    if (!n) { n = abrir(datos.numero, modo == "aplicar"); cerrarN = modo != "aplicar" && !antes0[n.id]; }
     var o = [];
     try {
         // ---- la sección de la galerada -----------------------------------------------
@@ -122,8 +137,8 @@ function diferenciasDeEstilos(n, g) {
         if (!clave) for (var i = 0; i < datos.secciones.length; i++) if (tituloEn(g.pages[0], datos.secciones[i].nombre)) clave = datos.secciones[i].clave;
         if (!clave || orden[clave] === undefined)
             return "ERROR: no sé qué sección de la revista es «" + g.name + "» (no lleva la etiqueta de la importación ni el título de una sección en su primera página)";
-        if (modo == "aplicar" && g.modified)
-            return "ERROR: guarda «" + g.name + "» antes de llevarlo al número (sus estilos se cargan desde el archivo)";
+        // Los estilos se cargan desde el archivo de la galerada: lo que no esté guardado no entraría
+        var guardarG = g.modified;
 
         // ---- lo que ya hay en el número ------------------------------------------------
         // Secciones marcadas: [{clave, ini, fin}] (offsets de página); las páginas de delante de
@@ -176,7 +191,12 @@ function diferenciasDeEstilos(n, g) {
         o.push("Estilos de la galerada que se cargan en el número: " + (est.cambian.length ? est.cambian.length + " cambian (" + est.cambian.join(", ") + ")" : "ninguno cambia") +
                (est.nuevos.length ? "; " + est.nuevos.length + " nuevos (" + est.nuevos.join(", ") + ")" : ""));
         if (nDudas) o.push("⚠ La galerada aún tiene " + nDudas + " dudas marcadas (texto condicional «Duda…»): pasarán al número");
+        if (guardarG) o.push("«" + g.name + "» tiene cambios sin guardar: se guardará antes de llevarla");
         if (modo != "aplicar") return o.join("\n");
+        if (guardarG) {
+            try { g.save(); } catch (e) { return "ERROR: no se ha podido guardar «" + g.name + "»: " + e; }
+            o.push("Guardada «" + g.name + "».");
+        }
 
         // ---- aplicar ---------------------------------------------------------------------
         var origenN = n.viewPreferences.rulerOrigin, origenG = g.viewPreferences.rulerOrigin;
@@ -288,6 +308,8 @@ function diferenciasDeEstilos(n, g) {
                      : "⚠ El texto no ha quedado igual que en la galerada: revísalo (Cmd+Z lo deshace todo)");
         if (h && h.textContainers[h.textContainers.length - 1].overflows) o.push("⚠ Sobra texto al final de la sección");
         o.push("Sin guardar: revisa el número y guárdalo (un Cmd+Z lo deshace todo).");
+    } catch (e) {
+        o.push("ERROR: " + e + " (línea " + e.line + ")");
     } finally {
         if (cerrarN) n.close(SaveOptions.NO);
         if (cerrarG) g.close(SaveOptions.NO);

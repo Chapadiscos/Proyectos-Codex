@@ -19,15 +19,30 @@ function leerJSON(ruta) {
     return eval("(" + t + ")");
 }
 
+// Misma ruta aunque una venga como «/var/…» y la otra como «/private/var/…» (carpeta temporal)
+function mismaRuta(a, b) {
+    function n(x) { return String(x).replace(/^\/private(?=\/(var|tmp|etc)\/)/, ""); }
+    return n(a) == n(b);
+}
+
 function abierto(ruta) {
     for (var i = 0; i < app.documents.length; i++)
-        try { if (app.documents[i].fullName.fsName == File(ruta).fsName) return app.documents[i]; } catch (e) {}
+        // Por su id: app.documents[i] cuenta por posición y cambia al abrir otro documento
+        try { if (mismaRuta(app.documents[i].fullName.fsName, File(ruta).fsName)) return app.documents.itemByID(app.documents[i].id); } catch (e) {}
     return null;
+}
+
+// ¿Lo ha abierto este script? Solo entonces se cierra al terminar (si ya estaba abierto,
+// InDesign devuelve el mismo documento y cerrarlo perdería lo que no esté guardado).
+function yaAbiertos() {
+    var r = {};
+    for (var i = 0; i < app.documents.length; i++) r[app.documents[i].id] = 1;
+    return r;
 }
 
 function abrir(ruta, visible) {
     app.scriptPreferences.userInteractionLevel = UserInteractionLevels.NEVER_INTERACT;
-    try { return app.open(File(ruta), visible); }
+    try { var d = app.open(File(ruta), visible); return app.documents.itemByID(d.id); }
     finally { app.scriptPreferences.userInteractionLevel = UserInteractionLevels.INTERACT_WITH_ALL; }
 }
 
@@ -50,15 +65,15 @@ function estado(d, n) {
     if (app.modalState) return "ERROR: InDesign tiene un cuadro de diálogo abierto";
     var modo = ARGS[0], ruta = ARGS[1];
     if (modo == "ultima") {
-        var d0 = abrir(ruta, false);
+        var antes1 = yaAbiertos(), d0 = abrir(ruta, false);
         try { return "ULTIMA\t" + d0.pages[d0.pages.length - 1].name; }
-        finally { d0.close(SaveOptions.NO); }
+        finally { if (!antes1[d0.id]) d0.close(SaveOptions.NO); }
     }
     var datos = leerJSON(ARGS[2]);
-    var d = abierto(ruta), cerrar = false;
+    var antes0 = yaAbiertos(), d = abierto(ruta), cerrar = false;
     if (!d) {
         d = abrir(ruta, modo == "aplicar");
-        cerrar = modo != "aplicar";
+        cerrar = modo != "aplicar" && !antes0[d.id];
     }
     var o = [];
     try {
