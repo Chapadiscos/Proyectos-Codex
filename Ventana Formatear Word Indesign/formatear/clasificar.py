@@ -1227,12 +1227,9 @@ def _cabecera_comentarios(elementos, comentarista):
                 e.papel = 'titulo_bibliografia'
             elif e.papel in ('ladillo1', 'ladillo2', 'ladillo3') or RE_ROTULO_COMENTARIO.match(e.texto):
                 # Rótulo suelto («Resumen», «Comentario»): en negrita, con inicial mayúscula y el
-                # estilo ladillo_comentario (los espacios de un ladillo; con el estilo del texto, la
-                # opción «espacio entre párrafos del mismo estilo» los anulaba). «Resumen» va pegado
-                # a lo que sigue (sin espacio después, como en la revista).
+                # estilo ladillo_comentario (espacio antes como un ladillo, ninguno después; con el
+                # estilo del texto, la opción «espacio entre párrafos del mismo estilo» lo anulaba)
                 e.papel = 'ladillo_comentario'
-                if re.match(r'\s*(resumen|abstract)\b', e.texto, re.I):
-                    e.datos['sin_espacio_despues'] = True
                 t = e.texto.strip()
                 if mayusculas(t) > 0.8:
                     e.trozos = [replace(e.trozos[0], texto=t[0] + t[1:].lower(), b=True)]
