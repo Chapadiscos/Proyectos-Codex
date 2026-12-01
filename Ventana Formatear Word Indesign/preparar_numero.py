@@ -59,6 +59,43 @@ def ultima_pagina(indd):
     return int(m.group(1))
 
 
+def calcular(doc, conf, inicio=None):
+    """Lo que necesita el número: (avisos, datos) con datos = {inicio, seccion, variables} para
+    jsx/preparar_numero.jsx (o llevar_al_numero.jsx)."""
+    num = conf.get('numero')
+    if not num:
+        sys.exit('Esta publicación no tiene [numero] en su configuración')
+    doc = os.path.abspath(doc)
+    carpeta = os.path.basename(os.path.dirname(doc))
+    m = re.fullmatch(num['patron'], carpeta, re.I)
+    if not m:
+        sys.exit('El documento no está en la carpeta de un número («%s»): %s' % (num['patron'], carpeta))
+    anio, n = int(m.group('anio')), int(m.group('numero'))
+    avisos = ['Número: %d del %d (carpeta «%s»)' % (n, anio, carpeta)]
+    if inicio:
+        avisos.append('Primera página del contenido: %d (indicada a mano)' % inicio)
+    elif n == 1:
+        inicio = num.get('inicio_primero', 1)
+        avisos.append('Primer número del año: el contenido empieza en la %d' % inicio)
+    else:
+        nombre_ant = num['anterior'].format(anio=anio, numero=n - 1)
+        carpeta_ant = os.path.join(os.path.dirname(os.path.dirname(doc)), nombre_ant)
+        candidatos = sorted(glob.glob(os.path.join(carpeta_ant, num.get('documento', '*.indd'))))
+        if len(candidatos) != 1:
+            sys.exit('No encuentro el .indd del número anterior en %s (%s): indica la primera página con --inicio'
+                     % (carpeta_ant, ', '.join(os.path.basename(c) for c in candidatos) or 'ninguno'))
+        ultima = ultima_pagina(candidatos[0])
+        inicio = ultima + 1
+        avisos.append('El número anterior (%s) acaba en la %d: el contenido empieza en la %d'
+                      % (os.path.basename(candidatos[0]), ultima, inicio))
+    nombres = num.get('variables', {})
+    valores = {'numero': str(n), 'anio': str(anio),
+               'meses': num['meses'][n - 1] if n - 1 < len(num.get('meses', [])) else '',
+               'volumen': romano(num['volumen'] + anio - num['volumen_anio']) if num.get('volumen') else ''}
+    variables = {nombres[k]: v for k, v in valores.items() if nombres.get(k) and v}
+    return avisos, {'inicio': inicio, 'seccion': num.get('seccion_contenido', 2), 'variables': variables}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('documento', help='el .indd del número')
@@ -69,44 +106,13 @@ def main():
 
     with open(args.publicacion, 'rb') as f:
         conf = tomllib.load(f)
-    num = conf.get('numero')
-    if not num:
-        sys.exit('Esta publicación no tiene [numero] en su configuración')
-    doc = os.path.abspath(args.documento)
-    carpeta = os.path.basename(os.path.dirname(doc))
-    m = re.fullmatch(num['patron'], carpeta, re.I)
-    if not m:
-        sys.exit('El documento no está en la carpeta de un número («%s»): %s' % (num['patron'], carpeta))
-    anio, n = int(m.group('anio')), int(m.group('numero'))
-    print('Número: %d del %d (carpeta «%s»)' % (n, anio, carpeta))
-
-    if args.inicio:
-        inicio = args.inicio
-        print('Primera página del contenido: %d (indicada a mano)' % inicio)
-    elif n == 1:
-        inicio = num.get('inicio_primero', 1)
-        print('Primer número del año: el contenido empieza en la %d' % inicio)
-    else:
-        nombre_ant = num['anterior'].format(anio=anio, numero=n - 1)
-        carpeta_ant = os.path.join(os.path.dirname(os.path.dirname(doc)), nombre_ant)
-        candidatos = sorted(glob.glob(os.path.join(carpeta_ant, num.get('documento', '*.indd'))))
-        if len(candidatos) != 1:
-            sys.exit('No encuentro el .indd del número anterior en %s (%s): indica la primera página con --inicio'
-                     % (carpeta_ant, ', '.join(os.path.basename(c) for c in candidatos) or 'ninguno'))
-        ultima = ultima_pagina(candidatos[0])
-        inicio = ultima + 1
-        print('El número anterior (%s) acaba en la %d: el contenido empieza en la %d' % (os.path.basename(candidatos[0]), ultima, inicio))
-
-    nombres = num.get('variables', {})
-    valores = {'numero': str(n), 'anio': str(anio),
-               'meses': num['meses'][n - 1] if n - 1 < len(num.get('meses', [])) else '',
-               'volumen': romano(num['volumen'] + anio - num['volumen_anio']) if num.get('volumen') else ''}
-    variables = {nombres[k]: v for k, v in valores.items() if nombres.get(k) and v}
+    avisos, datos = calcular(args.documento, conf, args.inicio)
+    print('\n'.join(avisos))
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
-        json.dump({'inicio': inicio, 'seccion': num.get('seccion_contenido', 2), 'variables': variables}, f, ensure_ascii=False)
+        json.dump(datos, f, ensure_ascii=False)
         ruta = f.name
     try:
-        print(indesign(['aplicar' if args.aplicar else 'ver', doc, ruta]))
+        print(indesign(['aplicar' if args.aplicar else 'ver', os.path.abspath(args.documento), ruta]))
     finally:
         os.unlink(ruta)
 
