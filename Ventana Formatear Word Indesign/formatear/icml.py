@@ -108,7 +108,8 @@ class Generador:
         # nueva_publicacion.py al darla de alta)
         self.parrafo = dict(conf['parrafo'])
         for papel, otro in (('texto_vineta', 'texto'), ('texto_ideas', 'texto'), ('titulo_ideas', 'ladillo2'),
-                            ('titulo_caso', 'ladillo2'), ('texto_caso', 'texto'), ('pie_figura_caso', 'pie_figura')):
+                            ('titulo_caso', 'ladillo2'), ('texto_caso', 'texto'), ('pie_figura_caso', 'pie_figura'),
+                            ('rotulo_comentario', 'texto')):
             if not self.parrafo.get(papel):
                 self.parrafo[papel] = self.parrafo[otro]
         self.caracter = conf['caracter']
@@ -281,9 +282,6 @@ class Generador:
                 attrs += ' SpaceBefore="0"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
-            antes_rot = self.conf.get('reglas', {}).get('espacio_antes_comentario')
-            if e.datos.get('como_ladillo') and antes_rot is not None:
-                attrs += ' SpaceBefore="%s"' % antes_rot     # «Comentario», separado como un ladillo
             entre = self.conf.get('reglas', {}).get('espacio_entre_articulos')
             if e.datos.get('espacio_antes') and entre is not None and k > 0:
                 attrs += ' SpaceBefore="%s"' % entre        # en puntos; no en el primero de la sección

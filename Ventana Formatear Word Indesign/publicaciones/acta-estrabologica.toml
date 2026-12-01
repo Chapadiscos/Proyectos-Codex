@@ -130,6 +130,7 @@ texto               = "Comentarios/Texto Comentarios"
 texto_vineta        = "Comentarios/Texto Comentarios"
 texto_ideas         = "Comentarios/Texto Comentarios"
 titulo_bibliografia = "Comentarios/Titulo Bibliografia"   # como Ladillo 1, sin mayúsculas (así va en la revista)
+rotulo_comentario   = "Comentarios/Rotulo Comentario"     # «Comentario(s)»: Texto Comentarios con los espacios del Ladillo 1
 
 [secciones.comentarios.reglas]
 quitar_filiaciones  = true
@@ -137,16 +138,13 @@ negritas_con_vineta = "auto"
 # Los Word de los comentaristas van seguidos, cada uno con su cabecera de comentarios
 cabecera     = "comentarios"
 varios_words = "seguidos"
-# Separación entre artículos comentados (en puntos: 9,525 pt = 3,36 mm, el mismo que lleva el
-# rótulo «Bibliografía» por delante): espacio antes del título de cada artículo (salvo el primero
-# de cada comentarista) y de cada comentarista (salvo el primero de la sección).
-espacio_entre_articulos = 9.525
-# «Comentario» / «Comentarios» (rótulo del comentario) se separa de lo anterior como un ladillo
-# (el espacio antes del Ladillo 1); «Resumen» va sin espacio después.
-espacio_antes_comentario = 9.525
+# Separación entre artículos comentados, en puntos: 27 pt = 9,525 mm, el espacio antes del
+# Ladillo 1 (y del rótulo «Bibliografía»): espacio antes del título de cada artículo (salvo el
+# primero de cada comentarista) y de cada comentarista (salvo el primero de la sección).
+espacio_entre_articulos = 27
 # Espacio después de la última referencia de una bibliografía que no lleva detrás otro artículo
 # ni otro comentarista (la última de la sección); si lo llevan, ya separa su espacio antes.
-espacio_tras_bibliografia = 9.525
+espacio_tras_bibliografia = 27
 
 # Nombre completo de cada comentarista: la clave son palabras del nombre de su Word
 # («Dra Dorado López.docx» → «Dorado»), sin importar tildes ni mayúsculas. Si llega un Word

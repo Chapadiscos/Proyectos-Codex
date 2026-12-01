@@ -1227,13 +1227,14 @@ def _cabecera_comentarios(elementos, comentarista):
                 e.papel = 'titulo_bibliografia'
             elif e.papel in ('ladillo1', 'ladillo2', 'ladillo3') or RE_ROTULO_COMENTARIO.match(e.texto):
                 # Rótulo suelto: texto en negrita, con inicial mayúscula. «Resumen» va pegado a lo
-                # que sigue (sin espacio después, como en la revista); «Comentario» se separa de lo
-                # de antes como un ladillo ([reglas] espacio_antes_comentario).
-                e.papel = 'texto'
+                # que sigue (sin espacio después, como en la revista); «Comentario» lleva su estilo
+                # (rotulo_comentario: los espacios de un ladillo; con el estilo del texto, la opción
+                # «espacio entre párrafos del mismo estilo» los anulaba)
                 if re.match(r'\s*(resumen|abstract)\b', e.texto, re.I):
+                    e.papel = 'texto'
                     e.datos['sin_espacio_despues'] = True
                 else:
-                    e.datos['como_ladillo'] = True
+                    e.papel = 'rotulo_comentario'
                 t = e.texto.strip()
                 if mayusculas(t) > 0.8:
                     e.trozos = [replace(e.trozos[0], texto=t[0] + t[1:].lower(), b=True)]
@@ -1438,7 +1439,7 @@ CORTAN_LISTA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'bibl
                 'texto_ideas', 'titulo_tabla', 'tabla', 'pie_tabla', 'pie_figura', 'imagen', 'rotulo_material',
                 'etiqueta_imagen', 'capitulo', 'autores', 'titulo', 'titulo_ing', 'centro', 'comunicacion',
                 'titulo_resumen', 'resumen', 'abstract', 'palabras_clave',
-                'comentarista', 'titulo_comentario', 'autor_comentario')
+                'comentarista', 'titulo_comentario', 'autor_comentario', 'rotulo_comentario')
 
 
 def _niveles_vinetas(elementos, modo):
