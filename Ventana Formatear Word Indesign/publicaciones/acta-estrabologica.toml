@@ -139,6 +139,9 @@ varios_words = "seguidos"
 # rótulo «Bibliografía» por delante): espacio antes del título de cada artículo (salvo el primero
 # de cada comentarista) y de cada comentarista (salvo el primero de la sección).
 espacio_entre_articulos = 9.525
+# «Comentario» / «Comentarios» (rótulo del comentario) se separa de lo anterior como un ladillo
+# (el espacio antes del Ladillo 1); «Resumen» va sin espacio después.
+espacio_antes_comentario = 9.525
 # Espacio después de la última referencia de una bibliografía que no lleva detrás otro artículo
 # ni otro comentarista (la última de la sección); si lo llevan, ya separa su espacio antes.
 espacio_tras_bibliografia = 9.525
