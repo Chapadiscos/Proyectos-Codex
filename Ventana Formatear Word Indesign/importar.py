@@ -32,7 +32,7 @@ sys.path.insert(0, AQUI)
 
 from formatear.docx import Documento          # noqa: E402
 from formatear.clasificar import clasificar, renumerar_referencias    # noqa: E402
-from formatear import figuras, icml            # noqa: E402
+from formatear import figuras, icml, publicacion    # noqa: E402
 
 
 def leer_words(docxs, conf):
@@ -434,10 +434,10 @@ def main():
     ap.add_argument('--publicacion', default=os.path.join(AQUI, 'publicaciones', 'maqueta-base.toml'))
     ap.add_argument('--salida', default=os.path.join(AQUI, 'salida'))
     ap.add_argument('--solo-preparar', action='store_true', help='genera los ICML sin abrir InDesign')
+    ap.add_argument('--seccion', default='', help='sección de la publicación, si tiene ([secciones.<clave>])')
     args = ap.parse_args()
 
-    with open(args.publicacion, 'rb') as f:
-        conf = tomllib.load(f)
+    conf = publicacion.cargar(args.publicacion, args.seccion)
     if len(args.rutas) == 1 and os.path.isdir(args.rutas[0]):
         carpeta = args.rutas[0]
         docs = sorted(d for d in glob.glob(os.path.join(carpeta, '*.doc')) + glob.glob(os.path.join(carpeta, '*.docx'))

@@ -1,35 +1,31 @@
-# Configuración de «Acta Estrabológica · Comentarios», creada el 2026-12-01 a partir del número
+# Configuración de «Acta Estrabológica», creada el 2026-12-01 a partir del número
 #   ~/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2026 N.2/Acta Estrabologica VLVN2.indd
-# Sección «Comentarios a la literatura»: se importan juntos los Word de todos los comentaristas
-# (uno por comentarista, «Dra Seijas.docx»…); van en el orden de sus nombres, como en la revista.
-# La maqueta es la portadilla de la sección (pág. 26 del número: «Comentarios a la literatura»,
-# Coordinadora y Panelistas) y una página de interior; la cornisa de la sección va en la maestra.
+# La revista es un solo InDesign con secciones que se montan de forma distinta: arriba va lo
+# común (estilos de la revista) y en [secciones.<clave>] lo de cada sección (su maqueta, sus
+# estilos propios y sus reglas). Al importar, la app pregunta la sección.
 # Los estilos dentro de grupos se escriben «Grupo/Estilo», como en el panel de InDesign
 # (en Acta casi todos van en grupos: Comentarios, Ladillos, Viñetas, Tablas, Portadilla).
 
+# Maqueta de la publicación (la de la primera sección); cada sección tiene la suya.
 maqueta   = "publicaciones/maquetas/Acta Estrabologica Comentarios.indd"
 maquetado = "/Users/jose/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2026 N.2/Acta Estrabologica VLVN2.indd"
 
 [parrafo]
-# Cada comentarista: «Comentarios de la Dra. …»; cada artículo: título en inglés, cita y comentario.
-comentarista        = "Comentarios/Comentarista"
-titulo_comentario   = "Comentarios/Titulo Comentario"
-autor_comentario    = "Comentarios/Autor Comentario"
-capitulo_titulo     = "Portadilla/Titulo español"     # no se usa en esta sección
-autores             = "Portadilla/Autores"            # no se usa en esta sección
+capitulo_titulo     = "Portadilla/Titulo español"
+autores             = "Portadilla/Autores"
 ladillo1            = "Ladillos/Ladillo 1"
 ladillo2            = "Ladillos/Ladillo 2"
 ladillo3            = "Ladillos/Ladillo 2"          # no hay estilo propio: el de ladillo2
-texto               = "Comentarios/Texto Comentarios"
-texto_vineta        = "Comentarios/Texto Comentarios"
+texto               = "Texto base Español"
+texto_vineta        = "Texto base Español"
 vineta1             = "Viñetas/Nivel 1 (–)"
 vineta2             = "Viñetas/Nivel 2 (•)"
 vineta3             = "Viñetas/Nivel 2 (•)"        # no hay estilo propio: el de vineta2
 vineta4             = "Viñetas/Nivel 2 (•)"
 vineta_num1         = "Viñetas/Nivel 1 (numero)"
 titulo_ideas        = "Ladillos/Ladillo 2"
-texto_ideas         = "Comentarios/Texto Comentarios"
-titulo_bibliografia = "Comentarios/Titulo Bibliografia"   # como Ladillo 1, sin mayúsculas (así va en la revista)
+texto_ideas         = "Texto base Español"
+titulo_bibliografia = "Ladillos/Ladillo 1"
 bibliografia        = "Bibliografia"
 titulo_tabla        = "Tablas/Titulo Tabla"
 pie_tabla           = "Tablas/Pie Tabla"
@@ -80,6 +76,31 @@ guion        = "–"
 [reglas]
 quitar_filiaciones  = true
 negritas_con_vineta = "auto"
+
+
+# ---- Secciones ---------------------------------------------------------------
+
+# Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
+# comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la
+# portadilla de la sección (pág. 26 del número: «Comentarios a la literatura», Coordinadora y
+# Panelistas) y una página de interior; la cornisa de la sección va en la maestra.
+[secciones.comentarios]
+nombre  = "Comentarios a la literatura"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Comentarios.indd"
+
+[secciones.comentarios.parrafo]
+# Cada comentarista: «Comentarios de la Dra. …»; cada artículo: título en inglés, cita y comentario.
+comentarista        = "Comentarios/Comentarista"
+titulo_comentario   = "Comentarios/Titulo Comentario"
+autor_comentario    = "Comentarios/Autor Comentario"
+texto               = "Comentarios/Texto Comentarios"
+texto_vineta        = "Comentarios/Texto Comentarios"
+texto_ideas         = "Comentarios/Texto Comentarios"
+titulo_bibliografia = "Comentarios/Titulo Bibliografia"   # como Ladillo 1, sin mayúsculas (así va en la revista)
+
+[secciones.comentarios.reglas]
+quitar_filiaciones  = true
+negritas_con_vineta = "auto"
 # Los Word de los comentaristas van seguidos, cada uno con su cabecera de comentarios
 cabecera     = "comentarios"
 varios_words = "seguidos"
@@ -87,7 +108,7 @@ varios_words = "seguidos"
 # Nombre completo de cada comentarista: la clave son palabras del nombre de su Word
 # («Dra Dorado López.docx» → «Dorado»), sin importar tildes ni mayúsculas. Si llega un Word
 # de alguien que no está aquí, sale con el nombre del archivo y una duda.
-[comentaristas]
+[secciones.comentarios.comentaristas]
 "Alarcon"   = "Dra. María Alarcón Tomás"
 "Celis"     = "Dr. Javier Celis Sánchez"
 "Dorado"    = "Dra. Ana Dorado López-Rosado"
@@ -95,6 +116,6 @@ varios_words = "seguidos"
 "Seijas"    = "Dra. Olga Seijas Leal"
 "Tejedor"   = "Dr. J. Tejedor Fraile"
 
-[comentarios]
+[secciones.comentarios.comentarios]
 # Párrafo de la portadilla de la sección con la lista de comentaristas: se rellena al importar
 panelistas = "Panelistas Comentario"   # nombre del estilo, sin su grupo
