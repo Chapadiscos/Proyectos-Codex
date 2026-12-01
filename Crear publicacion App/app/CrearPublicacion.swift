@@ -616,6 +616,24 @@ final class Taller: ObservableObject {
         }
     }
 
+    /// Carpeta y documento base del número siguiente (crear_numero.py): copia del último número
+    /// con solo las páginas comunes y las variables nuevas. Primero dice qué haría y pregunta.
+    func crearNumero() {
+        let args = ["--publicacion", publicacion]
+        ejecutar(.galerada, "Número nuevo", accion: "Número nuevo revisado", documento: nil,
+                 programa: "crear_numero.py", args: args) { [weak self] ok in
+            guard ok, let self, let texto = self.ejecuciones.last?.texto, texto.contains("Cambiaría:") else { return }
+            let numero = texto.components(separatedBy: "\n").first ?? "el número nuevo"
+            self.pregunta = Pregunta(titulo: "¿Crear el número?",
+                                     texto: texto.replacingOccurrences(of: "\nCambiaría: se crea la carpeta y el documento base (el número anterior no se toca).", with: "") +
+                                         "\n\nSe crean la carpeta y el documento base en el servidor; el número anterior no se toca.",
+                                     boton: "Crear") { [weak self] in
+                self?.ejecutar(.galerada, numero, accion: "Número creado", documento: nil,
+                               programa: "crear_numero.py", args: args + ["--aplicar"])
+            }
+        }
+    }
+
     func elegirMaquetado() {
         let panel = NSOpenPanel()
         panel.title = "Elige el último InDesign maquetado de la publicación (no se modifica: se trabaja con una copia)"
@@ -1172,6 +1190,7 @@ struct BarraLateral: View {
                             .disabled(taller.publicacionActual == nil)
                         if taller.tieneNumero {
                             Divider()
+                            Button("Crear número…") { taller.crearNumero() }
                             Button("Preparar número…") { taller.prepararNumero() }
                         }
                         Divider()
