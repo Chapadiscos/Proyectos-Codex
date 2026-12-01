@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import unicodedata
 import zipfile
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +49,8 @@ def leer_words(docxs, conf):
                     ladillos_sin_numero=r.get('ladillos_sin_numero', False),
                     casos_por_columnas=r.get('casos_por_columnas', False),
                     casos_por_figuras=r.get('casos_por_figuras', False))
+    if r.get('varios_words') == 'seguidos':
+        return words_seguidos(docxs, conf, opciones)
     leidos = []
     for d in docxs:
         doc = Documento(d)
@@ -67,6 +70,38 @@ def leer_words(docxs, conf):
             origen[id(e)] = doc
         elementos += els
     return elementos, leidos[0][4], origen, [x[1] for x in leidos]
+
+
+def _sin_tildes(x):
+    return ''.join(c for c in unicodedata.normalize('NFD', x) if unicodedata.category(c) != 'Mn').lower()
+
+
+def comentarista_de(docx, conf):
+    """Nombre completo del comentarista según el nombre del Word («Dra Seijas.docx») y la tabla
+    [comentaristas] de la configuración («Seijas» = "Dra. Olga Seijas Leal")."""
+    archivo = os.path.splitext(os.path.basename(docx))[0]
+    palabras = set(re.findall(r'\w+', _sin_tildes(archivo)))
+    for clave, nombre in conf.get('comentaristas', {}).items():
+        if set(re.findall(r'\w+', _sin_tildes(clave))) <= palabras:
+            return {'archivo': archivo, 'nombre': nombre}
+    return {'archivo': archivo, 'nombre': ''}
+
+
+def words_seguidos(docxs, conf, opciones):
+    """Varios Word que van uno detrás de otro, en el orden de sus nombres (los comentaristas de
+    «Comentarios a la literatura»): cada uno con su cabecera, sin dudas de «Word aparte»."""
+    r = conf.get('reglas', {})
+    # Por apellido: sin el tratamiento del principio («Dra Seijas» → «seijas»)
+    docxs = sorted(docxs, key=lambda d: re.sub(r'^(dra?|dr)\.?\s+', '', _sin_tildes(os.path.basename(d))))
+    elementos, origen, modo = [], {}, 'auto'
+    for d in docxs:
+        doc = Documento(d)
+        els, m = clasificar(doc, cabecera=r.get('cabecera', ''), comentarista=comentarista_de(d, conf), **opciones)
+        modo = modo if elementos else m
+        for e in els:
+            origen[id(e)] = doc
+        elementos += els
+    return elementos, modo, origen, docxs
 
 
 def docx_gemelo(doc):
@@ -330,6 +365,11 @@ def preparar(docxs, conf, destino_dir, nombre):
         'words': [convertidos.get(d, d) for d in docxs],
         'convertidos': list(convertidos.values()),
     }
+    # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
+    panel = conf.get('comentarios', {}).get('panelistas')
+    if panel:
+        nombres = [c['nombre'] or c['archivo'] for c in (comentarista_de(d, conf) for d in docxs)]
+        manifiesto['panelistas'] = {'estilo': panel, 'nombres': nombres}
     ruta = escribir('manifiesto.json', json.dumps(manifiesto, ensure_ascii=False, indent=1))
     return ruta, manifiesto
 
@@ -403,7 +443,8 @@ def main():
         docs = sorted(d for d in glob.glob(os.path.join(carpeta, '*.doc')) + glob.glob(os.path.join(carpeta, '*.docx'))
                       if not os.path.basename(d).startswith('~$'))
         docs = [d for d in docs if not (d.lower().endswith('.doc') and docx_gemelo(d))]   # mejor el .docx
-        if len(docs) != 1:
+        seguidos = conf.get('reglas', {}).get('varios_words') == 'seguidos'
+        if not docs or len(docs) != 1 and not seguidos:
             sys.exit('En %s hay %d Word: elige cuáles importar (%s)' % (
                 carpeta, len(docs), ', '.join(os.path.basename(d) for d in docs)))
     else:
@@ -414,7 +455,8 @@ def main():
         carpeta = carpetas.pop()
     nombre = os.path.basename(os.path.normpath(carpeta))
     ruta, m = preparar(docs, conf, os.path.join(args.salida, nombre), nombre)
-    print('Word: ' + ' + '.join('%s%s' % (os.path.basename(d), ' (texto)' if k == 0 and len(m['words']) > 1 else '')
+    seguidos = conf.get('reglas', {}).get('varios_words') == 'seguidos'
+    print('Word: ' + ' + '.join('%s%s' % (os.path.basename(d), ' (texto)' if k == 0 and len(m['words']) > 1 and not seguidos else '')
                                 for k, d in enumerate(m['words'])))
     if m['convertidos']:
         print('⚠ Convertido de .doc a .docx con textutil (%s): las imágenes incrustadas y las notas al pie del '

@@ -34,12 +34,14 @@ def condicion(motivo):
 # Lo que no va en el texto corrido: se coloca en la mesa de trabajo o se omite.
 FUERA_DEL_TEXTO = ('pie_figura', 'imagen', 'rotulo_material', 'etiqueta_imagen', 'titulo_tabla', 'tabla', 'pie_tabla')
 SIN_CITAS = ('bibliografia', 'titulo_tabla', 'pie_figura', 'capitulo', 'autores',
-             'titulo', 'titulo_ing', 'centro', 'comunicacion', 'titulo_resumen', 'palabras_clave')
+             'titulo', 'titulo_ing', 'centro', 'comunicacion', 'titulo_resumen', 'palabras_clave',
+             'comentarista', 'titulo_comentario', 'autor_comentario')
 # Papel → clave de [parrafo] cuando no se llaman igual.
 ESTILO_DE = {'titulo': 'capitulo_titulo'}
 # En ladillos y títulos la negrita la pone el estilo.
 SIN_NEGRITA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'titulo_ideas', 'titulo_caso', 'autores',
-               'titulo', 'titulo_ing', 'titulo_resumen', 'centro', 'comunicacion')
+               'titulo', 'titulo_ing', 'titulo_resumen', 'centro', 'comunicacion',
+               'comentarista', 'titulo_comentario', 'autor_comentario')
 
 
 def partes_estilo(nombre):

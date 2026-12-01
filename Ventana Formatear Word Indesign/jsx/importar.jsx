@@ -123,6 +123,30 @@ function importar(m) {
         }
         res.push("Páginas: " + d.pages.length + (ultimo.overflows ? " (¡sigue sobrando texto!)" : ""));
 
+        // ---- panelistas --------------------------------------------------------
+        // Cabecera de una sección con la lista de sus autores (Comentarios a la literatura de
+        // Acta Estrabológica: «Panelistas: ⇥Dra. … ↵Dr. …»): los nombres, los de los Word
+        // importados, uno por línea detrás de la sangría «hasta aquí» o de los dos puntos.
+        if (m.panelistas) {
+            var puesto = false;
+            for (var s = 0; s < d.stories.length && !puesto; s++) {
+                if (d.stories[s].id == historia.id) continue;
+                var pars = d.stories[s].paragraphs;
+                for (var k = 0; k < pars.length && !puesto; k++) {
+                    var q = pars[k];
+                    if (q.appliedParagraphStyle.name != m.panelistas.estilo) continue;
+                    var tx = String(q.contents), ini = tx.indexOf("\u0007");
+                    if (ini < 0) ini = tx.indexOf(":");
+                    var fin = tx.length - (/\r$/.test(tx) ? 1 : 0);
+                    if (ini < 0 || fin <= ini + 1) continue;
+                    q.characters.itemByRange(ini + 1, fin - 1).contents = m.panelistas.nombres.join("\n");
+                    puesto = true;
+                }
+            }
+            res.push(puesto ? "Panelistas: " + m.panelistas.nombres.length
+                            : "Panelistas: no encuentro en la maqueta el párrafo «" + m.panelistas.estilo + "»");
+        }
+
         // ---- mesa de trabajo ---------------------------------------------------
         // Las piezas van en dos columnas junto a la página: la mesa solo se ensancha lo justo
         // para ellas (o para una tabla, que ocupa las dos); su altura no se toca.

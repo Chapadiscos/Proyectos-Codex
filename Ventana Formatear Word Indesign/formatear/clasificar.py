@@ -130,9 +130,12 @@ def _expandir_figuras(bloques):
 def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas=False,
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
-               casos_por_figuras=False):
+               casos_por_figuras=False, comentarista=''):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
+    cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
+    (Acta Estrabológica): varios artículos, cada uno con su título en inglés, su cita y el
+    comentario; delante va «Comentarios de <comentarista>».
     ladillos_mayusculas: una línea corta toda en mayúsculas, aunque no vaya en negrita, es ladillo.
     ladillos_estilo_word: los párrafos con estilo «Título 2/3/4» de Word son ladillos 1/2/3
     aunque no vayan en negrita; ladillos_numerados: con su número de Word («1. Indicación»).
@@ -217,6 +220,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
 
     if cabecera == 'articulo':
         elementos[:] = _cabecera_articulo(elementos)
+    elif cabecera == 'comentarios':
+        elementos[:] = _cabecera_comentarios(elementos, comentarista)
     _notas_de_maquetacion(elementos)
     if capitulo_a_titulo:
         _capitulo_a_titulo(elementos)
@@ -1147,6 +1152,116 @@ def _cabecera_articulo(elementos):
     return res + cuerpo
 
 
+# ---- Comentarios a la literatura (Acta Estrabológica) ------------------------
+# La cita del artículo comentado: «… J AAPOS. 2026 Jun;30(3):104841.», «Am J Ophthalmol
+# 2026;292: 297–306.», «Children (Basel). 2026 Jun 14;13(6):818.»: año y, cerca, volumen o páginas.
+RE_CITA_ARTICULO = re.compile(r'\b(?:19|20)\d{2}\b[^.;:]{0,15}[;:,]\s*\d+')
+# Rótulos del resumen o del comentario en un párrafo propio
+RE_ROTULO_COMENTARIO = re.compile(r'^\s*(resumen|abstract|comentarios?|discusi[oó]n)\s*:?\s*$', re.I)
+# Rótulos en mayúsculas al principio del párrafo («PROPOSITO: …»): en el número publicado van
+# con inicial mayúscula y su tilde
+ROTULOS_MAYUSCULAS = {'PROPOSITO': 'Propósito', 'PROPÓSITO': 'Propósito', 'METODOS': 'Métodos',
+                      'MÉTODOS': 'Métodos', 'METODO': 'Método', 'MÉTODO': 'Método', 'RESULTADOS': 'Resultados',
+                      'RESULTADO': 'Resultado', 'CONCLUSION': 'Conclusión', 'CONCLUSIÓN': 'Conclusión',
+                      'CONCLUSIONES': 'Conclusiones', 'OBJETIVO': 'Objetivo', 'OBJETIVOS': 'Objetivos',
+                      'DISCUSION': 'Discusión', 'DISCUSIÓN': 'Discusión', 'INTRODUCCION': 'Introducción',
+                      'INTRODUCCIÓN': 'Introducción', 'DISEÑO': 'Diseño', 'LIMITACIONES': 'Limitaciones'}
+RE_ROTULO_MAYUSCULAS = re.compile(r'^\s*([A-ZÁÉÍÓÚÑ]{4,})(?=\s*:|\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ])')
+
+
+def es_cita_articulo(e):
+    return e.papel not in ('imagen', 'tabla') and len(e.texto) <= 450 and bool(RE_CITA_ARTICULO.search(e.texto))
+
+
+def _cabecera_comentarios(elementos, comentarista):
+    """Word de un comentarista: cada artículo comentado empieza con su título (en inglés, en
+    negrita) y la cita en el párrafo de debajo (autores, revista, año; también en negrita).
+    Delante de todo, «Comentarios de la Dra. …» (o «Comentario», si solo comenta uno). Los
+    rótulos sueltos («Resumen», «COMENTARIOS») van como texto en negrita, como en el número
+    publicado; las referencias del final de un comentario, como bibliografía."""
+    textos = [e for e in elementos if e.texto.strip()]
+    inicios = [k for k in range(1, len(textos))
+               if es_cita_articulo(textos[k]) and negrita(textos[k].trozos) >= 0.5
+               and negrita(textos[k - 1].trozos) >= 0.5 and not es_cita_articulo(textos[k - 1])]
+    if not inicios:
+        for e in textos[:1]:
+            e.dudas.append('no encuentro los artículos comentados (título en negrita y la cita debajo)')
+        return elementos
+    res = []
+    if comentarista:
+        base = textos[0]
+        if comentarista.get('nombre'):
+            # «Dra. …» → «de la Dra. …», «Dr. …» → «del Dr. …»
+            n = comentarista['nombre']
+            de = 'de la ' if re.match(r'(?i)dra\b', n) else 'del ' if re.match(r'(?i)dr\b', n) else 'de '
+            rotulo = ('Comentarios ' if len(inicios) > 1 else 'Comentario ') + de + n.replace('-', '\u2011')
+            res.append(_con_texto(base, 'comentarista', rotulo))
+        else:
+            c = _con_texto(base, 'comentarista', 'Comentarios de ' + comentarista.get('archivo', ''))
+            c.dudas.append('comentarista sin nombre completo en la configuración ([comentaristas]): escríbelo')
+            res.append(c)
+    previos = textos[:inicios[0] - 1]
+    for e in previos:
+        e.dudas.append('va antes del primer artículo comentado: ¿dónde va?')
+    res += previos
+    for n_art, k in enumerate(inicios):
+        titulo, cita = textos[k - 1], textos[k]
+        for e in (titulo, cita):     # las dudas de «¿ladillo o texto?» ya no vienen a cuento
+            e.dudas = [x for x in e.dudas if 'negrita' not in x]
+        titulo.papel = 'titulo_comentario'
+        titulo.trozos = limpiar_bordes(titulo.trozos)[0]
+        if titulo.texto.rstrip().endswith('.'):
+            titulo.trozos = _quitar_final(titulo.trozos, 1)
+            titulo.notas.append('quitado el punto final del título')
+        cita.papel = 'autor_comentario'
+        res += [titulo, cita]
+        fin = inicios[n_art + 1] - 1 if n_art + 1 < len(inicios) else len(textos)
+        cuerpo = textos[k + 1:fin]
+        # Referencias al final del comentario (sin negrita, con año y volumen)
+        n_bib = 0
+        while n_bib < len(cuerpo) and es_cita_articulo(cuerpo[-1 - n_bib]) \
+                and negrita(cuerpo[-1 - n_bib].trozos) < 0.5 and cuerpo[-1 - n_bib].papel in ('lista_num', 'vineta', 'texto'):
+            n_bib += 1
+        for e in cuerpo[:len(cuerpo) - n_bib]:
+            if e.papel in ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia') and RE_BIBLIO.match(e.texto) and n_bib:
+                e.papel = 'titulo_bibliografia'
+            elif e.papel in ('ladillo1', 'ladillo2', 'ladillo3') or RE_ROTULO_COMENTARIO.match(e.texto):
+                # Rótulo suelto: texto en negrita, con inicial mayúscula
+                e.papel = 'texto'
+                t = e.texto.strip()
+                if mayusculas(t) > 0.8:
+                    e.trozos = [replace(e.trozos[0], texto=t[0] + t[1:].lower(), b=True)]
+                    e.notas.append('rótulo en mayúsculas pasado a minúsculas')
+                else:
+                    e.trozos = [replace(x, b=True) for x in e.trozos]
+            m = RE_ROTULO_MAYUSCULAS.match(e.texto) if e.papel in ('texto', 'vineta', 'lista_num') else None
+            if m and m.group(1) in ROTULOS_MAYUSCULAS:
+                e.trozos = _sustituir(e.trozos, [(m.start(1), m.end(1), ROTULOS_MAYUSCULAS[m.group(1)])])
+                e.notas.append('rótulo «%s» con inicial mayúscula' % m.group(1))
+            res.append(e)
+        if n_bib:
+            refs = cuerpo[len(cuerpo) - n_bib:]
+            if not (res and res[-1].papel == 'titulo_bibliografia'):
+                rot = _con_texto(refs[0], 'titulo_bibliografia', 'Bibliografía')
+                rot.dudas.append('rótulo «Bibliografía» añadido: en el Word las referencias iban sin él')
+                res.append(rot)
+            for e in refs:
+                e.papel = 'bibliografia'
+                e.nivel = 0
+                e.datos['lista'] = None
+                res.append(e)
+    # Lo que no lleva texto (imágenes, tablas) va detrás del párrafo que en el Word iba antes
+    vistos = set(id(e) for e in res)
+    orden = {id(e): k for k, e in enumerate(elementos)}
+    for suelto in [e for e in elementos if id(e) not in vistos]:
+        pos = 0
+        for k, e in enumerate(res):
+            if orden.get(id(e), -1) < orden[id(suelto)]:
+                pos = k + 1
+        res.insert(pos, suelto)
+    return res
+
+
 def _titulos_bajo_tabla(elementos):
     """El título que venía debajo de su tabla pasa delante, como los demás."""
     for k, e in enumerate(elementos):
@@ -1306,7 +1421,8 @@ CORTAN_LISTA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'bibl
                 'titulo_caso', 'texto_caso',
                 'texto_ideas', 'titulo_tabla', 'tabla', 'pie_tabla', 'pie_figura', 'imagen', 'rotulo_material',
                 'etiqueta_imagen', 'capitulo', 'autores', 'titulo', 'titulo_ing', 'centro', 'comunicacion',
-                'titulo_resumen', 'resumen', 'abstract', 'palabras_clave')
+                'titulo_resumen', 'resumen', 'abstract', 'palabras_clave',
+                'comentarista', 'titulo_comentario', 'autor_comentario')
 
 
 def _niveles_vinetas(elementos, modo):
