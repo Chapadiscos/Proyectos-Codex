@@ -109,7 +109,7 @@ class Generador:
         self.parrafo = dict(conf['parrafo'])
         for papel, otro in (('texto_vineta', 'texto'), ('texto_ideas', 'texto'), ('titulo_ideas', 'ladillo2'),
                             ('titulo_caso', 'ladillo2'), ('texto_caso', 'texto'), ('pie_figura_caso', 'pie_figura'),
-                            ('rotulo_comentario', 'texto')):
+                            ('ladillo_comentario', 'texto')):
             if not self.parrafo.get(papel):
                 self.parrafo[papel] = self.parrafo[otro]
         self.caracter = conf['caracter']

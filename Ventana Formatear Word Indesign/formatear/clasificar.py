@@ -1226,15 +1226,13 @@ def _cabecera_comentarios(elementos, comentarista):
             if e.papel in ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia') and RE_BIBLIO.match(e.texto) and n_bib:
                 e.papel = 'titulo_bibliografia'
             elif e.papel in ('ladillo1', 'ladillo2', 'ladillo3') or RE_ROTULO_COMENTARIO.match(e.texto):
-                # Rótulo suelto: texto en negrita, con inicial mayúscula. «Resumen» va pegado a lo
-                # que sigue (sin espacio después, como en la revista); «Comentario» lleva su estilo
-                # (rotulo_comentario: los espacios de un ladillo; con el estilo del texto, la opción
-                # «espacio entre párrafos del mismo estilo» los anulaba)
+                # Rótulo suelto («Resumen», «Comentario»): en negrita, con inicial mayúscula y el
+                # estilo ladillo_comentario (los espacios de un ladillo; con el estilo del texto, la
+                # opción «espacio entre párrafos del mismo estilo» los anulaba). «Resumen» va pegado
+                # a lo que sigue (sin espacio después, como en la revista).
+                e.papel = 'ladillo_comentario'
                 if re.match(r'\s*(resumen|abstract)\b', e.texto, re.I):
-                    e.papel = 'texto'
                     e.datos['sin_espacio_despues'] = True
-                else:
-                    e.papel = 'rotulo_comentario'
                 t = e.texto.strip()
                 if mayusculas(t) > 0.8:
                     e.trozos = [replace(e.trozos[0], texto=t[0] + t[1:].lower(), b=True)]
@@ -1439,7 +1437,7 @@ CORTAN_LISTA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'bibl
                 'texto_ideas', 'titulo_tabla', 'tabla', 'pie_tabla', 'pie_figura', 'imagen', 'rotulo_material',
                 'etiqueta_imagen', 'capitulo', 'autores', 'titulo', 'titulo_ing', 'centro', 'comunicacion',
                 'titulo_resumen', 'resumen', 'abstract', 'palabras_clave',
-                'comentarista', 'titulo_comentario', 'autor_comentario', 'rotulo_comentario')
+                'comentarista', 'titulo_comentario', 'autor_comentario', 'ladillo_comentario')
 
 
 def _niveles_vinetas(elementos, modo):
