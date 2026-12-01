@@ -397,6 +397,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'modo': modo,
         'words': [convertidos.get(d, d) for d in docxs],
         'convertidos': list(convertidos.values()),
+        'seccion': conf.get('seccion', ''),     # sección de la publicación ([secciones.<clave>])
     }
     # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
     panel = conf.get('comentarios', {}).get('panelistas')

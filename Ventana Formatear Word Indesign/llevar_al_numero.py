@@ -5,10 +5,11 @@
         --publicacion publicaciones/acta-estrabologica.toml [--aplicar]
 
 La galerada está en la carpeta del número (allí la crea la importación); el número es el .indd
-de esa carpeta que dice [numero] documento («Acta Estrabologica*.indd»). La sección se reconoce
-por el título de su portadilla, que es el nombre de una de [secciones]. Antes se comprueban la
-foliación y las variables del número (como preparar_numero.py). Sin --aplicar solo enseña lo que
-haría; con --aplicar, en un paso de deshacer sobre el número, sin guardarlo.
+de esa carpeta que dice [numero] documento («Acta Estrabologica*.indd»): empieza con las páginas
+comunes y cada sección se coloca en su sitio según [numero] orden (o sustituye a la que ya esté).
+También la foliación y las variables del número (como preparar_numero.py) y los estilos de la
+galerada. Sin --aplicar solo enseña lo que haría; con --aplicar, en un paso de deshacer sobre el
+número, sin guardarlo. Ver jsx/llevar_al_numero.jsx.
 """
 import argparse
 import glob
@@ -45,23 +46,19 @@ def main():
     avisos, preparar = preparar_numero.calcular(numero, conf, args.inicio)
     print('\n'.join(avisos))
 
-    # La sección: la de [secciones] cuyo nombre lleva la portadilla de la galerada (lo comprueba
-    # el .jsx; aquí se prueban todas y vale la primera que encaja)
-    nombres = [s.get('nombre', k) for k, s in conf.get('secciones', {}).items()]
-    if not nombres:
-        sys.exit('Esta publicación no tiene [secciones]')
-    salida = ''
-    for nombre in nombres:
-        datos = {'galerada': galerada, 'numero': numero, 'seccion': nombre, 'preparar': preparar}
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
-            json.dump(datos, f, ensure_ascii=False)
-            ruta = f.name
-        try:
-            salida = indesign(['aplicar' if args.aplicar else 'ver', ruta])
-        finally:
-            os.unlink(ruta)
-        if 'no es la portadilla de' not in salida:
-            break
+    # Las secciones en el orden de la revista ([numero] orden); el nombre, el de [secciones]
+    secs = conf.get('secciones', {})
+    orden = conf.get('numero', {}).get('orden') or list(secs)
+    secciones = [{'clave': k, 'nombre': secs.get(k, {}).get('nombre', k)} for k in orden]
+    datos = {'galerada': galerada, 'numero': numero, 'secciones': secciones, 'preparar': preparar,
+             'paginas_comunes': conf.get('numero', {}).get('paginas_comunes', 0)}
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump(datos, f, ensure_ascii=False)
+        ruta = f.name
+    try:
+        salida = indesign(['aplicar' if args.aplicar else 'ver', ruta])
+    finally:
+        os.unlink(ruta)
     print(salida)
     if salida.startswith('ERROR') or '\nERROR' in salida:
         sys.exit(1)

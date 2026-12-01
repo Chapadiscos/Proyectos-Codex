@@ -84,6 +84,8 @@ function importar(m) {
         // Solo se pone el número (marcador de sección) para que la cornisa diga «Capítulo N».
         // Las páginas no se numeran aquí: numeración automática, la pone el libro.
         if (m.capitulo.numero) d.sections[0].marker = m.capitulo.numero;
+        // Sección de la publicación (Acta Estrabológica): la lee «Llevar al número»
+        if (m.seccion) d.insertLabel("seccion", m.seccion);
         d.sections[0].continueNumbering = true;
         var p1 = d.pages[0];
 

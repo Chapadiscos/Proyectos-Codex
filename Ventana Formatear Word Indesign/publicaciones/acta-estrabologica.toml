@@ -20,7 +20,8 @@ numero  = 'ACTA ESTRABOLOGICA \d{4} N\.\s*\d+'
 # Foliación del número («Preparar número…» en la app, preparar_numero.py): sigue de un número
 # al siguiente y vuelve a empezar cada año. En el N.1 el contenido empieza en la 6 (portada,
 # junta, staff y sumario son la 1–5, con el prefijo «Pri»); en el N.2, en la siguiente a la
-# última del N.1. La sección del contenido es la 2.ª del documento. Las variables salen del
+# última del N.1 («Preparar número…» suelto: la sección del contenido es la 2.ª del documento;
+# «Llevar al número» la busca él). Las variables salen del
 # nombre de la carpeta: «ACTA ESTRABOLOGICA 2026 N.2» → Numero 2, Meses Julio-Diciembre, Año 2026,
 # Volumen LV (el 55 en 2026; uno más cada año).
 [numero]
@@ -33,6 +34,11 @@ meses             = ["Enero-Junio", "Julio-Diciembre"]
 volumen           = 55
 volumen_anio      = 2026
 variables         = { numero = "Numero", meses = "Meses", anio = "Año", volumen = "Volumen" }
+# El número empieza con las páginas comunes (portada, junta, staff y sumario) y «Llevar al
+# número» coloca cada sección en su sitio según este orden (claves de [secciones]; las que aún
+# no están configuradas, para cuando lleguen).
+paginas_comunes   = 5
+orden             = ["monografia", "articulo", "comunicacion", "caso", "videoarticulo", "foro", "comentarios"]
 
 [parrafo]
 capitulo_titulo     = "Portadilla/Titulo español"

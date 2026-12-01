@@ -1,16 +1,27 @@
-// Lleva las páginas de una sección maquetada con la app (la galerada) al .indd del número
+// Lleva una sección maquetada con la app (la galerada) a su sitio en el .indd del número
 // (llevar_al_numero.py, Acta Estrabológica). Argumentos: ["ver" | "aplicar", datos.json] con
-//   datos = {galerada, numero (rutas), seccion (título de la sección en su portadilla:
-//            «Comentarios a la literatura»), preparar: {inicio, seccion, variables} (foliación
-//            y variables del número, como preparar_numero.jsx)}
-// En el número, la sección es la de InDesign cuya primera página lleva ese título en un párrafo
-// de estilo «…Seccion»; sus páginas (las del número anterior) se cambian por las de la galerada.
-// Las páginas se duplican de una vez (InDesign corta el texto enlazado por pliegos: se vuelven a
-// enlazar las columnas en orden) y las páginas interiores llevan la cornisa de la sección como
-// marco suelto, como en la revista (en la galerada va en la maestra). Con «aplicar», todo en un
-// paso de deshacer sobre el número abierto (o se abre, visible), sin guardar.
+//   datos = {galerada, numero (rutas), secciones: [{clave, nombre}] en el orden de la revista,
+//            paginas_comunes, preparar: {inicio, variables}}
+//
+// El número empieza con las páginas comunes (portada, junta, staff, sumario) y va recibiendo
+// las secciones: cada una que se lleva queda marcada (etiqueta «seccion» = clave en su sección
+// de InDesign), así se sabe qué hay ya. Si la sección ya está, sus páginas se cambian por las de
+// la galerada; si no, se colocan detrás de la anterior que ya esté (o de las páginas comunes).
+// La sección de la galerada: su etiqueta «seccion» (la pone la importación) o, en galeradas de
+// antes, el título de su portadilla (párrafo «…Seccion»).
+//
+// - Estilos: al pasar páginas mandan los del número; antes se cargan en él los de la galerada
+//   (los de la maqueta, al día), sustituyendo a los del mismo nombre: así no cambia nada.
+// - Páginas: se duplican todas de una vez delante del pliego que sigue al sitio; InDesign corta
+//   el texto enlazado por pliegos: se vuelven a enlazar las columnas y se comprueba el texto.
+// - Cornisa de la sección: en la galerada va en la maestra; en el número, como marco en cada
+//   página interior (así está en la revista).
+// - Foliación y variables: la primera sección del contenido empieza en preparar.inicio y las
+//   demás siguen; variables del número.
+// Con «aplicar», todo en un paso de deshacer sobre el número abierto (o se abre), sin guardar.
 
 var ARGS = arguments;
+var ETIQUETA = "seccion";
 
 function leerJSON(ruta) {
     var f = File(ruta);
@@ -33,15 +44,17 @@ function abrir(ruta, visible) {
     finally { app.scriptPreferences.userInteractionLevel = UserInteractionLevels.INTERACT_WITH_ALL; }
 }
 
-function secciones(d) {
+function seccionesOrdenadas(d) {
     var s = d.sections.everyItem().getElements();
     s.sort(function (a, b) { return a.pageStart.documentOffset - b.pageStart.documentOffset; });
     return s;
 }
 
+function escapar(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
 // ¿Lleva la página el título de la sección (párrafo de estilo «…Seccion»)?
-function esPortadilla(p, titulo) {
-    var re = new RegExp("^\\s*" + titulo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+function tituloEn(p, nombre) {
+    var re = new RegExp("^\\s*" + escapar(nombre), "i");
     for (var j = 0; j < p.textFrames.length; j++) {
         var ps = p.textFrames[j].paragraphs;
         for (var k = 0; k < ps.length && k < 3; k++)
@@ -50,7 +63,6 @@ function esPortadilla(p, titulo) {
     return false;
 }
 
-// Primer marco de la historia principal de una página (el de columnas: enlazado)
 function historiaPrincipal(p) {
     for (var j = 0; j < p.textFrames.length; j++)
         if (p.textFrames[j].nextTextFrame || p.textFrames[j].previousTextFrame) return p.textFrames[j].parentStory;
@@ -69,6 +81,28 @@ function dudasEn(d) {
     return n;
 }
 
+// Estilos de párrafo y carácter del número que la galerada cambiaría (mismo nombre, otra
+// definición) y los que añadiría
+function diferenciasDeEstilos(n, g) {
+    var props = ["appliedFont", "fontStyle", "pointSize", "leading", "spaceBefore", "spaceAfter", "firstLineIndent",
+                 "leftIndent", "rightIndent", "justification", "capitalization", "tracking", "hyphenation"];
+    function valor(e, p) { try { var v = e[p]; return (v && v.name !== undefined) ? v.name : String(v); } catch (x) { return ""; } }
+    function ruta(e) { var r = e.name, p = e.parent; while (p && p.constructor && /Group$/.test(p.constructor.name)) { r = p.name + "/" + r; p = p.parent; } return r; }
+    function mapa(col) { var m = {}; for (var i = 0; i < col.length; i++) m[ruta(col[i])] = col[i]; return m; }
+    var cambian = [], nuevos = [];
+    var pares = [[mapa(n.allParagraphStyles), mapa(g.allParagraphStyles)], [mapa(n.allCharacterStyles), mapa(g.allCharacterStyles)]];
+    for (var t = 0; t < pares.length; t++) {
+        var en = pares[t][0], eg = pares[t][1];
+        for (var k in eg) {
+            if (/^\[/.test(k)) continue;
+            if (!en[k]) { nuevos.push(k); continue; }
+            for (var i = 0; i < props.length; i++)
+                if (valor(en[k], props[i]) != valor(eg[k], props[i])) { cambian.push(k); break; }
+        }
+    }
+    return { cambian: cambian, nuevos: nuevos };
+}
+
 (function () {
     if (app.modalState) return "ERROR: InDesign tiene un cuadro de diálogo abierto";
     var modo = ARGS[0], datos = leerJSON(ARGS[1]);
@@ -78,118 +112,153 @@ function dudasEn(d) {
     if (!n) { n = abrir(datos.numero, modo == "aplicar"); cerrarN = modo != "aplicar"; }
     var o = [];
     try {
-        app.scriptPreferences.measurementUnit = MeasurementUnits.MILLIMETERS;
-        // ---- foliación y variables del número -----------------------------------------
-        var pr = datos.preparar, ss = secciones(n), sc = ss[pr.seccion - 1], cambiosNum = [];
-        var cambiaInicio = sc && (sc.continueNumbering ? sc.pageStart.name != String(pr.inicio) : sc.pageNumberStart != pr.inicio);
-        if (cambiaInicio) cambiosNum.push("Primera página del contenido: «" + sc.pageStart.name + "» → «" + pr.inicio + "»");
-        for (var nombre in pr.variables) {
-            var v = n.textVariables.itemByName(nombre);
-            if (v.isValid && v.variableType == VariableTypes.CUSTOM_TEXT_TYPE && v.variableOptions.contents != pr.variables[nombre])
-                cambiosNum.push("Variable «" + nombre + "»: «" + v.variableOptions.contents + "» → «" + pr.variables[nombre] + "»");
-        }
-        // ---- la sección en el número -----------------------------------------------------
-        var ini = -1, fin = -1;
-        for (var k = 0; k < ss.length; k++)
-            if (esPortadilla(ss[k].pageStart, datos.seccion)) {
-                ini = ss[k].pageStart.documentOffset;
-                fin = (k + 1 < ss.length ? ss[k + 1].pageStart.documentOffset : n.pages.length) - 1;
-            }
-        if (ini < 0) return "ERROR: en «" + n.name + "» no encuentro la sección «" + datos.seccion + "» (una página que empiece una sección con ese título)";
-        var pIni = n.pages[ini];
-        var anterior = ini > 0 ? n.pages[ini - 1].id : null;    // las nuevas van detrás de esta página
-        if (!esPortadilla(g.pages[0], datos.seccion))
-            return "ERROR: la primera página de «" + g.name + "» no es la portadilla de «" + datos.seccion + "»";
-        var viejas = [];
-        for (var i = ini; i <= fin; i++) viejas.push(n.pages[i].id);
-        var nDudas = dudasEn(g), queda = ss.length - 1 > 0 && fin < n.pages.length - 1;
+        // ---- la sección de la galerada -----------------------------------------------
+        var orden = {}, nombres = {};
+        for (var i = 0; i < datos.secciones.length; i++) { orden[datos.secciones[i].clave] = i; nombres[datos.secciones[i].clave] = datos.secciones[i].nombre; }
+        var clave = g.extractLabel(ETIQUETA);
+        if (!clave) for (var i = 0; i < datos.secciones.length; i++) if (tituloEn(g.pages[0], datos.secciones[i].nombre)) clave = datos.secciones[i].clave;
+        if (!clave || orden[clave] === undefined)
+            return "ERROR: no sé qué sección de la revista es «" + g.name + "» (no lleva la etiqueta de la importación ni el título de una sección en su primera página)";
+        if (modo == "aplicar" && g.modified)
+            return "ERROR: guarda «" + g.name + "» antes de llevarlo al número (sus estilos se cargan desde el archivo)";
 
-        o.push("Número: «" + n.name + "»");
-        if (cambiosNum.length) { o.push("Foliación y variables del número:"); for (var i = 0; i < cambiosNum.length; i++) o.push("  " + cambiosNum[i]); }
-        else o.push("Foliación y variables del número: ya están bien");
-        o.push("Sección «" + datos.seccion + "»: sus " + viejas.length + " páginas actuales (de la «" + pIni.name + "» a la «" + n.pages[fin].name +
-               "») se cambian por las " + g.pages.length + " de «" + g.name + "»");
+        // ---- lo que ya hay en el número ------------------------------------------------
+        // Secciones marcadas: [{clave, ini, fin}] (offsets de página); las páginas de delante de
+        // la primera son las comunes.
+        var ss = seccionesOrdenadas(n), hay = [];
+        for (var k = 0; k < ss.length; k++) {
+            var c = ss[k].extractLabel(ETIQUETA);
+            if (!c) continue;
+            var ini = ss[k].pageStart.documentOffset;
+            var fin = (k + 1 < ss.length ? ss[k + 1].pageStart.documentOffset : n.pages.length) - 1;
+            // Una sección de InDesign sin etiqueta detrás (subsecciones de la galerada) sigue siendo suya
+            for (var k2 = k + 1; k2 < ss.length && !ss[k2].extractLabel(ETIQUETA); k2++)
+                fin = (k2 + 1 < ss.length ? ss[k2 + 1].pageStart.documentOffset : n.pages.length) - 1;
+            hay.push({ clave: c, ini: ini, fin: fin });
+        }
+        var comunes = hay.length ? hay[0].ini : n.pages.length;
+        if (!hay.length && datos.paginas_comunes && n.pages.length > datos.paginas_comunes)
+            return "ERROR: «" + n.name + "» tiene " + n.pages.length + " páginas y ninguna sección llevada con la app: el número tiene que empezar " +
+                   "solo con las " + datos.paginas_comunes + " páginas comunes (portada, junta, staff y sumario)";
+        var viejas = [], anterior = null, misma = null;
+        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave) misma = hay[i];
+        if (misma) {
+            for (var i = misma.ini; i <= misma.fin; i++) viejas.push(n.pages[i].id);
+            anterior = misma.ini > 0 ? n.pages[misma.ini - 1].id : null;
+        } else {
+            // Detrás de la última que va antes en la revista; si no hay, de las páginas comunes
+            var tras = comunes - 1;
+            for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] !== undefined && orden[hay[i].clave] < orden[clave]) tras = hay[i].fin;
+            anterior = tras >= 0 ? n.pages[tras].id : null;
+        }
+
+        // ---- resumen ---------------------------------------------------------------------
+        var pr = datos.preparar, est = diferenciasDeEstilos(n, g), nDudas = dudasEn(g);
+        var ya = []; for (var i = 0; i < hay.length; i++) ya.push(nombres[hay[i].clave] || hay[i].clave);
+        o.push("Número: «" + n.name + "» · páginas comunes: " + comunes + " · secciones ya en el número: " + (ya.length ? ya.join(", ") : "ninguna"));
+        if (misma) o.push("«" + nombres[clave] + "» ya está (págs. «" + n.pages[misma.ini].name + "»–«" + n.pages[misma.fin].name + "»): sus " +
+                          viejas.length + " páginas se cambian por las " + g.pages.length + " de «" + g.name + "»");
+        else o.push("«" + nombres[clave] + "» se coloca detrás de la página «" + (anterior ? n.pages.itemByID(anterior).name : "-") + "»: " + g.pages.length + " páginas de «" + g.name + "»");
+        o.push("Foliación: el contenido empieza en la " + pr.inicio + "; variables " + (function () { var a = []; for (var v in pr.variables) a.push(v + " = " + pr.variables[v]); return a.join(", "); })());
+        o.push("Estilos de la galerada que se cargan en el número: " + (est.cambian.length ? est.cambian.length + " cambian (" + est.cambian.join(", ") + ")" : "ninguno cambia") +
+               (est.nuevos.length ? "; " + est.nuevos.length + " nuevos (" + est.nuevos.join(", ") + ")" : ""));
         if (nDudas) o.push("⚠ La galerada aún tiene " + nDudas + " dudas marcadas (texto condicional «Duda…»): pasarán al número");
-        if (queda && (g.pages.length - viejas.length) % 2) o.push("⚠ Cambia en un número impar de páginas: las secciones de detrás pasan de par a impar");
         if (modo != "aplicar") return o.join("\n");
 
-        // Medidas por pliego en los dos documentos (en las maquetas de la revista son por página:
-        // la cornisa copiada caía en la página de al lado)
+        // ---- aplicar ---------------------------------------------------------------------
         var origenN = n.viewPreferences.rulerOrigin, origenG = g.viewPreferences.rulerOrigin;
         n.viewPreferences.rulerOrigin = RulerOrigin.SPREAD_ORIGIN;
         g.viewPreferences.rulerOrigin = RulerOrigin.SPREAD_ORIGIN;
+        var desde = -1;
         try {
-        app.doScript(function () {
-            if (cambiaInicio) { sc.continueNumbering = false; sc.pageNumberStart = pr.inicio; }
-            for (var nombre in pr.variables) {
-                var v = n.textVariables.itemByName(nombre);
-                if (v.isValid && v.variableType == VariableTypes.CUSTOM_TEXT_TYPE) v.variableOptions.contents = pr.variables[nombre];
-            }
-            // Detrás del pliego de la página anterior a la sección (cambiar la foliación puede
-            // haber cambiado los pliegos: la sección ya no tiene por qué empezar uno). Si ese
-            // pliego también tiene la primera página de la sección, da igual: las viejas se quitan.
-            // Delante del pliego siguiente: «detrás de» uno coloca cada pliego justo detrás de la
-            // referencia y quedarían al revés.
-            var todos = g.spreads.itemByRange(g.spreads[0], g.spreads[g.spreads.length - 1]);
-            var sig = anterior ? n.pages.itemByID(anterior).parent.index + 1 : 0;
-            if (sig < n.spreads.length) todos.duplicate(LocationOptions.BEFORE, n.spreads[sig]);
-            else todos.duplicate(LocationOptions.AT_END, n);
-            for (var i = viejas.length - 1; i >= 0; i--) n.pages.itemByID(viejas[i]).remove();
-            // Las páginas, otra vez en pliegos de dos (al insertar y quitar quedan pliegos sueltos):
-            // solo desde la sección; los de delante (portada…) se quedan como estén
-            var desdeS = anterior ? n.pages.itemByID(anterior).parent.index : 0;
-            for (var i = desdeS; i < n.spreads.length; i++) try { n.spreads[i].allowPageShuffle = true; } catch (e) {}
-            var nuevas = [], desde = anterior ? n.pages.itemByID(anterior).documentOffset + 1 : 0;
-            for (var i = desde; i < desde + g.pages.length; i++) nuevas.push(n.pages[i].getElements()[0]);
-            // Columnas de la historia principal, en orden, otra vez enlazadas
-            var gh = historiaPrincipal(g.pages[0]), alto = 0;
-            if (gh) { var b0 = gh.textContainers[0].geometricBounds; alto = (b0[2] - b0[0]) * 0.5; }
-            var cols = [];
-            for (var i = 0; i < nuevas.length; i++) {
-                var c = [];
-                for (var j = 0; j < nuevas[i].textFrames.length; j++) {
-                    var f = nuevas[i].textFrames[j], b = f.geometricBounds;
-                    if (b[2] - b[0] >= alto) c.push(f);      // las columnas: marcos altos
+            app.doScript(function () {
+                var archivo = File(datos.galerada), pisar = GlobalClashResolutionStrategy.LOAD_ALL_WITH_OVERWRITE;
+                n.importStyles(ImportFormat.TEXT_STYLES_FORMAT, archivo, pisar);
+                n.importStyles(ImportFormat.TABLE_AND_CELL_STYLES_FORMAT, archivo, pisar);
+                n.importStyles(ImportFormat.OBJECT_STYLES_FORMAT, archivo, pisar);
+
+                // Páginas: delante del pliego que sigue a la página «anterior» («detrás de» un
+                // pliego los dejaría al revés)
+                var todos = g.spreads.itemByRange(g.spreads[0], g.spreads[g.spreads.length - 1]);
+                var sig = anterior ? n.pages.itemByID(anterior).parent.index + 1 : 0;
+                if (sig < n.spreads.length) todos.duplicate(LocationOptions.BEFORE, n.spreads[sig]);
+                else todos.duplicate(LocationOptions.AT_END, n);
+                for (var i = viejas.length - 1; i >= 0; i--) n.pages.itemByID(viejas[i]).remove();
+                desde = anterior ? n.pages.itemByID(anterior).documentOffset + 1 : 0;
+                var nuevas = [];
+                for (var i = desde; i < desde + g.pages.length; i++) nuevas.push(n.pages[i].getElements()[0]);
+
+                // Pliegos de dos desde aquí (los de delante, portada…, como estén)
+                var desdeS = nuevas[0].parent.index > 0 ? nuevas[0].parent.index - 1 : 0;
+                for (var i = desdeS; i < n.spreads.length; i++) try { n.spreads[i].allowPageShuffle = true; } catch (e) {}
+
+                // Columnas otra vez enlazadas
+                var gh = historiaPrincipal(g.pages[0]), alto = 0;
+                if (gh) { var b0 = gh.textContainers[0].geometricBounds; alto = (b0[2] - b0[0]) * 0.5; }
+                var cols = [];
+                for (var i = 0; i < nuevas.length; i++) {
+                    var c = [];
+                    for (var j = 0; j < nuevas[i].textFrames.length; j++) {
+                        var f = nuevas[i].textFrames[j], b = f.geometricBounds;
+                        if (b[2] - b[0] >= alto) c.push(f);      // las columnas: marcos altos
+                    }
+                    c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
+                    cols = cols.concat(c);
                 }
-                c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
-                cols = cols.concat(c);
-            }
-            for (var i = 1; i < cols.length; i++) {
-                if (cols[i].previousTextFrame) continue;
-                var ult = cols[i - 1];
-                while (ult.nextTextFrame) ult = ult.nextTextFrame;
-                if (ult.parentStory.id != cols[i].parentStory.id) ult.nextTextFrame = cols[i];
-            }
-            // Cornisa de la sección en las páginas interiores (de la maestra de la galerada)
-            var mg = g.pages.length > 1 ? g.pages[1].appliedMaster : null;
-            if (mg) {
-                for (var i = 1; i < nuevas.length; i++) {
+                for (var i = 1; i < cols.length; i++) {
+                    if (cols[i].previousTextFrame) continue;
+                    var ult = cols[i - 1];
+                    while (ult.nextTextFrame) ult = ult.nextTextFrame;
+                    if (ult.parentStory.id != cols[i].parentStory.id) ult.nextTextFrame = cols[i];
+                }
+
+                // Cornisa de la sección (de la maestra de la galerada) en las páginas interiores
+                var mg = g.pages.length > 1 ? g.pages[1].appliedMaster : null, re = new RegExp("^\\s*" + escapar(nombres[clave]), "i");
+                if (mg) for (var i = 1; i < nuevas.length; i++) {
                     var p = nuevas[i], izq = p.side == PageSideOptions.LEFT_HAND;
                     var mp = mg.pages[izq ? 0 : mg.pages.length - 1], mb = mp.bounds, pb = p.bounds;
                     for (var j = 0; j < mp.textFrames.length; j++) {
                         var f = mp.textFrames[j];
-                        if (!new RegExp("^\\s*" + datos.seccion, "i").test(f.contents)) continue;
+                        if (!re.test(f.contents)) continue;
                         var gb = f.geometricBounds, dup = f.duplicate(p);
                         dup.geometricBounds = [gb[0] - mb[0] + pb[0], gb[1] - mb[1] + pb[1], gb[2] - mb[0] + pb[0], gb[3] - mb[1] + pb[1]];
                     }
                 }
-            }
-        }, ScriptLanguage.JAVASCRIPT, [], UndoModes.ENTIRE_SCRIPT, "Llevar «" + datos.seccion + "» al número");
+
+                // La sección nueva queda marcada
+                var sn = null, ss2 = seccionesOrdenadas(n);
+                for (var k = 0; k < ss2.length; k++) if (ss2[k].pageStart.documentOffset == desde) sn = ss2[k];
+                if (!sn) sn = n.sections.add(nuevas[0]);
+                sn.insertLabel(ETIQUETA, clave);
+
+                // Foliación: la primera sección marcada empieza en «inicio»; las de detrás siguen
+                ss2 = seccionesOrdenadas(n);
+                var primera = true;
+                for (var k = 0; k < ss2.length; k++) {
+                    var marcada = !!ss2[k].extractLabel(ETIQUETA);
+                    if (primera && !marcada) continue;          // páginas comunes: como estén
+                    if (primera) { ss2[k].continueNumbering = false; ss2[k].pageNumberStart = pr.inicio; primera = false; }
+                    else ss2[k].continueNumbering = true;
+                }
+                for (var nombre in pr.variables) {
+                    var v = n.textVariables.itemByName(nombre);
+                    if (v.isValid && v.variableType == VariableTypes.CUSTOM_TEXT_TYPE) v.variableOptions.contents = pr.variables[nombre];
+                }
+            }, ScriptLanguage.JAVASCRIPT, [], UndoModes.ENTIRE_SCRIPT, "Llevar «" + nombres[clave] + "» al número");
         } finally {
             try { n.viewPreferences.rulerOrigin = origenN; } catch (e) {}
             try { g.viewPreferences.rulerOrigin = origenG; } catch (e) {}
         }
 
-        var h = historiaPrincipal(n.pages[ini]), gh2 = historiaPrincipal(g.pages[0]);
+        var h = historiaPrincipal(n.pages[desde]), gh2 = historiaPrincipal(g.pages[0]);
         var igual = h && gh2 && String(h.contents) == String(gh2.contents);
-        o.push("Hecho: la sección va de la «" + n.pages[ini].name + "» a la «" + n.pages[ini + g.pages.length - 1].name + "»; el número, de la «" +
-               n.pages[0].name + "» a la «" + n.pages[n.pages.length - 1].name + "».");
+        o.push("Hecho: «" + nombres[clave] + "» va de la «" + n.pages[desde].name + "» a la «" + n.pages[desde + g.pages.length - 1].name +
+               "»; el número, de la «" + n.pages[0].name + "» a la «" + n.pages[n.pages.length - 1].name + "».");
         o.push(igual ? "Texto comprobado: igual que en la galerada (" + h.paragraphs.length + " párrafos, enlazado en " + h.textContainers.length + " marcos)."
                      : "⚠ El texto no ha quedado igual que en la galerada: revísalo (Cmd+Z lo deshace todo)");
         if (h && h.textContainers[h.textContainers.length - 1].overflows) o.push("⚠ Sobra texto al final de la sección");
         o.push("Sin guardar: revisa el número y guárdalo (un Cmd+Z lo deshace todo).");
     } finally {
-        app.scriptPreferences.measurementUnit = AutoEnum.AUTO_VALUE;
         if (cerrarN) n.close(SaveOptions.NO);
         if (cerrarG) g.close(SaveOptions.NO);
     }
