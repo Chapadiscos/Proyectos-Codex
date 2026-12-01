@@ -91,6 +91,7 @@ function importar(m) {
 
         // ---- texto -------------------------------------------------------------
         var plantilla = [];          // columnas de la página de interior, relativas a la página
+        var estilosCol = [];         // y su estilo de objeto («Justificar vertical» en Acta)
         var pInt = d.pages[1], bi = pInt.bounds;
         var cols = [];
         for (var i = 0; i < pInt.textFrames.length; i++) cols.push(pInt.textFrames[i]);
@@ -98,6 +99,7 @@ function importar(m) {
         for (var i = 0; i < cols.length; i++) {
             var g = cols[i].geometricBounds;
             plantilla.push([g[0] - bi[0], g[1] - bi[1], g[2] - bi[0], g[3] - bi[1]]);
+            estilosCol.push(cols[i].appliedObjectStyle);
         }
         var maestra = pInt.appliedMaster;
 
@@ -111,6 +113,7 @@ function importar(m) {
             for (var c = 0; c < plantilla.length; c++) {
                 var t = plantilla[c];
                 var nf = np.textFrames.add({ geometricBounds: [bn[0] + t[0], bn[1] + t[1], bn[0] + t[2], bn[1] + t[3]] });
+                try { nf.appliedObjectStyle = estilosCol[c]; } catch (e) {}
                 ultimo.nextTextFrame = nf;
                 ultimo = nf;
             }
@@ -122,6 +125,17 @@ function importar(m) {
             for (var j = 0; j < pg.textFrames.length; j++) if (pg.textFrames[j].characters.length) usada = true;
             if (usada) break;
             pg.remove();
+        }
+        // La última columna con texto (y las vacías de detrás) arriba: con justificación vertical,
+        // unas pocas líneas se repartirían por toda la altura del marco
+        var conts = historia.textContainers, enUltima = false;
+        for (var i = conts.length - 1; i >= 0 && !enUltima; i--) {
+            var cf = conts[i];
+            enUltima = cf.characters.length > 0;
+            try {
+                if (cf.textFramePreferences.verticalJustification == VerticalJustification.JUSTIFY_ALIGN)
+                    cf.textFramePreferences.verticalJustification = VerticalJustification.TOP_ALIGN;
+            } catch (e) {}
         }
         res.push("Páginas: " + d.pages.length + (ultimo.overflows ? " (¡sigue sobrando texto!)" : ""));
 
