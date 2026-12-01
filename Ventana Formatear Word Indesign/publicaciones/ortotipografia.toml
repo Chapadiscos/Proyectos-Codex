@@ -160,19 +160,19 @@ ejemplo  = "paracetamol ± desketoprofen · 2×3 → 2 × 3 (no separables)"
 
 [[regla]]
 nombre   = "Relación entre dos expresiones (tras cifra)"
-descripcion = "= ≠ < > ≤ ≥ ≈ con un término a la izquierda: cifra, «%» o «)»"
-buscar   = '(?<=[\d)%])(?:([=≠<>≤≥≈])|(?: |~<|~s)([=≠<>≤≥≈])(?: |~<|~s))(?=[[:alnum:](\x{2212}-])'
-cambiar  = '~S$1$2~S'
+descripcion = "= ≠ < > ≤ ≥ ≈ con un término a la izquierda: cifra, «%» o «)»; pegado, separado o con espacio a un solo lado"
+buscar   = '(?<=[\d)%])(?: |~<|~s)?([=≠<>≤≥≈])(?: |~<|~s)?(?=[[:alnum:](\x{2212}-])'
+cambiar  = '~S$1~S'
 excluir  = ["Bibliografia"]
-ejemplo  = "5<10 → 5 < 10   ·   (a+b)=c → (a + b) = c"
+ejemplo  = "5<10 → 5 < 10   ·   5 <10 → 5 < 10   ·   (a+b)= c → (a+b) = c"
 
 [[regla]]
 nombre   = "Relación entre dos expresiones (tras variable)"
-descripcion = "= ≠ < > ≤ ≥ ≈ con una variable de una letra a la izquierda (si va separada, no y, e, o, u, a: «20 % o < 100» es una conjunción)"
-buscar   = '(?<![[:alnum:]])([[:alpha:]])(?:([=≠<>≤≥≈])|(?<![yeouaó])(?: |~<|~s)([=≠<>≤≥≈])(?: |~<|~s))(?=[[:alnum:](\x{2212}-])'
-cambiar  = '$1~S$2$3~S'
+descripcion = "= ≠ < > ≤ ≥ ≈ con una variable de una letra a la izquierda; pegado, separado o con espacio a un solo lado (si va separada, no y, e, o, u, a: «20 % o < 100» es una conjunción)"
+buscar   = '(?<![[:alnum:]])([[:alpha:]])(?:(?<![yeouaó])(?: |~<|~s))?([=≠<>≤≥≈])(?: |~<|~s)?(?=[[:alnum:](\x{2212}-])'
+cambiar  = '$1~S$2~S'
 excluir  = ["Bibliografia"]
-ejemplo  = "p<0,05 → p < 0,05   ·   x = 2"
+ejemplo  = "p<0,05 → p < 0,05   ·   p= 0,1 → p = 0,1   ·   x = 2"
 
 [[regla]]
 nombre   = "Relación delante de una sola cantidad"
