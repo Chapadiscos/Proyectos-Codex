@@ -532,8 +532,12 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
    - **Misma serie, mismo estilo en todos los paneles** (petición del usuario, 2026-11-26, G_IA2025_1.12): una serie
      que se llama igual que otra de un panel anterior lleva su mismo estilo, aunque el autor la ponga en otro orden;
      las demás se reparten los estilos libres en el orden de la guía (`fijos` en `tramas_y_lineas`).
-   - **Barras apiladas con parte positiva y negativa** (2026-11-26, G_IA2025_1.27): el orden de los colores es primero
-     el de las series que suben desde el eje (en su orden) y después el de las que bajan; luego el resto.
+   - **Barras apiladas con parte positiva y negativa** (regla común; 2026-12-02, LATAM 25 b; sustituye a la del
+     2026-11-26, G_IA2025_1.27, «primero todas las que suben»): el orden de los colores alterna desde el eje: la primera
+     serie que sube (negro), la primera que baja (verde), la segunda que sube, apilada encima de la primera (tercer
+     color), la segunda que baja (cuarto), y así sucesivamente. Cada serie sube o baja según tenga más valores positivos
+     o negativos; dentro de cada lado, en el orden de apilado del autor. Cambia también en LATAM 22 y 25, IA 1.22,
+     1.25 y 1.27 y los recuadros 1.5 y 1.7.
    - **Etiquetas dentro de una trama oscura** (la negra de la guía; luminancia media de sus dos colores < 0,4): en
      blanco (`etiquetas_claras`); también dentro de la trama verde de la guía (7DB749; petición del usuario,
      2026-11-27, G_MemoriaSupervision_7.3). Las de fuera de la barra (`outEnd`) siguen en negro.
@@ -607,6 +611,19 @@ derecha); la segunda salía como una serie más (naranja con triángulos) y ahor
   ocupa la columna 1 entera.
 - También salen así, como en sus .ai: G_IA2025_1.13 (1.13.a, dos partes), 3.14 (3.14.c), G_MemoriaSupervision_1.2 y
   LATAM 12.
+
+### Rótulos de las partes de un gráfico (LATAM 19 b, 2026-12-03)
+
+`rotulos_de_partes`: en un gráfico cuyas categorías van en bloques separados por categorías vacías, los textos de
+la mitad de arriba sin pinta de unidades (ni %, =, cifras, «base», «pb»…), uno por bloque (cada uno con el bloque
+más cercano; no hace falta que estén a la misma altura: en el 20 el autor los dejó escalonados), son los rótulos de
+cada parte, no las unidades; si sobra uno en la esquina de las unidades («Nivel», 25 a), son las unidades. Se
+reconocen con la disposición del autor, antes de mover nada en el paso 2 (en el 19 b «Empresas», arriba a la izquierda, se tomaba por las unidades). El
+paso 2 los pone a la altura del más alto, en una línea y centrado cada uno sobre su bloque, como en el .ai. También
+el 8 a (América Latina, Hyperscalers, Resto), el 20 a y b (países) y el 25 a. Solo cuentan los textos de la mitad
+de arriba del trazado (los de debajo de las categorías, como «Tipos de cambio» y «Bolsas» del 7, van abajo). Con
+categorías de fechas o números, los huecos son los puntos que faltan; las categorías que se dibujan son tantas como
+puntos tiene la serie más larga con datos (sin las series filtradas, que Excel guarda aparte: 25 a).
 
 ### Gráficos fuera de la retícula (LATAM 8, 2026-12-02)
 

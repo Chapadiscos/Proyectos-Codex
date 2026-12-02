@@ -2646,6 +2646,75 @@ def trazado_rel(xml):
 RE_TITULO_EN_GRAFICO = re.compile(r'(?:Gr[áa]fico|Chart|Figure)\s*\d', re.I)
 
 
+RE_PARECE_UNIDAD = re.compile(r'%|=|\d|\bbase\b|\bpb\b|\bpp\b|\bmm\b|\bm\b|millones|miles|porcentaje|índice|tasa|'
+                              r'\$|€|ratio|puntos|años', re.I)
+
+
+def bloques_categorias(xml):
+    """Bloques de categorías separados por categorías vacías (19 b: Empresas, Consumo e Hipotecas): [(primera, última)]
+    y el total de categorías."""
+    et = etiquetas_categorias(xml) if xml else []
+    if xml and not et:
+        # Fechas o números (20 a: meses de cinco países separados por huecos): los huecos son los puntos que faltan
+        cat = re.search(r'<c:cat>.*?</c:cat>', xml, re.S)
+        total = re.search(r'<c:ptCount val="(\d+)"', cat.group(0)) if cat else None
+        if total:
+            con = {int(i) for i in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>[^<]+</c:v>', cat.group(0))}
+            et = ["x" if k in con else "" for k in range(int(total.group(1)))]
+    # Excel dibuja tantas categorías como puntos tiene la serie más larga (25 a: 35 categorías y series de 22)
+    # (las series sin ningún dato no cuentan, ni las filtradas, que Excel guarda aparte y no dibuja)
+    visibles = re.sub(r'<c15:filtered\w+>.*?</c15:filtered\w+>', "", xml or "", flags=re.S)
+    largos = [int(n) for v in re.findall(r'<c:(?:val|yVal)>.*?</c:(?:val|yVal)>', visibles, re.S)
+              if re.search(r'<c:pt idx="\d+"[^>]*>\s*<c:v>[^<]+</c:v>', v)
+              for n in re.findall(r'<c:ptCount val="(\d+)"', v)[:1]]
+    if largos and max(largos) < len(et):
+        et = et[:max(largos)]
+    bloques, ini = [], None
+    for k, e in enumerate(et + [""]):
+        if e.strip() and ini is None:
+            ini = k
+        elif not e.strip() and ini is not None:
+            bloques.append((ini, k - 1))
+            ini = None
+    return bloques, len(et)
+
+
+def rotulos_de_partes(formas, xml):
+    """Textos que rotulan cada parte de un gráfico de varias partes: en la mitad de arriba, uno por bloque de
+    categorías (separados por categorías vacías; cada texto, con el más cercano), que no parecen unidades (LATAM 19 b: «Empresas»,
+    «Consumo», «Hipotecas»; el primero se tomaba por las unidades; petición del usuario, 2026-12-03). De izquierda a
+    derecha, o []."""
+    if not formas or not xml:
+        return []
+    bloques, _ = bloques_categorias(xml)
+    if len(bloques) < 2:
+        return []
+    # Solo lo de la mitad de arriba del trazado: lo de debajo de las categorías («Tipos de cambio», «Bolsas» en el 7)
+    # son títulos de cada parte que van abajo
+    t = trazado_rel(xml)
+    limite = t[1] + t[3] / 2 if t else 0.5
+    textos = [a for a in re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S)
+              if texto_forma(a).strip() and not girado(a) and (caja_rel(a)[1] + caja_rel(a)[3]) / 2 < limite]
+    # Uno por bloque: cada texto con el bloque más cercano a su centro; vale si todos los bloques tienen exactamente
+    # uno (no hace falta que estén a la misma altura: en el 20 el autor los dejó escalonados)
+    candidatos = [a for a in textos if not RE_PARECE_UNIDAD.search(html.unescape(texto_forma(a)))]
+    if len(candidatos) == len(bloques) + 1:
+        # Uno de más: las unidades en palabras («Nivel», 25 a), arriba del todo en la esquina izquierda
+        esquina = min(candidatos, key=lambda a: (round(caja_rel(a)[1], 2), caja_rel(a)[0]))
+        if caja_rel(esquina)[1] < 0.2 and caja_rel(esquina)[0] < 0.25:
+            candidatos.remove(esquina)
+    if len(candidatos) != len(bloques):
+        return []
+    _, n_cat = bloques_categorias(xml)
+    x0, ancho = (t[0], t[2]) if t else (0.0, 1.0)
+    centros = [x0 + ((b0 + b1) / 2 + 0.5) / n_cat * ancho for b0, b1 in bloques]
+    asignados = sorted(min(range(len(centros)), key=lambda k: abs(centros[k] - (caja_rel(a)[0] + caja_rel(a)[2]) / 2))
+                       for a in candidatos)
+    if asignados != list(range(len(bloques))):
+        return []
+    return sorted(candidatos, key=lambda b: caja_rel(b)[0])
+
+
 def es_unidad_grafico(ancla, xml=None, formas=None):
     """Unidades dentro del gráfico: siempre texto horizontal y no un número suelto («(2)»). En barras
     verticales y líneas, cuadro en el 20 % de arriba y el cuarto de la izquierda (donde empieza el eje; lo de
@@ -2662,6 +2731,8 @@ def es_unidad_grafico(ancla, xml=None, formas=None):
         arriba = y < 0.2 and x < 0.25 and not re.match(r'(?:Gr[áa]fico|Chart)\s+\d|\d+(?:\.\d+)*\.[a-z]\b', texto)
         return y >= (t[1] + t[3] - 0.02 if t else 0.75) or arriba
     if not (y < 0.2 and x < 0.25):
+        return False
+    if formas and xml and any(texto_forma(a) == texto_forma(ancla) for a in rotulos_de_partes(formas, xml)):
         return False
     # «Gráfico 1. …» dentro del gráfico (recuadros del Informe Anual) es su título, no unidades
     if RE_TITULO_EN_GRAFICO.match(texto):
@@ -3816,11 +3887,36 @@ def paso2(trabajo, pid=None):
                                                                        for a in bajo_trazado) + ";")
                     cambios[ruta_formas] = formas.encode("utf-8")
                 bajo_textos = {texto_forma(a) for a in bajo_trazado}
+                # Los rótulos de las partes, con la disposición del autor (después de mover, el orden cambia: 25 a)
+                textos_rot = [texto_forma(a) for a in rotulos_de_partes(formas, xml_antes)]
                 actuales = re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S)
                 saltar = [a for a in actuales if girado(a) or es_unidad_grafico(a, xml_antes, formas) or a in unidades_arriba
                           or texto_forma(a) in bajo_textos]
                 formas, movidos = recolocar_formas(formas, viejo, (gw0 / EMU_PT, gh0 / EMU_PT), dentro, W, H, saltar,
                                                    centro=True, lineas=True)
+                # Rótulos de las partes (19 b): todos a la altura del más alto y cada uno centrado sobre su bloque
+                rotulos = sorted([a for a in re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S)
+                                  if texto_forma(a) in textos_rot], key=lambda a: caja_rel(a)[0])
+                if rotulos and len(rotulos) == len(bloques_categorias(xml)[0]):
+                    bloques, n_cat = bloques_categorias(xml)
+                    y_r = min(caja_rel(a)[1] for a in rotulos) * H
+                    for a, (b0, b1) in zip(rotulos, bloques):
+                        cx = dentro[0] + ((b0 + b1) / 2 + 0.5) / n_cat * dentro[2]
+                        texto_r = html.unescape(texto_forma(a)).strip()
+                        mw = (max(medir(l_, 6) for l_ in texto_r.split("\n")) + 4) / 2
+                        alto_r = (caja_rel(a)[3] - caja_rel(a)[1]) * H
+                        # Una línea, sin márgenes: si no, Excel partía «Empresas» en el cuadro justo
+                        cuerpo_r = re.search(r'<a:bodyPr\b[^>]*?(?=/?>)', a)
+                        if cuerpo_r:
+                            sin_m = a.replace(cuerpo_r.group(0), re.sub(r'\s+(?:wrap|lIns|rIns|tIns|bIns)="[^"]*"', "",
+                                                                         cuerpo_r.group(0)), 1)
+                            sin_m = sin_m.replace("<a:bodyPr", '<a:bodyPr wrap="none" lIns="0" rIns="0" tIns="0" bIns="0"', 1)
+                            formas, a = formas.replace(a, sin_m, 1), sin_m
+                        formas, _ = colocar_rel(formas, a, cx - mw, y_r, cx + mw, y_r + alto_r, W, H, "ctr")
+                    movidos = list(movidos or [])
+                    linea += (" rótulos de las partes a la misma altura y centrados sobre su bloque: "
+                              + ", ".join(f"«{html.unescape(texto_forma(a)).strip()}»" for a in rotulos) + ";")
+                    cambios[ruta_formas] = formas.encode("utf-8")
                 if movidos:
                     cambios[ruta_formas] = formas.encode("utf-8")
                     textos_m = [m for m in movidos if m != "línea"]
@@ -7068,7 +7164,7 @@ def series_de_grafico(xml, excluir=()):
     borradas = {int(i) for i in re.findall(r'<c:legendEntry><c:idx val="(\d+)"/><c:delete val="1"/>', xml)}
     ocultas = {t for k, t in enumerate(orden_leyenda(xml)) if k in borradas}
     grupos = []
-    for g in GRUPOS.finditer(xml):
+    for n_g, g in enumerate(GRUPOS.finditer(xml)):
         tipo = g.group(1)
         for s in re.finditer(r'<c:ser>.*?</c:ser>', g.group(0), re.S):
             ser = s.group(0)
@@ -7085,13 +7181,24 @@ def series_de_grafico(xml, excluir=()):
             vals = numeros(re.search(r'<c:val>.*?</c:val>', ser, re.S).group(0)) if "<c:val>" in ser else []
             abajo = 1 if apilado and vals and sum(v < 0 for v in vals) > sum(v > 0 for v in vals) else 0
             grupos.append({"tipo": tipo, "ser": ser, "clase": clase, "orden": orden, "oculta": ser in ocultas, "abajo": abajo,
-                           "apilado": bool(apilado)})
+                           "apilado": bool(apilado), "grupo": n_g})
+    # Apiladas con parte positiva y negativa: alternando desde el eje, la primera que sube, la primera que baja, la
+    # segunda que sube (apilada encima de la primera), la segunda que baja… (regla común; petición del usuario,
+    # 2026-12-02, LATAM 25 b; sustituye a «primero todas las que suben», 1.27)
+    vistos = {}
+    for s in grupos:
+        if s["apilado"] and s["clase"]:
+            clave_n = (s["grupo"], s["abajo"])
+            s["nivel"] = vistos.get(clave_n, 0)
+            vistos[clave_n] = s["nivel"] + 1
+        else:
+            s["nivel"] = 0
     peso = {"linea": 0, "trama": 1, "marcador": 2}
     # Las series ocultas en la leyenda se ven en el gráfico: líneas y tramas llevan su estilo en el orden de la guía
     # (G_IA2025_1.22, panel b: «Total», oculta en la leyenda, se quedaba con el naranja de Excel y la guía la pone
     # negra). Los marcadores ocultos siguen aparte (gemelos de otro visible, intervalos)
     usadas = [s for s in grupos if s["clase"] and (not s["oculta"] or s["clase"] != "marcador")]
-    usadas.sort(key=lambda s: (peso[s["clase"]], 0 if s["tipo"] == "areaChart" else 1, s["abajo"], s["orden"]))
+    usadas.sort(key=lambda s: (peso[s["clase"]], 0 if s["tipo"] == "areaChart" else 1, s["nivel"], s["abajo"], s["orden"]))
     return usadas, [s for s in grupos if s["clase"] == "marcador" and s["oculta"]]
 
 
