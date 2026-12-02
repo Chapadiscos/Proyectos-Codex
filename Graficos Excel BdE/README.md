@@ -985,6 +985,16 @@ devuelve una copia de nuestro EXCEL traducida, sino su original.
   Perú en inglés trae «1.a» y «1.c» repetidos).
 - **Copia también el cuerpo de letra de la leyenda** (`igualar_letra_leyenda`): las entradas son las mismas
   traducidas; el 1.c de Perú, bajado a mano a 6 pt en español, a 7 pt escondía la última en inglés.
+- **Revisión de las 58 traducciones de LATAM (2026-12-02)**, más reglas:
+  - un texto en la hoja se empareja con uno dentro del gráfico por su sitio («% of the total» / «% del total», G2
+    de Honduras); un texto idéntico en los dos idiomas («2025») se empareja en su panel aunque esté lejos;
+  - leyenda: si los textos son más largos, más ancha hasta el borde del gráfico (`ancho_leyenda_traduccion`); si no
+    cabe, más alta lo que ocupan las líneas de más, con aviso (Excel esconde entradas que no caben, sin decir nada);
+  - escala de los ejes de valores (mínimo, máximo, saltos) y formato de sus cifras, los del otro idioma
+    (`igualar_escala_traduccion`; los datos son los mismos), si todos los datos caben; el formato, con aviso;
+  - sitio de los títulos de eje y del gráfico movidos a mano (`igualar_titulos_traduccion`, CARD 4);
+  - los títulos de panel, FUENTES, «Gráfico N» y los textos a todo lo ancho no se pegan a una flecha (G4 cont de Perú);
+  - paso 1: un cuadro de notas que empieza «a Estimated…» (sin punto ni tabulador), como nota, con aviso.
 - Versión «Traducción igualada» (o «… a otro EXCEL»); después, la comprobación en Excel, la comparación con el
   original y, en Excel, la copia encima del gráfico en el otro idioma.
 - **Idioma del original**: además de «Ing» en el nombre y «Chart N» solo en su línea, «Chart 1. Peru: …» y

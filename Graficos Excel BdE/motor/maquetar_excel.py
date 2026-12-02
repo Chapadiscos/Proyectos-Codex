@@ -1336,7 +1336,8 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret):
         elif "grafico" not in vistos and RE_GRAFICO.match(texto):
             vistos.add("grafico")
             tipos[i] = ("grafico", None)
-        elif NOTA_LETRA.match(html.unescape(texto)) and graficos and y >= max(g[1] + g[3] for _, g in graficos) - 5 * 36000:
+        elif ((NOTA_LETRA.match(html.unescape(texto)) or NOTA_A_SUELTA.match(html.unescape(texto)))
+              and graficos and y >= max(g[1] + g[3] for _, g in graficos) - 5 * 36000):
             # Las notas («a. …», «b. …») en su propio cuadro, debajo de los gráficos (G4 cont de LATAM): van con FUENTES
             tipos[i] = ("notas", None)
         elif RE_PANEL.match(texto) or RE_SUBPANEL.match(texto):
@@ -1950,6 +1951,9 @@ def texto_forma(xml):
 
 ROTULO = re.compile(r'\s*(FUENTES|FUENTE|SOURCES|SOURCE|NOTAS|NOTA)\s*(:|\.|\s|$)', re.I)
 NOTA_LETRA = re.compile(r'\s*([a-z])(?:\.|:|\t)[\t ]*')   # «a.», «a:» (G_IA2025_1.17) o «a» + tabulador
+# Un cuadro de notas que empieza por «a» + espacio + mayúscula, sin punto ni tabulador («a Estimated using…»: G4 cont
+# de LATAM en inglés); solo al principio de un cuadro debajo de los gráficos
+NOTA_A_SUELTA = re.compile(r'\s*(a) +(?=[A-ZÁÉÍÓÚÑ¿«"“(])')
 SANGRIA_NOTA = round(8.5 * EMU_PT)
 PPR_FUENTES = '<a:pPr marL="0" indent="0" algn="l"/>'
 PPR_NOTA_LETRA = (f'<a:pPr marL="{SANGRIA_NOTA}" indent="-{SANGRIA_NOTA}" algn="l"><a:tabLst>'
@@ -2051,7 +2055,7 @@ def maquetar_fuentes(ancla, idioma, solo_notas=False):
         texto = texto_de(linea)
         rpr = linea[0][0]
         r = ROTULO.match(texto)
-        if r or (k == 0 and not (solo_notas and NOTA_LETRA.match(texto))):
+        if r or (k == 0 and not (solo_notas and (NOTA_LETRA.match(texto) or NOTA_A_SUELTA.match(texto)))):
             nombre = r.group(1).upper() if r else "FUENTE"
             if idioma == "en":
                 nombre = EN_INGLES.get(nombre, nombre)
@@ -2062,6 +2066,10 @@ def maquetar_fuentes(ancla, idioma, solo_notas=False):
             rotulos.append(nombre + ":" + ("" if r else " (añadido)"))
             continue
         n = NOTA_LETRA.match(texto)
+        if not n and k == 0 and solo_notas and NOTA_A_SUELTA.match(texto):
+            n = NOTA_A_SUELTA.match(texto)
+            notas.append(f"Aviso: la nota «{texto.strip()[:40]}…» no tenía punto ni tabulador tras la letra «a»: "
+                         "se trata como nota")
         # «b No hay…»: la letra sin punto ni tabulador, solo si es la que sigue a la nota anterior y empieza párrafo
         # (CARD 4 de LATAM: se pegaba a la nota «a»); con cualquier otra letra podría ser una palabra («a», «y»)
         sigue = (not n and parrafos and parrafos[-1][0] == "letra"
@@ -9793,17 +9801,27 @@ def emparejar_por_sitio(mios, suyos, pares_g, gs, gm):
         ca, fa = centro(t, gs), clase_fuente(t["texto"])
         ra = RE_ROTULO_PANEL.match(html.unescape(t["texto"]))
         for b, u in enumerate(suyos):
-            if t["donde"] != u["donde"]:
-                continue
             mismo = pares_g.get(t["panel"]) == u["panel"]
             fb = clase_fuente(u["texto"])
             rb = RE_ROTULO_PANEL.match(html.unescape(u["texto"]))
-            if fa or fb:
+            if t["donde"] != u["donde"]:
+                # (uno en la hoja y el otro dentro del gráfico: solo por su sitio en el mismo panel; G2 de Honduras,
+                # «% of the total» en la hoja y «% del total» dentro del gráfico)
+                if fa or fb or ra or rb or RE_GRAFICO.match(t["texto"]) or RE_GRAFICO.match(u["texto"]) or not mismo:
+                    continue
+                cb = centro(u, gm)
+                d = math.hypot(ca[0] - cb[0], ca[1] - cb[1])
+                r = 0.6 + 0.25 * (1 - d / DISTANCIA_TRADUCCION) if d < DISTANCIA_TRADUCCION else 0
+            elif fa or fb:
                 r = 0.95 if fa == fb else 0
             elif RE_GRAFICO.match(t["texto"]) and RE_GRAFICO.match(u["texto"]):
                 r = 0.95
             elif ra and rb and t["donde"] == "hoja" and ra.group(1).rstrip(".") == rb.group(1).rstrip("."):
                 r = 0.97
+            elif mismo and texto_comparable(t["texto"]).strip() and texto_comparable(t["texto"]) == texto_comparable(u["texto"]):
+                # El mismo texto en los dos idiomas («2025», «0-1»): pareja aunque esté lejos (G21 de Economía
+                # Latinoamericana en inglés: el título del eje, 42 mm más a la derecha)
+                r = 0.96
             elif mismo:
                 cb = centro(u, gm)
                 d = math.hypot(ca[0] - cb[0], ca[1] - cb[1])
@@ -9912,8 +9930,167 @@ def igualar_series(xml, xml_m, n, detalle):
     return xml
 
 
+def igualar_escala_traduccion(xml, xml_m, n, detalle):
+    """Traducción: los datos son los mismos, así que la escala de los ejes de valores (mínimo, máximo y saltos) es la
+    del otro idioma, con los retoques del usuario (G3 de Economía Latinoamericana en inglés: Brasil con máximo 12 y sin
+    mínimo, Excel empezaba en 9 y repetía las cifras; en español, 0 a 20 de 5 en 5). Solo si todos los datos de los
+    gráficos de ese eje caben en la escala nueva; si no, aviso y se queda la suya."""
+    ejes, ejes_m = re.findall(r'<c:valAx>.*?</c:valAx>', xml, re.S), re.findall(r'<c:valAx>.*?</c:valAx>', xml_m, re.S)
+    if not ejes or len(ejes) != len(ejes_m):
+        return xml
+    num = lambda v: float(v) if v is not None else None
+    cambiados = []
+    for k, (ax, ax_m) in enumerate(zip(ejes, ejes_m)):
+        sc, sc_m = re.search(r'<c:scaling>.*?</c:scaling>', ax, re.S), re.search(r'<c:scaling>.*?</c:scaling>', ax_m, re.S)
+        if not sc or not sc_m:
+            continue
+        lee = lambda t, e: (re.search(rf'<c:{e} val="([^"]+)"/>', t) or [None, None])[1]
+        nuevo_min, nuevo_max = num(lee(sc_m.group(0), "min")), num(lee(sc_m.group(0), "max"))
+        # El formato de las cifras del eje, el del otro idioma (G2 de Argentina en inglés: «0%» con los datos en
+        # puntos, 630 %; en español, «#,##0»)
+        fmt, fmt_m = re.search(r'<c:numFmt [^>]*/>', ax), re.search(r'<c:numFmt [^>]*/>', ax_m)
+        codigo = lambda f: html.unescape(re.search(r'formatCode="([^"]*)"', f.group(0)).group(1))
+        if fmt and fmt_m and codigo(fmt) != codigo(fmt_m):
+            detalle.append(f"Aviso: panel {n}: cifras del eje de valores con el formato del otro idioma ({codigo(fmt)} → "
+                           f"{codigo(fmt_m)}): mira que los datos estén en las mismas unidades")
+            nuevo_fmt = ax.replace(fmt.group(0), fmt_m.group(0), 1)
+            xml = xml.replace(ax, nuevo_fmt, 1)
+            ax = nuevo_fmt
+        mismos = all(lee(sc.group(0), e) == lee(sc_m.group(0), e) for e in ("min", "max", "logBase")) and \
+            all(lee(ax, e) == lee(ax_m, e) for e in ("majorUnit", "minorUnit"))
+        if mismos:
+            continue
+        # Los datos de los gráficos que usan este eje
+        ax_id = lee(ax, "axId")
+        valores = []
+        for g in GRUPOS.finditer(xml):
+            if ax_id and f'<c:axId val="{ax_id}"/>' not in g.group(0):
+                continue
+            for bloque in re.findall(r'<c:(?:val|yVal)>.*?</c:(?:val|yVal)>', g.group(0), re.S):
+                valores += [float(v) for v in re.findall(r'<c:v>(-?[\d.]+(?:[eE][-+]?\d+)?)</c:v>', bloque)]
+        fuera = valores and ((nuevo_min is not None and min(valores) < nuevo_min - 1e-9) or
+                             (nuevo_max is not None and max(valores) > nuevo_max + 1e-9))
+        if fuera:
+            detalle.append(f"Aviso: panel {n}: la escala del eje de valores del otro idioma no vale aquí (hay datos fuera de "
+                           f"ella: ¿datos distintos?): se queda la suya")
+            continue
+        # <c:scaling>: logBase, orientation, max, min; el resto, del propio eje
+        partes = [re.search(rf'<c:{e} val="[^"]*"/>', fuente) for e, fuente in
+                  (("logBase", sc_m.group(0)), ("orientation", sc.group(0)), ("max", sc_m.group(0)), ("min", sc_m.group(0)))]
+        nuevo_sc = "<c:scaling>" + "".join(p.group(0) for p in partes if p) + "</c:scaling>"
+        nuevo_ax = ax.replace(sc.group(0), nuevo_sc, 1)
+        for e in ("majorUnit", "minorUnit"):
+            nuevo_ax = re.sub(rf'<c:{e} val="[^"]*"/>', "", nuevo_ax)
+        unidades = "".join(m_.group(0) for m_ in (re.search(rf'<c:{e} val="[^"]*"/>', ax_m) for e in ("majorUnit", "minorUnit")) if m_)
+        if unidades:
+            # (detrás de crossBetween, delante de dispUnits/extLst)
+            m_ = re.search(r'<c:crossBetween val="[^"]*"/>', nuevo_ax)
+            if m_:
+                nuevo_ax = nuevo_ax[:m_.end()] + unidades + nuevo_ax[m_.end():]
+            else:
+                m_ = re.search(r'<c:(?:dispUnits|extLst)\b|</c:valAx>', nuevo_ax)
+                nuevo_ax = nuevo_ax[:m_.start()] + unidades + nuevo_ax[m_.start():]
+        if nuevo_ax != ax:
+            xml = xml.replace(ax, nuevo_ax, 1)
+            vals = [f"{e} {v}" for e, v in (("mínimo", lee(sc_m.group(0), "min")), ("máximo", lee(sc_m.group(0), "max")),
+                                            ("saltos", lee(ax_m, "majorUnit"))) if v is not None]
+            cambiados.append(f"{('eje ' + str(k + 1) + ': ') if len(ejes) > 1 else ''}{', '.join(vals) or 'automática'}")
+    if cambiados:
+        detalle.append(f"Panel {n}: escala del eje de valores como en el otro idioma ({'; '.join(cambiados)})".replace(".", ","))
+    return xml
+
+
+def igualar_titulos_traduccion(xml, xml_m, n, detalle):
+    """Traducción: el sitio de los títulos de los ejes (y del título del gráfico) como en el otro idioma (CARD 4 en
+    inglés: «January 2012 = 100» debajo del eje; en español, movido a mano arriba a la izquierda). Por orden: el título
+    del gráfico con el suyo, y cada eje con el del mismo orden."""
+    def titulos(x):
+        out = {}
+        tit = re.search(r'<c:chart>\s*<c:title>.*?</c:title>', x, re.S)
+        if tit:
+            out["grafico"] = tit.group(0)[tit.group(0).index("<c:title>"):]
+        for k, ax in enumerate(re.findall(r'<c:(?:catAx|valAx|dateAx|serAx)>.*?</c:(?:catAx|valAx|dateAx|serAx)>', x, re.S)):
+            t = re.search(r'<c:title>.*?</c:title>', ax, re.S)
+            if t:
+                out[k] = t.group(0)
+        return out
+    mios, suyos = titulos(xml), titulos(xml_m)
+    movidos = 0
+    for clave, t in mios.items():
+        u = suyos.get(clave)
+        lay_u = u and re.search(r'<c:layout>.*?</c:layout>|<c:layout/>', u, re.S)
+        lay_t = re.search(r'<c:layout>.*?</c:layout>|<c:layout/>', t, re.S)
+        if not lay_u or "<c:manualLayout>" not in lay_u.group(0):
+            continue
+        if lay_t:
+            nuevo = t.replace(lay_t.group(0), lay_u.group(0), 1)
+        else:
+            m_ = re.search(r'<c:overlay\b', t)
+            if not m_:
+                continue
+            nuevo = t[:m_.start()] + lay_u.group(0) + t[m_.start():]
+        if nuevo != t:
+            xml = xml.replace(t, nuevo, 1)
+            movidos += 1
+    if movidos:
+        detalle.append(f"Panel {n}: {movidos} título(s) de eje o del gráfico en el sitio del otro idioma")
+    return xml
+
+
 def series_propias(xml):
     return sum(1 for s in re.findall(r'<c:ser>.*?</c:ser>', xml, re.S) if not re.match(r'\s*Base (100|50|0)\s*$', nombre_serie(s)))
+
+
+def ancho_leyenda_traduccion(xml, xml_m, ancho_pt, alto_pt, n, detalle):
+    """Traducción: la caja de la leyenda es la del otro idioma, pero los textos son otros. Si el más largo es más
+    largo aquí («Corporate lending» frente a «Empresas»), la leyenda se ensancha eso mismo, hasta el borde derecho
+    del gráfico: partido en dos líneas ya no cabía y Excel escondía entradas sin decir nada (G19 de Economía
+    Latinoamericana en inglés: solo se veía «Brazil»). Si a lo ancho no hay sitio, se hace más alta lo que ocupan
+    las líneas de más (Excel reparte las entradas por todo el alto, pero mejor eso que esconder una: G8 en inglés,
+    «Other emerging market economies»); si tampoco, aviso."""
+    leg = re.search(r'<c:legend>.*?</c:legend>', xml, re.S)
+    caja_l = leg and re.search(r'<c:x val="([^"]+)"/>\s*<c:y val="([^"]+)"/>\s*<c:w val="([^"]+)"/>\s*<c:h val="([^"]+)"/>', leg.group(0))
+    medir = medidor()
+    if not caja_l or not medir:
+        return xml
+    sz = re.findall(r'<a:(?:defRPr|rPr)\b[^>]*\bsz="(\d+)"', leg.group(0))
+    pt = int(sz[0]) / 100 if sz else 7
+    anchos = lambda x_: [medir(html.unescape(t), pt) * TEXTO_EXCEL_MAS_ANCHO for t, _ in entradas_leyenda(x_) if t.strip()]
+    mios, suyos = anchos(xml), anchos(xml_m)
+    falta = max(mios, default=0) - max(suyos, default=0)
+    if falta <= 0.5:
+        return xml
+    x, y, w, h = (float(caja_l.group(k)) for k in (1, 2, 3, 4))
+    nuevo = min(w + falta / ancho_pt, 0.997 - x)
+    cambios = {}
+    if nuevo > w + 0.001:
+        cambios[3] = nuevo
+        detalle.append((f"Panel {n}: leyenda {(nuevo - w) * ancho_pt / MM:.1f} mm más ancha que en el otro idioma "
+                        "(textos más largos)").replace(".", ","))
+    if (w + falta / ancho_pt) > 0.997 - x + 0.001:
+        # Líneas de cada entrada: el sitio para el texto es el ancho de la caja menos la muestra (lo que sobra en el
+        # otro idioma con su texto más largo, de una línea)
+        muestra = max(0, w * ancho_pt - max(suyos, default=0))
+        lineas = lambda an, caja: sum(max(1, math.ceil(a / max(1, caja * ancho_pt - muestra))) for a in an)
+        extra = lineas(mios, nuevo) - lineas(suyos, w)
+        # (lo que ocupa una línea más: el alto de la caja del otro idioma entre sus líneas, o 1,25 veces la letra si es
+        # mayor; G8 en inglés: con solo la letra, Excel seguía escondiendo «Hyperscalers»)
+        por_linea = max(pt * 1.25 / alto_pt, h / max(1, lineas(suyos, w)))
+        alto = min(h + extra * por_linea, 0.997 - y) if extra > 0 else h
+        if alto > h + 0.001:
+            cambios[4] = alto
+            detalle.append((f"Aviso: panel {n}: los textos de la leyenda son más largos que en el otro idioma y no caben "
+                            f"a lo ancho: leyenda {(alto - h) * alto_pt / MM:.1f} mm más alta para {extra} línea(s) de más "
+                            "(Excel separa algo más las entradas)").replace(".", ","))
+        if extra <= 0 or h + extra * por_linea > 0.997 - y + 0.001:
+            detalle.append(f"Aviso: panel {n}: los textos de la leyenda son más largos que en el otro idioma y no hay sitio "
+                           "para ensancharla: puede que se partan y Excel esconda alguna entrada (míralo en la comprobación)")
+    if cambios:
+        txt = leg.group(0)
+        for k in sorted(cambios, reverse=True):
+            txt = txt[:caja_l.start(k)] + f"{cambios[k]:.6f}" + txt[caja_l.end(k):]
+        xml = xml[:leg.start()] + txt + xml[leg.end():]
+    return xml
 
 
 def igualar_letra_leyenda(xml, xml_m, n, detalle):
@@ -10085,6 +10262,9 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 xml = igualar_series(xml, m["xml"], n, detalle)
                 if traduccion:
                     xml = igualar_letra_leyenda(xml, m["xml"], n, detalle)
+                    xml = igualar_escala_traduccion(xml, m["xml"], n, detalle)
+                    xml = igualar_titulos_traduccion(xml, m["xml"], n, detalle)
+                    xml = ancho_leyenda_traduccion(xml, m["xml"], m["caja"][2] / EMU_PT, m["caja"][3] / EMU_PT, n, detalle)
             xml_nuevo[k] = xml
             nuevas_cajas[g["i"]] = m["caja"]
             if m["caja"][2:] != g["caja"][2:]:
@@ -10126,6 +10306,11 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
         for a, b in pares_t:
             t, u = mios[a], suyos[b]
             if t["donde"] != "hoja" or u["donde"] != "hoja":
+                continue
+            # (los títulos de panel, FUENTES, «Gráfico N» y los textos a todo lo ancho no van con flecha aunque una empiece
+            # justo debajo: G4 cont de Perú en inglés, el título del 4.e se iba con la flecha y salía de la página)
+            if any(RE_ROTULO_PANEL.match(html.unescape(v["texto"])) or clase_fuente(v["texto"]) or RE_GRAFICO.match(v["texto"])
+                   or v["caja"][2] > 100 * 36000 for v in (t, u)):
                 continue
             fm = flecha_de_texto(u, flechas_m)
             # (en el modelo, a menos de 6 mm; aquí el texto ya es el mismo, emparejado por su contenido: su flecha más
@@ -10171,8 +10356,9 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
             t["nueva"] = (x, y, w, h)
         # Un texto que aquí ocupa más que en el modelo empuja hacia abajo lo que tiene debajo
         for limite, extra, texto in sorted(crecen):
-            detalle.append((f"Aviso: «{recortar(texto)}» ocupa {extra / 36000:.1f} mm más que en el modelo: lo de debajo baja"
-                            " otro tanto").replace(".", ","))
+            # (la coma decimal solo en la cifra: el texto citado puede llevar puntos, «www.secmca.org»)
+            mm_ = f"{extra / 36000:.1f}".replace(".", ",")
+            detalle.append(f"Aviso: «{recortar(texto)}» ocupa {mm_} mm más que en el modelo: lo de debajo baja otro tanto")
             for t in mios:
                 if "nueva" in t and t["nueva"][1] >= limite - 36000:
                     t["nueva"] = (t["nueva"][0], t["nueva"][1] + extra, t["nueva"][2], t["nueva"][3])
