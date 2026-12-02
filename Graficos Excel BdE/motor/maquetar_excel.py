@@ -9443,14 +9443,15 @@ def lado_libro(z):
             x, y, w, h = caja(a)
             if ret and (x >= ret[0] + ret[2] - 10 * 36000 or y >= ret[1] + ret[3] - 10 * 36000):
                 continue
-            textos_l.append({"donde": "hoja", "i": i, "caja": (x, y, w, h), "texto": texto_forma(a)})
+            textos_l.append({"donde": "hoja", "i": i, "caja": (x, y, w, h), "texto": texto_forma(a), "xf": caja_xfrm(a) or (x, y, w, h)})
         elif re.search(r'prst="(line|straightConnector1|bentConnector\d|curvedConnector\d)"', a):
             # Flechas y líneas (no rectángulos, pastilla ni cuadros vacíos, que no se mueven)
             x, y, w, h = caja(a)
             if not ret or (x < ret[0] + ret[2] - 10 * 36000 and y < ret[1] + ret[3] - 10 * 36000):
                 visible = bool(re.search(r'<a:ln\b', a) or re.search(r'<a:lnRef idx="[1-9]"', a)) \
                     and not re.search(r'<a:ln\b[^>]*>\s*<a:noFill/>', a)
-                sueltas.append({"i": i, "caja": (x, y, w, h), "flecha": es_flecha(a), "visible": visible})
+                sueltas.append({"i": i, "caja": (x, y, w, h), "flecha": es_flecha(a), "visible": visible,
+                                "xf": caja_xfrm(a) or (x, y, w, h)})
     graficos.sort(key=lambda g: (round(g["caja"][1] / (3 * 36000)), g["caja"][0]))
     for k, g in enumerate(graficos):
         if not g["formas"]:
@@ -9464,6 +9465,23 @@ def lado_libro(z):
             textos_l.append({"donde": "grafico", "g": k, "j": j, "texto": t, "ancla": m.group(0),
                              "caja": (round(gx + x0 * gw), round(gy + y0 * gh), round((x1 - x0) * gw), round((y1 - y0) * gh))})
     return {"ruta": ruta, "dibujo": dibujo, "partes": partes, "graficos": graficos, "textos": textos_l, "sueltas": sueltas}
+
+
+def caja_xfrm(ancla):
+    """(x, y, ancho, alto) en EMU de lo que guarda Excel en el xfrm de la forma (exacto en un libro guardado por Excel;
+    la cuenta por el ancho de las columnas se desvía varios mm), o None."""
+    m = re.search(r'<a:xfrm\b[^>]*>\s*<a:off x="(-?\d+)" y="(-?\d+)"/>\s*<a:ext cx="(\d+)" cy="(\d+)"/>', ancla)
+    return tuple(map(int, m.groups())) if m else None
+
+
+def flecha_de_texto(texto, flechas, maximo=6 * 36000):
+    """La flecha más cercana a un texto (de borde a borde, con las medidas de Excel), si está a menos de `maximo`."""
+    x, y, w, h = texto["xf"]
+    def distancia(f):
+        fx, fy, fw, fh = f["xf"]
+        return math.hypot(max(fx - (x + w), x - (fx + fw), 0), max(fy - (y + h), y - (fy + fh), 0))
+    cerca = [f for f in flechas if distancia(f) <= maximo]
+    return min(cerca, key=distancia) if cerca else None
 
 
 def panel_de_texto(caja_t, graficos):
@@ -9709,6 +9727,31 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
         # Lo que se desplaza cada panel (para los textos sin pareja: se mueven con su panel)
         desplaza = {k: (el["graficos"][b]["caja"][0] - gs[k]["caja"][0], el["graficos"][b]["caja"][1] - gs[k]["caja"][1])
                     for k, b in pares_g.items()}
+        # Las flechas se quedan donde las puso el autor (se mueven con su panel); el texto que en el modelo va junto a una
+        # flecha va junto a la suya, en la misma posición respecto a ella (petición del usuario, 2026-12-02: G4 cont, los
+        # datos de cada país son otros). Con las medidas que guarda Excel (las que da en pantalla; la exportación a PDF del
+        # Mac dibuja más arriba las flechas ancladas a celdas)
+        flechas_m = [f for f in el["sueltas"] if f["visible"] and f["flecha"]]
+        flechas_mias = []
+        for f in yo["sueltas"]:
+            if f["visible"] and f["flecha"]:
+                dx, dy = desplaza.get(panel_de_texto(f["caja"], gs), (0, 0))
+                flechas_mias.append(dict(f, nueva=(f["xf"][0] + dx, f["xf"][1] + dy)))
+        pegados = 0
+        for a, b in pares_t:
+            t, u = mios[a], suyos[b]
+            if t["donde"] != "hoja" or u["donde"] != "hoja":
+                continue
+            fm = flecha_de_texto(u, flechas_m)
+            # (en el modelo, a menos de 6 mm; aquí el texto ya es el mismo, emparejado por su contenido: su flecha más
+            # cercana, hasta 30 mm, porque cada autor los separa a su manera)
+            fy_ = flecha_de_texto(t, flechas_mias, 30 * 36000) if fm else None
+            if fm and fy_:
+                ox, oy = u["xf"][0] - fm["xf"][0], u["xf"][1] - fm["xf"][1]
+                destino[a] = (fy_["nueva"][0] + ox, fy_["nueva"][1] + oy, u["xf"][2], u["xf"][3])
+                pegados += 1
+        if pegados:
+            detalle.append(f"{pegados} texto(s) junto a su flecha como en el modelo (las flechas, donde las puso el autor)")
         for a, t in enumerate(mios):
             if a in destino:
                 x, y, w, h = destino[a]
@@ -9774,45 +9817,13 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
             if nueva != t["ancla"]:
                 formas_nuevas[t["g"]] = formas.replace(t["ancla"], nueva, 1)
                 movidos += 1
-        # Flechas y formas sin texto: si el panel del modelo tiene las mismas, cada una en el sitio y con el tamaño de la
-        # suya (por orden de izquierda a derecha y de arriba abajo; petición del usuario, 2026-12-02, G4 cont); si no, con
-        # su panel
-        # Cada flecha visible del modelo, con la flecha visible de este panel más cercana (tras moverla con su panel)
-        por_panel = lambda lado, graficos: {k: [f for f in lado["sueltas"] if panel_de_texto(f["caja"], graficos) == k
-                                                and f["visible"]] for k in range(len(graficos))}
-        mias_p, suyas_p = por_panel(yo, gs), por_panel(el, gm)
-        destino_f = {}
-        for k, lista in mias_p.items():
-            dx, dy = desplaza.get(k, (0, 0))
-            libres = list(lista)
-            for m_f in suyas_p.get(pares_g.get(k), []):
-                cand = [f for f in libres if f["flecha"] == m_f["flecha"]]
-                if not cand:
-                    continue
-                f = min(cand, key=lambda f: math.hypot(f["caja"][0] + dx - m_f["caja"][0], f["caja"][1] + dy - m_f["caja"][1]))
-                libres.remove(f)
-                destino_f[f["i"]] = m_f
-        flechas_modelo = 0
+        # Flechas y líneas: donde las puso el autor, movidas con su panel
         for f in yo["sueltas"]:
-            if f["i"] in destino_f:
-                # El anclaje de la flecha del modelo tal cual (celdas y medidas): calcularlo por el ancho de las
-                # columnas lo dejaba varios mm corrido (G4 cont de Brasil)
-                partes[f["i"]] = mismo_anclaje(partes[f["i"]], el["partes"][destino_f[f["i"]]["i"]])
-                flechas_modelo += 1
+            dx, dy = desplaza.get(panel_de_texto(f["caja"], gs), (0, 0))
+            if dx or dy:
+                x, y, w, h = f["caja"]
+                partes[f["i"]] = colocar(partes[f["i"]], x + dx, y + dy, w, h)
                 movidos += 1
-                continue
-            else:
-                k = panel_de_texto(f["caja"], gs)
-                dx, dy = desplaza.get(k, (0, 0))
-                x, y, w, h = f["caja"][0] + dx, f["caja"][1] + dy, f["caja"][2], f["caja"][3]
-                if f["visible"] and f["flecha"]:
-                    detalle.append((f"Aviso: una flecha del panel {k + 1} (a {f['caja'][0] / 36000:.1f} × {f['caja'][1] / 36000:.1f} mm) "
-                                    "no tiene pareja en el modelo: se mueve con su panel; si sobra, bórrala a mano").replace(".", ","))
-            if (x, y, w, h) != f["caja"]:
-                partes[f["i"]] = colocar(partes[f["i"]], x, y, w, h)
-                movidos += 1
-        if flechas_modelo:
-            detalle.append(f"{flechas_modelo} flecha(s) en el sitio de la suya en el modelo")
         for b in sorted(set(range(len(suyos))) - {b for _, b in pares_t}):
             detalle.append(f"Aviso: el modelo tiene «{recortar(suyos[b]['texto'])}» y este no")
         for i, (x, y, w, h) in nuevas_cajas.items():

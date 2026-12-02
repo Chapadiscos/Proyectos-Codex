@@ -1026,9 +1026,10 @@ escrito, sin vínculo) y el título en el suyo, sin el separador «. », con avi
   salían negras de 1 pt junto a las flechas.
 - Fechas con el salto fijado por el autor en meses o años: en horizontal si queda 1 pt de aire (antes 5); IA 2.3
   (0,61 pt) sigue en vertical; G3 b (1,18) y G4 cont e (1,47), en horizontal como en los .ai.
-- «Igualar al modelo», flechas: cada flecha visible del modelo con la más cercana del mismo panel, que toma el anclaje
-  del modelo tal cual (celdas y medidas; calcularlo por el ancho de las columnas la corría varios mm); las que no tienen
-  pareja se mueven con su panel, con aviso. Solo flechas y líneas: pastilla, rectángulos y cuadros vacíos no se mueven.
+- «Igualar al modelo», flechas (corrección del usuario, 2026-12-02: son gráficos distintos): las flechas se quedan donde
+  las puso el autor (solo se mueven con su panel); el texto que en el modelo va junto a una flecha (a menos de 6 mm) va
+  junto a la suya, en la misma posición respecto a ella. Con las medidas que guarda Excel (xfrm), que son las que da en
+  pantalla: la exportación a PDF del Mac dibuja más arriba las flechas ancladas a celdas y engaña al comparar.
 - «Igualar al modelo» copia también la dirección y el cuerpo del eje horizontal y quita los textos de muestra
   («Unidades»). Ratings: «A2 / A» no pasa a «A2 / a» (letra suelta con «/» o con «+»/«-»).
 
