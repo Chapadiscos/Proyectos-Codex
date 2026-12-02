@@ -5,7 +5,9 @@
     "grupo": "Grupo 240",
     "pastilla_modelo": "Rectángulo 182",
     "marco_grafico": "Rectángulo 67",
-    "marco_titulo": "Rectángulo 68"
+    "marco_titulo": "Rectángulo 68",
+    "hoja_lado_a_lado": "Recuadros_Gráficos_Titulo 1",
+    "grupo_lado_a_lado": "Grupo 3"
   },
   "muestrario": [
     {"nombre": "Publicaciones bianuales, trimestrales, boletín económico", "color": "F3CED3"},
@@ -18,6 +20,10 @@
     {"nombre": "Estudios de Historia Económica", "color": "F7E9E5"}
   ],
   "publicaciones": [
-    {"id": "documentos-ocasionales-y-de-trabajo", "nombre": "Documentos Ocasionales y de Trabajo", "color": "FFE0C9", "tema": "BdE_2026"}
+    {"id": "documentos-ocasionales-y-de-trabajo", "nombre": "Documentos Ocasionales y de Trabajo", "color": "FFE0C9", "tema": "BdE_2026"},
+    {"id": "informe-anual", "nombre": "Informe Anual", "color": "B3D9FF", "tema": "BdE_2026"},
+    {"id": "memoria-supervision", "nombre": "Memoria Supervisión", "color": "B3D9FF", "tema": "BdE_2026"},
+    {"id": "economia-latinoamericana", "nombre": "LATAM/Economía Latinoamericana", "color": "F3CED3", "tema": "BdE_2026"},
+    {"id": "indicadores-macrofinancieros", "nombre": "LATAM/Indicadores Macrofinancieros", "color": "F3CED3", "tema": "Nueva imagen 2019"}
   ]
 }

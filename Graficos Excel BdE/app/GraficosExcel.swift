@@ -3,6 +3,7 @@
 // tal como lo dibuja Excel en la versión elegida. El trabajo lo hace motor/maquetar_excel.py sobre una
 // copia, con una versión por paso; la app lanza los pasos, va adelante y atrás y habla con Excel.
 import AppKit
+import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -28,6 +29,30 @@ struct Paso: Decodable, Identifiable {
     let archivo: String
     let detalle: [String]
     var id: Int { n }
+}
+
+/// Un Excel abierto en la app (historial; petición del usuario, 2026-11-30)
+struct Reciente: Codable, Identifiable, Hashable {
+    var ruta: String
+    var fecha: Date
+    var id: String { ruta }
+    var url: URL { URL(fileURLWithPath: ruta) }
+    var nombre: String { url.deletingPathExtension().lastPathComponent }
+    var carpeta: String { url.deletingLastPathComponent().lastPathComponent }
+    var existe: Bool { FileManager.default.fileExists(atPath: ruta) }
+    /// Con maquetación empezada (su carpeta «(pasos)» sigue ahí)
+    var enCurso: Bool {
+        var base = url.deletingPathExtension().path
+        if !base.hasSuffix(" maquetado") { base += " maquetado" }
+        return FileManager.default.fileExists(atPath: base + " (pasos)")
+    }
+}
+
+/// De qué publicación de LATAM, país y grupo es el Excel del autor (el motor lo saca del nombre del archivo)
+struct FichaLatam: Decodable {
+    let publicacion: String
+    let texto: String
+    let aviso: String?
 }
 
 struct Publicacion: Codable, Identifiable, Hashable {
@@ -62,6 +87,75 @@ let nombresColorPaleta = ["dk1": "Texto oscuro 1", "lt1": "Fondo claro 1", "dk2"
                           "accent1": "Énfasis 1", "accent2": "Énfasis 2", "accent3": "Énfasis 3",
                           "accent4": "Énfasis 4", "accent5": "Énfasis 5", "accent6": "Énfasis 6"]
 
+/// Una línea del detalle puede acabar en una marca «⟦forma:hoja|k|nombre⟧» con la forma (el gráfico de un panel,
+/// FUENTES…) a la que se refiere, como en Cuadros Excel BdE: se quita para mostrarla y, al pulsar la línea, Excel
+/// selecciona esa forma (petición del usuario, 2026-11-25).
+func partirMarca(_ linea: String) -> (texto: String, marca: String?) {
+    guard linea.hasSuffix("⟧"), let r = linea.range(of: " ⟦", options: .backwards) else { return (linea, nil) }
+    return (String(linea[..<r.lowerBound]), String(linea[r.upperBound..<linea.index(before: linea.endIndex)]))
+}
+
+/// Lo que va entre ⟪ ⟫ en una línea del motor (lo que cambia en un «antes» → «después», o lo que señala un aviso),
+/// en rojo y negrita sobre fondo rosado, como en Cuadros Excel BdE (petición del usuario, 2026-11-26).
+func conResaltes(_ linea: String) -> AttributedString {
+    var salida = AttributedString()
+    var resto = Substring(linea)
+    while let a = resto.range(of: "⟪"), let b = resto[a.upperBound...].range(of: "⟫") {
+        salida += AttributedString(String(resto[..<a.lowerBound]))
+        var rojo = AttributedString(String(resto[a.upperBound..<b.lowerBound]))
+        rojo.foregroundColor = .red
+        rojo.font = .system(size: 11.5, weight: .bold)
+        rojo.backgroundColor = Color.red.opacity(0.12)
+        salida += rojo
+        resto = resto[b.upperBound...]
+    }
+    salida += AttributedString(String(resto))
+    return salida
+}
+
+/// Una línea del detalle de un paso o de la comparación: viñeta (⚠ en los avisos), texto con resaltes en rojo y,
+/// si tiene marca, diana: al pulsarla Excel selecciona lo que dice.
+struct FilaDetalle: View {
+    @ObservedObject var taller: Taller
+    let entera: String
+    var color: Color = .accentColor
+    var body: some View {
+        let (linea, marca) = partirMarca(entera)
+        let aviso = linea.hasPrefix("Aviso")
+        let cambio = linea.hasPrefix("Cambio")
+        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: aviso ? "exclamationmark.triangle.fill" : cambio ? "arrow.left.arrow.right" : "circle.fill")
+                .font(.system(size: aviso || cambio ? 10 : 4))
+                .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
+            Text(conResaltes(linea)).font(.system(size: 11.5, weight: aviso ? .bold : .regular))
+                .foregroundStyle(aviso ? Color.red : Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if marca != nil {
+                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
+            }
+        }
+        if let marca {
+            Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help("Seleccionar en Excel \(descripcionMarca(marca))")
+        } else {
+            fila.textSelection(.enabled)
+        }
+    }
+}
+
+/// Lo que se ve de una marca en la ayuda: «Gráfico 6» (hoja «Gráfico») o las celdas B9, B10 (hoja «Datos»)
+func descripcionMarca(_ marca: String) -> String {
+    if marca.hasPrefix("celdas:") {
+        let partes = marca.dropFirst("celdas:".count).split(separator: "|", maxSplits: 1).map(String.init)
+        return partes.count == 2 ? "\(partes[1].replacingOccurrences(of: " ", with: ", ")) (hoja «\(partes[0])»)" : marca
+    }
+    let partes = marca.dropFirst("forma:".count).split(separator: "|", maxSplits: 2).map(String.init)
+    return partes.count == 3 ? "«\(partes[2])» (hoja «\(partes[0])»)" : marca
+}
+
 struct Respuesta: Decodable {
     let ok: Bool
     let error: String?
@@ -81,6 +175,14 @@ struct Respuesta: Decodable {
     let original: String?
     let terminado: String?
     let borrados: [String]?
+    let a_mano: Bool?
+    let paneles: String?
+    let comprobacion: [String]?
+    let latam: FichaLatam?
+    let modelo: String?
+    let traduccion: String?
+    let traduccion_ruta: String?
+    let modelo_usado: String?
 }
 
 /// Los pasos de maquetación que la app sabe hacer, en orden
@@ -96,6 +198,29 @@ struct PasoMaquetacion: Identifiable {
 let herramientaSinEje = PasoMaquetacion(id: 0, titulo: "Sin eje vertical, valor sobre cada barra",
     detalle: "Para gráficos de barras verticales que lo necesiten: quita el eje vertical (y sus líneas de división), pone el valor encima de cada barra (6 pt, con los decimales de los datos) apartando las que se montan, y alarga el trazado hasta el principio de la columna. Después de «Tamaño y colocación»; mejor al final.",
     icono: "chart.bar.doc.horizontal", orden: "sin_eje_vertical")
+
+/// Herramienta: el panel sin leyenda, que el paso 2 extiende a las dos columnas, solo en la columna 1 (petición del
+/// usuario, 2026-11-26, G_IA2025_1.11)
+let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico solo en la columna 1",
+    detalle: "Cuando la app avisa de que un panel va sin leyenda (o la tiene oculta) y su gráfico ocupa las dos columnas: el trazado vuelve a acabar al final de la columna 1, los textos sueltos del gráfico se mueven con él y las etiquetas del eje horizontal se recalculan para el ancho nuevo (cuerpo y dirección, guía pág. 11). Después de «Tamaño y colocación».",
+    icono: "rectangle.lefthalf.inset.filled", orden: "solo_columna_1")
+
+/// Herramienta: las líneas de las series de 2,25 a 1 pt (petición del usuario, 2026-11-30)
+let herramientaLineas1pt = PasoMaquetacion(id: 0, titulo: "Líneas de las series de 1 pt",
+    detalle: "Cambia todas las líneas de las series de los gráficos de 2,25 pt a 1 pt (la leyenda las sigue). No toca ejes, líneas de división, línea base ni marcadores. Después de «Tramas, colores y líneas».",
+    icono: "line.diagonal", orden: "lineas_de_1_pt")
+
+/// Herramienta: el mismo gráfico de otro país ya terminado (LATAM Indicadores Macrofinancieros; el modelo, Argentina),
+/// copiado en este (petición del usuario, 2026-12-02, como en Cuadros Excel BdE)
+let herramientaModelo = PasoMaquetacion(id: 0, titulo: "Igual que el modelo",
+    detalle: "El mismo gráfico de otro país ya guardado como EXCEL (en la carpeta del original o en «Modelos»; primero Argentina): copia el sitio y el tamaño de cada panel, el área de trazado, la leyenda, los colores y líneas de las series y el sitio de títulos de panel, unidades, notas y FUENTES, con los retoques a mano del modelo. Datos, textos y escalas, los de este gráfico; lo que no se puede igualar sale como aviso. Después de «Tramas, colores y líneas».",
+    icono: "square.on.square", orden: "igualar_modelo")
+
+/// Herramienta: el mismo gráfico en el otro idioma ya terminado (petición del usuario, 2026-12-02, como en Cuadros
+/// Excel BdE): «Igualar al modelo» con el EXCEL del otro idioma y los textos emparejados por su sitio
+let herramientaTraduccion = PasoMaquetacion(id: 0, titulo: "Igualar traducción",
+    detalle: "Para el gráfico en el otro idioma: busca el EXCEL terminado del mismo gráfico en el otro idioma (en la carpeta equivalente, «Español» ↔ «Ingles», en la del original o en «Modelos») y lo iguala a él, con sus retoques a mano: paneles, trazado, leyenda (también su cuerpo de letra), colores y líneas de las series y el sitio de cada texto, emparejados por su sitio. Los textos, los del autor con las reglas de su idioma. Avisa de lo que no casa (números de panel distintos, textos de más o de menos). Después de «Tramas, colores y líneas».",
+    icono: "character.bubble", orden: "igualar_traduccion")
 
 let pasosMaquetacion = [
     PasoMaquetacion(id: 1, titulo: "Retícula, pastilla y textos",
@@ -217,8 +342,32 @@ let colaAppleScript = DispatchQueue(label: "es.estudioencuadre.graficos-excel.ap
 
 /// Ejecuta un AppleScript dentro de la app (NSAppleScript), no con `osascript` aparte: lanzar un programa en
 /// cada orden a Excel costaba segundos. Los argumentos llegan como `argv`, igual que con `osascript`.
+/// La ruta escrita exactamente como está en el disco: los acentos pueden ir en una letra («ñ») o descompuestos
+/// («n» + tilde), y Excel da el «full name» de un libro como lo tiene el disco (en DATOS, descompuesto). Si la app
+/// le pasa la otra forma, las comparaciones no casan y no encuentra el libro (el botón ⓧ no cerraba la copia del
+/// G_IA2025_1.9 de «Español», 2026-11-26). Lo que no existe se escribe en la forma del resto de la ruta.
+func rutaComoEnDisco(_ ruta: String) -> String {
+    guard ruta.hasPrefix("/") else { return ruta }
+    var actual = "", descompuesta = false
+    let partes = ruta.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    for (k, parte) in partes.enumerated() {
+        if k == 0 { continue }
+        if parte.isEmpty { actual += "/"; continue }
+        let padre = actual.isEmpty ? "/" : actual
+        let nombres = (try? FileManager.default.contentsOfDirectory(atPath: padre)) ?? []
+        let buscada = parte.precomposedStringWithCanonicalMapping
+        if let enDisco = nombres.first(where: { $0.precomposedStringWithCanonicalMapping == buscada }) {
+            if enDisco != buscada { descompuesta = true }
+            actual += "/" + enDisco
+        } else {
+            actual += "/" + (descompuesta ? parte.decomposedStringWithCanonicalMapping : parte)
+        }
+    }
+    return actual
+}
+
 func osascript(_ guion: String, _ argumentos: [String] = [], espera: TimeInterval) async -> (ok: Bool, texto: String) {
-    let lista = "{" + argumentos.map(cadenaAS).joined(separator: ", ") + "}"
+    let lista = "{" + argumentos.map { cadenaAS(rutaComoEnDisco($0)) }.joined(separator: ", ") + "}"
     let fuente = guion
         .replacingOccurrences(of: "on run argv", with: "on run\nset argv to \(lista)\nwith timeout of \(Int(espera)) seconds")
         .replacingOccurrences(of: "end run", with: "end timeout\nend run")
@@ -292,10 +441,81 @@ final class Taller: ObservableObject {
     @Published var ahora = Date()
     /// Resultado de «Comparar con el original» (se borra al cambiar de versión: ya no vale)
     @Published var comparacion: [String] = []
+    /// Publicación, país y grupo del Excel de LATAM abierto (en la cabecera)
+    @Published var latam: String?
+    /// El EXCEL terminado del mismo gráfico de otro país, para avisar de que hay que igualarlo
+    @Published var modelo: String?
+    /// El EXCEL del mismo gráfico en el otro idioma, si lo hay (para «Igualar traducción»)
+    @Published var traduccion: String?
+    var traduccionRuta: String?
+    /// Libros que la app abrió en Excel solo para comparar (el gráfico del otro idioma al igualar la traducción): se
+    /// cierran al guardar como EXCEL o al cerrar el trabajo (petición del usuario, 2026-12-02)
+    var abiertosParaComparar: [URL] = []
+    var igualado: Bool { pasos.contains { $0.titulo == herramientaModelo.titulo && $0.n <= actual } }
+    /// Historial de los Excel abiertos, el último primero (como mucho `maximoRecientes`)
+    @Published var recientes: [Reciente] = Taller.leerRecientes()
+    /// El original del autor del Excel abierto ahora (para marcarlo en la lista)
+    var recienteAbierto: String? {
+        guard let t = trabajo else { return nil }
+        var base = t.deletingPathExtension().lastPathComponent
+        if base.hasSuffix(" maquetado") { base = String(base.dropLast(" maquetado".count)) }
+        return t.deletingLastPathComponent().appendingPathComponent(base + ".xlsx").path
+    }
+    static let maximoRecientes = 30
+
+    static func leerRecientes() -> [Reciente] {
+        guard let d = UserDefaults.standard.data(forKey: "recientes"),
+              let l = try? JSONDecoder().decode([Reciente].self, from: d) else { return [] }
+        return l
+    }
+
+    func apuntarReciente(_ url: URL) {
+        // Siempre el original del autor, no la copia «… maquetado»
+        var base = url.deletingPathExtension().lastPathComponent
+        if base.hasSuffix(" maquetado (2)") { base = String(base.dropLast(4)) }
+        if base.hasSuffix(" maquetado") {
+            let original = url.deletingLastPathComponent().appendingPathComponent(String(base.dropLast(" maquetado".count)) + ".xlsx")
+            if FileManager.default.fileExists(atPath: original.path) { return apuntarReciente(original) }
+        }
+        recientes.removeAll { $0.ruta == url.path }
+        recientes.insert(Reciente(ruta: url.path, fecha: Date()), at: 0)
+        if recientes.count > Taller.maximoRecientes { recientes = Array(recientes.prefix(Taller.maximoRecientes)) }
+        guardarRecientes()
+    }
+
+    func quitarReciente(_ r: Reciente) {
+        recientes.removeAll { $0.ruta == r.ruta }
+        guardarRecientes()
+    }
+
+    func borrarRecientes() {
+        recientes = []
+        guardarRecientes()
+    }
+
+    private func guardarRecientes() {
+        if let d = try? JSONEncoder().encode(recientes) { UserDefaults.standard.set(d, forKey: "recientes") }
+    }
+    /// Hay una versión de la app más nueva que la que está abierta (se ha compilado después de arrancar), como en
+    /// Cuadros Excel BdE (petición del usuario, 2026-11-25)
+    @Published var appNueva = false
+    /// Control «Paneles»: «auto» (lo que detecte la app), «lado» (lado a lado) o «apilados» (petición del usuario,
+    /// 2026-11-27: otras publicaciones tendrán paneles lado a lado y habrá apilados que pasar a lado a lado por espacio)
+    @Published var paneles = "auto"
+    private let arranque = Date()
+    private var ultimaRevision = Date.distantPast
 
     var motorEncontrado: Bool { FileManager.default.fileExists(atPath: motor.appendingPathComponent("maquetar_excel.py").path) }
     var publicacionActual: Publicacion? { publicaciones.first { $0.id == publicacion } }
     var carpetaPasos: URL? { trabajo.map { URL(fileURLWithPath: $0.deletingPathExtension().path + " (pasos)") } }
+    /// El nombre del Excel que se ha abierto (el del autor), no el de la copia de trabajo «… maquetado.xlsx» que
+    /// procesa la app (petición del usuario, 2026-11-26)
+    var nombreAbierto: String? {
+        guard let trabajo else { return nil }
+        var base = trabajo.deletingPathExtension().lastPathComponent
+        if base.hasSuffix(" maquetado") { base = String(base.dropLast(" maquetado".count)) }
+        return base + ".xlsx"
+    }
     var ejecucionVista: Ejecucion? { ejecuciones.first { $0.id == vista } ?? ejecuciones.last }
     var ejecucionEnCurso: Ejecucion? { ejecuciones.first { $0.id == enCurso } }
     var pasoActual: Paso? { pasos.indices.contains(actual) ? pasos[actual] : nil }
@@ -314,6 +534,15 @@ final class Taller: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.excel = !NSRunningApplication.runningApplications(withBundleIdentifier: idExcel).isEmpty
+                // Cada 10 s: ¿se ha compilado la app después de abrirla? (si no se reabre, se sigue usando la vieja)
+                if !self.appNueva, Date().timeIntervalSince(self.ultimaRevision) > 10 {
+                    self.ultimaRevision = Date()
+                    if let ejecutable = Bundle.main.executableURL,
+                       let fecha = (try? FileManager.default.attributesOfItem(atPath: ejecutable.path))?[.modificationDate] as? Date,
+                       fecha > self.arranque {
+                        self.appNueva = true
+                    }
+                }
                 // El contador solo corre con la ventana a la vista: cada redibujo con la ventana escondida (el
                 // Organizador visual) dejaba la app esperando a que macOS lo mostrara, y parada mientras tanto
                 if self.enCurso != nil, NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) {
@@ -401,6 +630,7 @@ final class Taller: ObservableObject {
 
     private func aplicar(_ r: Respuesta) {
         if let t = r.trabajo { trabajo = URL(fileURLWithPath: t) }
+        if r.pasos != nil { paneles = r.paneles ?? "auto"; modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta }
         idioma = r.idioma ?? idioma
         actual = r.actual ?? actual
         pasos = r.pasos ?? pasos
@@ -423,6 +653,7 @@ final class Taller: ObservableObject {
     /// que ya tiene copia, sigue donde se quedó.
     func abrir(_ url: URL) {
         UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: "carpeta")
+        apuntarReciente(url)
         var base = url.deletingPathExtension().lastPathComponent
         if base.hasSuffix(" maquetado (2)") { base = String(base.dropLast(4)) }   // la segunda copia: la primera
         let copia = base.hasSuffix(" maquetado") ? url.deletingLastPathComponent().appendingPathComponent(base + ".xlsx")
@@ -435,6 +666,17 @@ final class Taller: ObservableObject {
             guard let r = await self.llamarMotor(seguir ? ["estado", copia.path] : ["empezar", url.path], registro: id) else { return false }
             self.aplicar(r)
             self.anotar(id, seguir ? "Sigue la maquetación en el paso \(self.actual)." : "Copia exacta creada: \(copia.lastPathComponent)")
+            // LATAM: publicación, país y grupo por el nombre del archivo; la publicación se elige sola (petición del
+            // usuario, 2026-11-30: Economía Latinoamericana o Indicadores Macrofinancieros, y en estos el país)
+            self.latam = r.latam?.texto
+            if let f = r.latam {
+                self.anotar(id, f.texto)
+                if let aviso = f.aviso { self.anotar(id, "Aviso: " + aviso) }
+                if f.publicacion != self.publicacion, let p = self.publicaciones.first(where: { $0.id == f.publicacion }) {
+                    self.publicacion = p.id
+                    self.anotar(id, "Publicación: «\(p.nombre)» (por el nombre del archivo)")
+                }
+            }
             self.anotar(id, "Idioma: \(self.idioma == "en" ? "inglés" : "castellano") (\(r.motivo_idioma ?? "por el nombre del archivo"))")
             return await self.mostrar(id)
         }
@@ -442,14 +684,119 @@ final class Taller: ObservableObject {
 
     // MARK: Pasos y versiones
 
-    func hacer(_ paso: PasoMaquetacion) {
+    func cambiarPaneles(_ modo: String) {
+        guard let trabajo, modo != paneles else { return }
+        let nombres = ["auto": "automático", "lado": "lado a lado", "apilados": "apilados"]
+        let hechos = pasos.filter { $0.n > 0 && $0.n <= actual }.count
+        let lanzar = {
+            self.tarea("Paneles: \(nombres[modo] ?? modo)") { id in
+                guard let r = await self.llamarMotor(["paneles", trabajo.path, modo, self.publicacion], registro: id) else { return false }
+                self.aplicar(r)
+                self.anotar(id, "Paneles \(nombres[modo] ?? modo): de vuelta a la copia exacta y rehechos los pasos de maquetación (\(self.actual))")
+                if let p = self.pasoActual, self.actual > 0 { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
+                return await self.mostrar(id)
+            }
+        }
+        if hechos > 0 {
+            pregunta = Pregunta(titulo: "¿Rehacer con los paneles \(nombres[modo] ?? modo)?",
+                                texto: "La retícula se pone en el paso 1: la app vuelve a la copia exacta del original y rehace los pasos de maquetación que ya estaban hechos. Se pierden las versiones de las herramientas («Sin eje vertical», «Solo columna 1») y los cambios a mano en Excel.",
+                                boton: "Rehacer", hacer: lanzar)
+        } else {
+            lanzar()
+        }
+    }
+
+    /// «Igualar al modelo» e «Igualar traducción con otro EXCEL…», con «Elegir otro…» o sin pareja: el EXCEL elegido a mano (retocado fuera de la
+    /// app o guardado con otro nombre o en otro sitio; como en Cuadros Excel BdE, petición del usuario, 2026-12-02)
+    func igualarAOtro(_ paso: PasoMaquetacion) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "xlsx")!]
+        panel.message = paso.orden == "igualar_traduccion"
+            ? "El EXCEL del mismo gráfico en el otro idioma al que igualar este"
+            : "El EXCEL al que igualar este gráfico (el mismo gráfico de otro país, retocado a mano)"
+        if let t = trabajo { panel.directoryURL = t.deletingLastPathComponent() }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        hacer(paso, extra: [url.path])
+    }
+
+    /// «Igualar traducción con otro EXCEL…» (único botón de traducción desde 2026-12-02, petición del usuario): si el
+    /// motor ha encontrado el mismo gráfico en el otro idioma, pregunta si igualar con él o elegir otro; si no, abre
+    /// directamente la ventana para buscarlo
+    /// «Igualar al modelo» (un solo botón desde 2026-12-02, petición del usuario: antes también «Igualar con otro
+    /// EXCEL…»): si el motor ha encontrado modelo, pregunta si igualar con él o elegir otro; si no, abre la ventana
+    func igualarModelo() {
+        guard let encontrado = modelo else {
+            igualarAOtro(herramientaModelo)
+            return
+        }
+        let alerta = NSAlert()
+        alerta.messageText = "Igualar al modelo"
+        alerta.informativeText = "He encontrado el mismo gráfico de otro país ya terminado:\n«\(encontrado)»"
+        alerta.addButton(withTitle: "Igualar con este")
+        alerta.addButton(withTitle: "Elegir otro…")
+        alerta.addButton(withTitle: "Cancelar")
+        switch alerta.runModal() {
+        case .alertFirstButtonReturn: hacer(herramientaModelo)
+        case .alertSecondButtonReturn: igualarAOtro(herramientaModelo)
+        default: break
+        }
+    }
+
+    func igualarTraduccion() {
+        guard let encontrada = traduccion, traduccionRuta != nil else {
+            igualarAOtro(herramientaTraduccion)
+            return
+        }
+        let alerta = NSAlert()
+        alerta.messageText = "Igualar traducción"
+        let carpeta = traduccionRuta.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path } ?? ""
+        alerta.informativeText = "He encontrado el mismo gráfico en el otro idioma:\n«\(encontrada)»\n\nEn la carpeta:\n\(carpeta)"
+        alerta.addButton(withTitle: "Igualar con este")
+        alerta.addButton(withTitle: "Elegir otro…")
+        alerta.addButton(withTitle: "Cancelar")
+        switch alerta.runModal() {
+        case .alertFirstButtonReturn: hacer(herramientaTraduccion)
+        case .alertSecondButtonReturn: igualarAOtro(herramientaTraduccion)
+        default: break
+        }
+    }
+
+    func hacer(_ paso: PasoMaquetacion, extra: [String] = []) {
         guard let trabajo else { return }
         let lanzar = {
             self.tarea(paso.id > 0 ? "\(paso.id). \(paso.titulo)" : paso.titulo) { id in
-                guard let r = await self.llamarMotor([paso.orden, trabajo.path, self.publicacion], registro: id) else { return false }
+                // Lo retocado a mano en Excel no se pierde: se guarda y pasa a ser la versión de la que parte el paso
+                guard await self.recogerAMano(id, trabajo) else { return false }
+                guard let r = await self.llamarMotor([paso.orden, trabajo.path, self.publicacion] + extra, registro: id) else { return false }
                 self.aplicar(r)
-                self.pasoActual?.detalle.forEach { self.anotar(id, "• " + $0) }
-                return await self.mostrar(id)
+                if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
+                guard await self.mostrar(id) else { return false }
+                // Al terminar el último paso, lo que dibuja Excel de verdad: leyendas y categorías enteras
+                if paso.orden == "paso5" || paso.orden == "igualar_modelo" || paso.orden == "igualar_traduccion" {
+                    await self.comprobarEnExcel(id, trabajo)
+                    // Y la comparación con el original, con los dos libros superpuestos en Excel
+                    _ = await self.compararConOriginal(id, trabajo)
+                }
+                // Traducción igualada: el EXCEL del otro idioma en Excel, debajo de la copia, en el mismo sitio y con el
+                // mismo zoom, para compararlos (como en Cuadros Excel BdE)
+                if paso.orden == "igualar_traduccion", self.excel, let m = r.modelo_usado {
+                    // (la copia que está abierta en Excel: la normal o la « (2)»; si no, se abría otra ventana)
+                    let abierta = await osascript(Taller.guionCualAbierta, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
+                    let copia = abierta.texto == "2" ? Taller.copiaB(trabajo) : trabajo
+                    let hecho = await self.abrirParaComparar(copia, URL(fileURLWithPath: m))
+                    if hecho, !self.abiertosParaComparar.contains(URL(fileURLWithPath: m)) {
+                        self.abiertosParaComparar.append(URL(fileURLWithPath: m))
+                    }
+                    self.anotar(id, hecho ? "En Excel: la copia encima del gráfico en el otro idioma (\(URL(fileURLWithPath: m).lastPathComponent)), en el mismo sitio y con el mismo zoom"
+                                          : "⚠ No he podido abrir en Excel \(URL(fileURLWithPath: m).lastPathComponent)")
+                }
+                // Gráfico con modelo: que no se pase igualarlo
+                if paso.orden == "paso5", let m = self.modelo, !self.igualado {
+                    self.anotar(id, "Aviso: este gráfico tiene modelo: «\(m)». Falta «Igualar al modelo»")
+                    self.aviso = Aviso(titulo: "Este gráfico tiene un modelo",
+                                       texto: "«\(m)» es el mismo gráfico de otro país ya terminado. Pulsa «Igualar al modelo» para que quede igual (paneles, trazado, leyenda, colores y textos, con sus retoques a mano) antes de guardar.")
+                }
+                return true
             }
         }
         if actual + 1 < pasos.count {
@@ -459,6 +806,103 @@ final class Taller: ObservableObject {
         } else {
             lanzar()
         }
+    }
+
+    /// Comprobación final (petición del usuario, 2026-11-27): Excel exporta a PDF el libro abierto y el motor mira en
+    /// la página del gráfico que se vean enteras las entradas de las leyendas y las categorías (Excel esconde sin
+    /// avisar lo que no le cabe: 8.2, «Compras en TPV»). El PDF va a la carpeta de Office, donde Excel escribe sin
+    /// pedir permiso; si macOS pregunta si la app puede leer datos de otras apps, hay que permitirlo.
+    func comprobarEnExcel(_ id: UUID, _ trabajo: URL) async {
+        let carpetaOffice = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Group Containers/UBF8T346G9.Office")
+        let pdf = carpetaOffice.appendingPathComponent("Graficos Excel BdE comprobacion.pdf")
+        try? FileManager.default.removeItem(at: pdf)
+        let guion = """
+        on run argv
+            tell application "Microsoft Excel"
+                repeat with i from 1 to (count workbooks)
+                    set n to full name of workbook i
+                    if n is item 1 of argv or n is item 2 of argv then
+                        -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1_Argentina»), la primera con
+                        -- gráficos (antes daba error y no se comprobaba nada: G1_Argentina, 2026-12-02)
+                        set hoja to missing value
+                        try
+                            set hoja to worksheet "Gráfico" of workbook i
+                            get name of hoja
+                        on error
+                            set hoja to missing value
+                            repeat with k from 1 to (count worksheets of workbook i)
+                                if (count chart objects of worksheet k of workbook i) > 0 then
+                                    set hoja to worksheet k of workbook i
+                                    exit repeat
+                                end if
+                            end repeat
+                        end try
+                        if hoja is missing value then return "sin hoja con gráficos"
+                        save as hoja filename (item 3 of argv) file format PDF file format
+                        return "ok"
+                    end if
+                end repeat
+            end tell
+            return "sin libro"
+        end run
+        """
+        let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, pdf.path], espera: 60)
+        guard r.texto == "ok", let documento = PDFDocument(url: pdf) else {
+            anotar(id, "Aviso: comprobación en Excel: no he podido exportar el gráfico a PDF para comprobarlo (\(r.texto.isEmpty ? "sin PDF" : r.texto))")
+            // A la vista, no solo en la actividad (petición del usuario, 2026-12-02: no vio el aviso)
+            aviso = Aviso(titulo: "No se ha podido comprobar en Excel",
+                          texto: "Excel no ha exportado el gráfico a PDF (\(r.texto.isEmpty ? "sin PDF" : r.texto)): no sé si se ven enteras las leyendas y las categorías. Míralo en Excel.")
+            return
+        }
+        let texto = (0..<documento.pageCount).map { documento.page(at: $0)?.string ?? "" }.joined(separator: "\u{0C}")
+        try? FileManager.default.removeItem(at: pdf)
+        let archivoTexto = URL(fileURLWithPath: trabajo.deletingPathExtension().path + " (pasos)")
+            .appendingPathComponent("comprobacion.txt")
+        do { try texto.write(to: archivoTexto, atomically: true, encoding: .utf8) } catch {
+            anotar(id, "Aviso: comprobación en Excel: no he podido guardar el texto del PDF (\(error.localizedDescription))")
+            return
+        }
+        guard let c = await llamarMotor(["comprobar", trabajo.path, archivoTexto.path], registro: id) else { return }
+        aplicar(c)
+        for linea in c.comprobacion ?? [] { anotar(id, linea) }
+        // Lo que Excel no dibuja, en una ventana de aviso (petición del usuario, 2026-12-02: no vio que faltaban
+        // entradas de la leyenda del 1.c)
+        let problemas = (c.comprobacion ?? []).filter { $0.hasPrefix("Aviso") }
+        if !problemas.isEmpty {
+            let lista = problemas.prefix(8).map { "• " + limpiarMarcas($0.replacingOccurrences(of: "Aviso: ", with: "")) }
+            aviso = Aviso(titulo: "Excel no dibuja todo: \(problemas.count) problema\(problemas.count == 1 ? "" : "s")",
+                          texto: lista.joined(separator: "\n") + (problemas.count > 8 ? "\n… y \(problemas.count - 8) más (en «Cambios de la versión»)" : ""))
+        }
+    }
+
+    /// El texto de una línea del detalle sin las marcas de la app (⟪ ⟫ y ⟦…⟧)
+    func limpiarMarcas(_ t: String) -> String {
+        t.replacingOccurrences(of: #"\s*⟦[^⟧]*⟧"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "⟪", with: "").replacingOccurrences(of: "⟫", with: "")
+    }
+
+    /// Antes de un paso o una herramienta: si hay cambios sin guardar en Excel, se guardan; si la copia de trabajo ya
+    /// no es la versión de la que partía (retoques a mano de posición, tamaño…), el motor la guarda como versión
+    /// «Cambios a mano en Excel» y el paso parte de ella (petición del usuario, 2026-11-26). Falso si no se pudo.
+    func recogerAMano(_ id: UUID, _ trabajo: URL) async -> Bool {
+        if excel {
+            let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
+            if estado.texto.contains("sin guardar") {
+                let guardado = await osascript(Taller.guionGuardar, [trabajo.path, Taller.copiaB(trabajo).path], espera: 30)
+                guard guardado.texto.contains("ok") else {
+                    anotar(id, "⚠ No he podido guardar en Excel tus cambios a mano: guárdalos (⌘S) y vuelve a pulsar el paso (\(guardado.texto))")
+                    return false
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
+        guard let r = await llamarMotor(["a_mano", trabajo.path], registro: id) else { return false }
+        if r.a_mano == true {
+            aplicar(r)
+            anotar(id, "Tus cambios a mano en Excel, guardados como versión \(actual) «Cambios a mano en Excel»: el paso parte de ella ⟦version:\(actual)⟧")
+        }
+        return true
     }
 
     /// Ir a otra versión, como un deshacer: la copia de trabajo pasa a ser esa versión y Excel la recarga en la
@@ -488,6 +932,42 @@ final class Taller: ObservableObject {
 
     /// Volver a empezar desde el original del autor: se borran todas las versiones (se pregunta antes) y la
     /// copia de trabajo vuelve a ser la copia exacta.
+    /// Si se ha abierto el Excel que no era: se cierra el trabajo sin salir de la app (petición del usuario, 2026-11-26).
+    /// Se cierra en Excel sin guardar y se borra lo que ha generado la app para él (las dos copias de trabajo y la
+    /// carpeta «(pasos)»); el Excel del autor no se toca. La app vuelve a «Elegir Excel…».
+    func descartar() {
+        guard let trabajo, enCurso == nil else { return }
+        let base = trabajo.deletingPathExtension().lastPathComponent
+        guard base.hasSuffix(" maquetado") else { return }
+        let generados = [trabajo, Taller.copiaB(trabajo), URL(fileURLWithPath: trabajo.deletingPathExtension().path + " (pasos)")]
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        pregunta = Pregunta(titulo: "¿Cerrar este Excel y empezar de nuevo?",
+                            texto: "Se cierra en Excel sin guardar y se borra lo que ha hecho la app con él: " + generados.map { "«\($0.lastPathComponent)»" }.joined(separator: ", ") + ". El Excel del autor no se toca. Después puedes elegir otro Excel.",
+                            boton: "Cerrar y borrar") {
+            self.tarea("Cerrar el trabajo") { id in
+                await self.cerrarEnExcel(trabajo)
+                await self.cerrarAbiertosParaComparar(id)
+                for g in generados {
+                    do {
+                        try FileManager.default.removeItem(at: g)
+                        self.anotar(id, "Borrado: \(g.lastPathComponent)")
+                    } catch {
+                        self.anotar(id, "⚠ No he podido borrar \(g.lastPathComponent): \(error.localizedDescription)")
+                    }
+                }
+                self.trabajo = nil
+                self.latam = nil
+                self.modelo = nil
+                self.traduccion = nil
+                self.pasos = []
+                self.actual = 0
+                self.comparacion = []
+                self.anotar(id, "Listo: elige otro Excel")
+                return true
+            }
+        }
+    }
+
     func reiniciar() {
         guard let trabajo, pasos.count > 1 else { return }
         pregunta = Pregunta(titulo: "¿Reiniciar desde el original?",
@@ -502,36 +982,184 @@ final class Taller: ObservableObject {
         }
     }
 
+    /// Selecciona en Excel (en el libro abierto, sin tocar el archivo) la forma de una línea del detalle: el gráfico
+    /// del panel o FUENTES. Va por su número en la hoja (los autores repiten nombres) y, si no casa, por su nombre.
+    func verEnExcel(_ marca: String) {
+        // Desde la actividad: ir a esa versión, que enseña sus cambios y avisos
+        if marca.hasPrefix("version:"), let n = Int(marca.dropFirst("version:".count)) {
+            if n != actual { ir(n) }
+            return
+        }
+        guard let ruta = trabajo else { return }
+        if marca.hasPrefix("celdas:") { verCeldasEnExcel(marca, ruta); return }
+        let partes = marca.dropFirst("forma:".count).split(separator: "|", maxSplits: 2).map(String.init)
+        guard marca.hasPrefix("forma:"), partes.count == 3 else { return }
+        let guion = """
+        on run argv
+            set ruta to item 1 of argv
+            set rutaB to item 2 of argv
+            set hoja to item 3 of argv
+            set k to (item 4 of argv) as integer
+            set nombre to item 5 of argv
+            tell application "Microsoft Excel"
+                set wb to missing value
+                repeat with i from 1 to (count workbooks)
+                    if full name of workbook i is ruta or full name of workbook i is rutaB then set wb to workbook i
+                end repeat
+                if wb is missing value then return "sin libro"
+                activate object wb
+                set h to worksheet hoja of wb
+                activate object h
+                set hecho to false
+                try
+                    set s to shape k of h
+                    if name of s is nombre then
+                        select s
+                        set hecho to true
+                    end if
+                end try
+                if not hecho then select (shape nombre of h)
+                -- Delante: con Excel detrás, la selección casi no se ve
+                activate
+                return "ok"
+            end tell
+        end run
+        """
+        Task {
+            let r = await osascript(guion, [ruta.path, Taller.copiaB(ruta).path] + partes, espera: 15)
+            if !r.ok || r.texto == "sin libro" {
+                aviso = Aviso(titulo: "No se puede enseñar en Excel",
+                              texto: r.texto == "sin libro" ? "La copia de trabajo no está abierta en Excel: pulsa «Colocar Excel»."
+                                                           : "Excel no ha podido seleccionarlo (\(r.texto)).")
+            }
+        }
+    }
+
+    /// Selecciona en Excel unas celdas de una hoja (las de un dato que falta o cambia en la comparación con el
+    /// original), sin tocar el archivo. Varias celdas: el Excel en castellano las separa con «;»; si falla, «,».
+    private func verCeldasEnExcel(_ marca: String, _ ruta: URL) {
+        let partes = marca.dropFirst("celdas:".count).split(separator: "|", maxSplits: 1).map(String.init)
+        guard partes.count == 2 else { return }
+        let guion = """
+        on run argv
+            set ruta to item 1 of argv
+            set rutaB to item 2 of argv
+            set hoja to item 3 of argv
+            set que to item 4 of argv
+            tell application "Microsoft Excel"
+                set wb to missing value
+                repeat with i from 1 to (count workbooks)
+                    if full name of workbook i is ruta or full name of workbook i is rutaB then set wb to workbook i
+                end repeat
+                if wb is missing value then return "sin libro"
+                activate object wb
+                set h to worksheet hoja of wb
+                activate object h
+                try
+                    select (range que of h)
+                on error
+                    set AppleScript's text item delimiters to ";"
+                    set trozos to text items of que
+                    set AppleScript's text item delimiters to ","
+                    set otra to trozos as text
+                    set AppleScript's text item delimiters to ""
+                    select (range otra of h)
+                end try
+                activate
+                return "ok"
+            end tell
+        end run
+        """
+        Task {
+            let r = await osascript(guion, [ruta.path, Taller.copiaB(ruta).path, partes[0],
+                                            partes[1].replacingOccurrences(of: " ", with: ";")], espera: 15)
+            if !r.ok || r.texto == "sin libro" {
+                aviso = Aviso(titulo: "No se puede enseñar en Excel",
+                              texto: r.texto == "sin libro" ? "La copia de trabajo no está abierta en Excel: pulsa «Colocar Excel»."
+                                                           : "Excel no ha podido seleccionarlo (\(r.texto)).")
+            }
+        }
+    }
+
     // MARK: Terminar
 
     /// Compara la copia de trabajo (lo guardado: la más reciente de las dos) con el Excel del autor: textos y
     /// cifras, no la colocación. Avisa de lo que falta y de lo que ha cambiado. No crea versión.
     func comparar() {
         guard let trabajo else { return }
-        tarea("Comparar con el original") { id in
-            guard let r = await self.llamarMotor(["comparar", trabajo.path], registro: id) else { return false }
-            self.comparacion = r.comparacion ?? []
-            if let c = r.comparado, let o = r.original {
-                self.anotar(id, "«\(URL(fileURLWithPath: c).lastPathComponent)» (lo guardado) frente a «\(URL(fileURLWithPath: o).lastPathComponent)»")
-            }
-            self.comparacion.forEach { self.anotar(id, "• " + $0) }
-            return true
-        }
+        tarea("Comparar con el original") { id in await self.compararConOriginal(id, trabajo) }
     }
 
-    /// Nombre que tendrá el TERMINADO: el del original con «ORIGINAL» cambiado por «TERMINADO», o con
-    /// « TERMINADO» al final (si ya existe, el motor le pone « (2)»…)
+    /// Comparación con el original del autor: en la tarjeta «Terminar» solo lo que sale de comparar (los avisos de
+    /// los pasos ya están en su versión). Después, en Excel, la copia de trabajo encima del original, en el mismo
+    /// sitio y con el mismo zoom, para pasar de uno a otro (petición del usuario, 2026-11-27: antes lo hacía «Guardar
+    /// como EXCEL»). La hace sola la app al terminar el paso 5.
+    func compararConOriginal(_ id: UUID, _ trabajo: URL) async -> Bool {
+        guard let r = await llamarMotor(["comparar", trabajo.path], registro: id) else { return false }
+        comparacion = r.comparacion ?? []
+        if let c = r.comparado, let o = r.original {
+            anotar(id, "Comparación: «\(URL(fileURLWithPath: c).lastPathComponent)» frente a «\(URL(fileURLWithPath: o).lastPathComponent)»")
+        }
+        let avisos = comparacion.filter { $0.hasPrefix("Aviso") }.count
+        anotar(id, (avisos > 0 ? "⚠ \(avisos) aviso\(avisos == 1 ? "" : "s") de la comparación" : "✓ Comparación sin avisos")
+                   + " → ver «Comparación con el original», en la tarjeta «Terminar»")
+        if excel, let o = r.original {
+            let original = URL(fileURLWithPath: o)
+            // La copia de trabajo que está abierta en Excel (son dos con la misma versión: la normal y la « (2)»)
+            let abierta = await osascript(Taller.guionCualAbierta, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
+            let copia = abierta.texto == "2" ? Taller.copiaB(trabajo) : trabajo
+            let hecho = await abrirParaComparar(copia, original)
+            anotar(id, hecho ? "En Excel: la copia de trabajo encima del original del autor (\(original.lastPathComponent)), en el mismo sitio y con el mismo zoom"
+                             : "⚠ No he podido poner en Excel la copia de trabajo encima del original")
+        }
+        return true
+    }
+
+    private static let guionCualAbierta = """
+    on run argv
+        if application "Microsoft Excel" is not running then return "0"
+        tell application "Microsoft Excel"
+            repeat with i from 1 to (count workbooks)
+                set n to full name of workbook i
+                if n is item 1 of argv then return "1"
+                if n is item 2 of argv then return "2"
+            end repeat
+        end tell
+        return "0"
+    end run
+    """
+
+    /// Nombre que tendrá el resultado: el del original con «ORIGINALES»/«ORIGINAL» cambiado por «EXCEL», o con
+    /// « EXCEL» al final (si ya existe, el motor le pone « (2)»…). Como en Cuadros Excel BdE (petición del usuario,
+    /// 2026-11-25; antes «TERMINADO»)
     var nombreTerminado: String {
         guard let trabajo else { return "" }
         var base = trabajo.deletingPathExtension().lastPathComponent
         if base.hasSuffix(" maquetado") { base = String(base.dropLast(" maquetado".count)) }
-        if base.range(of: #"\bORIGINAL\b"#, options: .regularExpression) != nil {
-            base = base.replacingOccurrences(of: #"\bORIGINAL\b"#, with: "TERMINADO", options: .regularExpression)
-        } else {
-            base += " TERMINADO"
+        if base.range(of: #"\bORIGINALES\b"#, options: .regularExpression) != nil {
+            base = base.replacingOccurrences(of: #"\bORIGINALES\b"#, with: "EXCEL", options: .regularExpression)
+        } else if base.range(of: #"\bORIGINAL\b"#, options: .regularExpression) != nil {
+            base = base.replacingOccurrences(of: #"\bORIGINAL\b"#, with: "EXCEL", options: .regularExpression)
+        } else if base.range(of: #"\bEXCEL$"#, options: .regularExpression) == nil {
+            base += " EXCEL"
         }
         return base + ".xlsx"
     }
+
+    private static let guionGuardar = """
+    on run argv
+        tell application "Microsoft Excel"
+            repeat with i from 1 to (count workbooks)
+                set n to full name of workbook i
+                if n is item 1 of argv or n is item 2 of argv then
+                    save workbook i
+                    return "ok"
+                end if
+            end repeat
+        end tell
+        return "sin libro"
+    end run
+    """
 
     private static let guionGuardado = """
     on run argv
@@ -549,35 +1177,116 @@ final class Taller: ObservableObject {
     end run
     """
 
-    /// Guarda el resultado como «… TERMINADO.xlsx» junto al original y borra lo generado (las dos copias de
+    /// Guarda el resultado como «… EXCEL.xlsx» junto al original y borra lo generado (las dos copias de
     /// trabajo y la carpeta de pasos con todas las versiones). Antes: que no haya cambios sin guardar en Excel
     /// y confirmación.
     func terminar() {
         guard let trabajo, enCurso == nil else { return }
         Task {
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
+            self.guardadoAntes = false
             if estado.texto.contains("sin guardar") {
-                self.aviso = Aviso(titulo: "Hay cambios sin guardar en Excel",
-                                   texto: "Guarda el libro en Excel (⌘S) si quieres conservarlos, o deshazlos, y vuelve a pulsar «Guardar como TERMINADO».")
+                // Los cambios hechos a mano en Excel se guardan solos, sin pasar por ⌘S (petición del usuario,
+                // 2026-11-26; en Cuadros Excel BdE se ofrece con un botón)
+                let guardado = await osascript(Taller.guionGuardar, [trabajo.path, Taller.copiaB(trabajo).path], espera: 30)
+                guard guardado.texto.contains("ok") else {
+                    self.aviso = Aviso(titulo: "No he podido guardar el libro en Excel",
+                                       texto: "Guárdalo en Excel (⌘S) y vuelve a pulsar «Guardar como EXCEL». (\(guardado.texto))")
+                    return
+                }
+                self.guardadoAntes = true
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+            // Aviso si no se han dado todos los pasos (petición del usuario, 2026-11-26: el 1.4 se guardó en la versión
+            // de «Ejes» y las series quedaron sin su formato)
+            let faltan = self.pasosQueFaltan
+            if !faltan.isEmpty {
+                self.pregunta = Pregunta(titulo: "No se han dado todos los pasos",
+                                         texto: "Falta" + (faltan.count > 1 ? "n" : "") + ": " + faltan.map { "«\($0)»" }.joined(separator: ", ") + ". Se guardaría la versión \(self.actual) tal como está.",
+                                         boton: "Guardar igualmente") {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        self.confirmarGuardar(trabajo)
+                    }
+                }
                 return
             }
-            self.pregunta = Pregunta(titulo: "¿Guardar como TERMINADO?",
-                                     texto: "Se guarda «\(self.nombreTerminado)» junto al original (si ya existe, no se pisa: se añade « (2)»). Después se cierra en Excel y se borran la copia de trabajo, su copia « (2)» y la carpeta «(pasos)» con todas las versiones. El original del autor no se toca. No se puede deshacer.",
-                                     boton: "Guardar y borrar") {
-                self.tarea("Guardar como TERMINADO") { id in
-                    await self.cerrarEnExcel(trabajo)
-                    guard let r = await self.llamarMotor(["terminar", trabajo.path], registro: id),
-                          let hecho = r.terminado else { return false }
-                    let url = URL(fileURLWithPath: hecho)
-                    self.anotar(id, "Guardado: \(url.lastPathComponent)")
-                    (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
-                    self.trabajo = nil
-                    self.pasos = []
-                    self.actual = 0
-                    self.comparacion = []
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                    return true
+            if let m = self.modelo, !self.igualado {
+                self.pregunta = Pregunta(titulo: "Falta «Igualar al modelo»",
+                                         texto: "Este gráfico tiene modelo («\(m)») y no se ha igualado. Si guardas así, puede no quedar igual que el mismo gráfico de los otros países.",
+                                         boton: "Guardar igualmente") {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        self.confirmarGuardar(trabajo)
+                    }
                 }
+                return
+            }
+            self.confirmarGuardar(trabajo)
+        }
+    }
+
+    /// Se han guardado solos, antes de «Guardar como EXCEL», cambios hechos a mano en Excel (para anotarlo)
+    private var guardadoAntes = false
+
+    /// Avisos del paso con ese título en las versiones hasta la elegida (la última vez que se hizo)
+    func avisos(de titulo: String) -> [String] {
+        (pasos.last { $0.titulo == titulo && $0.n <= actual }?.detalle ?? []).filter { $0.hasPrefix("Aviso") }
+    }
+
+    /// Todos los avisos de las versiones hasta la elegida, con su paso: lo que queda por revisar
+    var avisosPendientes: [(paso: String, linea: String)] {
+        pasos.filter { $0.n >= 1 && $0.n <= actual }.flatMap { p in
+            p.detalle.filter { $0.hasPrefix("Aviso") }.map { (paso: "\(p.n). \(p.titulo)", linea: $0) }
+        }
+    }
+
+    /// Una línea de resumen para la actividad (el detalle está en «Cambios de la versión»; petición del usuario,
+    /// 2026-11-26: verlo dos veces despistaba). Con marca para saltar a esa versión.
+    func resumen(_ detalle: [String], version n: Int) -> String {
+        let avisos = detalle.filter { $0.hasPrefix("Aviso") }.count
+        let cambios = detalle.count - avisos
+        return (avisos > 0 ? "⚠ " : "✓ ") + "\(cambios) cambio\(cambios == 1 ? "" : "s")"
+            + (avisos > 0 ? " · \(avisos) aviso\(avisos == 1 ? "" : "s")" : " · sin avisos")
+            + " → ver «Cambios de la versión \(n)» ⟦version:\(n)⟧"
+    }
+
+    /// Los pasos de maquetación que no están en las versiones hasta la elegida (la que se guardaría)
+    var pasosQueFaltan: [String] {
+        let hechos = Set(pasos.filter { $0.n <= actual }.map(\.titulo))
+        return pasosMaquetacion.filter { p in
+            // El paso 1 de antes eran dos: «Retícula y pastilla» y «Textos»
+            !(hechos.contains(p.titulo) || (p.id == 1 && hechos.contains("Textos")))
+        }.map(\.titulo)
+    }
+
+    private func confirmarGuardar(_ trabajo: URL) {
+        self.pregunta = Pregunta(titulo: "¿Guardar como EXCEL?",
+                                 texto: "Se guarda «\(self.nombreTerminado)» junto al original (si ya existe, no se pisa: se añade « (2)»). Se borran la copia de trabajo, su copia « (2)» y la carpeta «(pasos)» con todas las versiones. El original del autor no se toca. No se puede deshacer.",
+                                 boton: "Guardar y borrar") {
+            self.tarea("Guardar como EXCEL") { id in
+                if self.guardadoAntes { self.anotar(id, "Cambios hechos a mano en Excel: guardados antes de seguir") }
+                await self.cerrarEnExcel(trabajo)
+                guard let r = await self.llamarMotor(["terminar", trabajo.path], registro: id),
+                      let hecho = r.terminado else { return false }
+                let url = URL(fileURLWithPath: hecho)
+                self.anotar(id, "Guardado: \(url.lastPathComponent)")
+                // El original del autor que abrió la comparación, también fuera de Excel (sin guardar: no se toca)
+                if let o = r.original, await self.cerrarOriginal(URL(fileURLWithPath: o)) {
+                    self.anotar(id, "Cerrado en Excel el original del autor: \(URL(fileURLWithPath: o).lastPathComponent)")
+                }
+                await self.cerrarAbiertosParaComparar(id)
+                (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
+                self.trabajo = nil
+                self.latam = nil
+                self.modelo = nil
+                self.traduccion = nil
+                self.pasos = []
+                self.actual = 0
+                self.comparacion = []
+                // Ya no se abre en Excel: los dos libros se superponen al comparar, al terminar el paso 5
+                // (petición del usuario, 2026-11-27)
+                return true
             }
         }
     }
@@ -588,6 +1297,98 @@ final class Taller: ObservableObject {
     /// (Excel no puede abrir dos veces el mismo archivo ni dos libros que se llamen igual).
     /// La posición y el tamaño de la ventana guardados en el libro (workbookView de xl/workbook.xml, en
     /// veinteavos de punto) pasan a ser `sitio` = {izquierda, arriba, derecha, abajo}.
+    /// Abre (como desde el Finder) el EXCEL y, si hay, el original del autor, los dos en el sitio de la copia de
+    /// trabajo, en la hoja del gráfico desde A1: el EXCEL fija el zoom que encuadra la retícula, el original toma
+    /// ese mismo zoom y el EXCEL vuelve delante. El original no se toca: se coloca ya abierto.
+    private func abrirParaComparar(_ resultado: URL, _ original: URL?) async -> Bool {
+        let sitio = await colocarVentanas()
+        let medidas = [Int(reticula.ancho * 1.04), Int(reticula.alto * 1.04)]
+        let guion = """
+        on colocar(rutaLibro, sitio, anchoRet, altoRet, zFijo)
+            do shell script "open -a 'Microsoft Excel' " & quoted form of rutaLibro
+            set nombreLibro to do shell script "basename " & quoted form of rutaLibro
+            tell application "Microsoft Excel"
+                activate
+                set wb to missing value
+                repeat 300 times
+                    try
+                        repeat with i from 1 to (count workbooks)
+                            if full name of workbook i is rutaLibro or name of workbook i is nombreLibro then set wb to workbook i
+                        end repeat
+                    end try
+                    if wb is not missing value then exit repeat
+                    delay 0.1
+                end repeat
+                if wb is missing value then return 0
+                activate object wb
+                -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1»), la primera con gráficos
+                try
+                    activate object worksheet "Gráfico" of wb
+                on error
+                    repeat with i from 1 to (count worksheets of wb)
+                        if (count chart objects of worksheet i of wb) > 0 then
+                            activate object worksheet i of wb
+                            exit repeat
+                        end if
+                    end repeat
+                end try
+                set w to active window
+                -- Siempre en vista «Normal» (petición del usuario, 2026-12-02)
+                try
+                    set view of w to normal view
+                end try
+                set z to zFijo
+                if sitio is not {} then
+                    try
+                        set bounds of w to sitio
+                    end try
+                    if z is 0 then
+                        set zoom of w to 100
+                        set f to (width of visible range of w) / anchoRet
+                        if (height of visible range of w) / altoRet < f then set f to (height of visible range of w) / altoRet
+                        set z to round (100 * f) rounding down
+                        if z > 400 then set z to 400
+                        if z < 10 then set z to 10
+                    end if
+                    set zoom of w to z
+                end if
+                try
+                    set scroll row of w to 1
+                    set scroll column of w to 1
+                    select range "A1" of active sheet
+                end try
+                return z
+            end tell
+        end colocar
+
+        on run argv
+            set sitio to {}
+            set anchoRet to 0
+            set altoRet to 0
+            if (item 3 of argv) is not "" then
+                set sitio to {(item 3 of argv) as integer, (item 4 of argv) as integer, (item 5 of argv) as integer, (item 6 of argv) as integer}
+                set anchoRet to (item 7 of argv) as integer
+                set altoRet to (item 8 of argv) as integer
+            end if
+            set z to my colocar(item 1 of argv, sitio, anchoRet, altoRet, 0)
+            if (item 2 of argv) is not "" then
+                my colocar(item 2 of argv, sitio, anchoRet, altoRet, z)
+                my colocar(item 1 of argv, sitio, anchoRet, altoRet, z)
+            end if
+            return z
+        end run
+        """
+        if sitio.count == 4 { await Taller.fijarVentana(resultado, sitio) }
+        let vinculos = AXIsProcessTrusted() ? Task.detached { await noActualizarVinculos() } : nil
+        let argumentos = [resultado.path, original?.path ?? ""]
+            + (sitio.count == 4 ? (sitio + medidas).map(String.init) : ["", "", "", "", "", ""])
+        let r = await osascript(guion, argumentos, espera: 120)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        vinculos?.cancel()
+        if organizadorVisual && sitio.count == 4 { _ = await juntarConExcel(sitio) }
+        return r.ok
+    }
+
     static func fijarVentana(_ archivo: URL, _ sitio: [Int]) async {
         guard sitio.count == 4 else { return }
         let lectura = await ejecutar("/usr/bin/unzip", ["-p", archivo.path, "xl/workbook.xml"], espera: 10)
@@ -732,6 +1533,10 @@ final class Taller: ObservableObject {
                     end repeat
                 end try
                 set w to active window
+                -- Siempre en vista «Normal» (petición del usuario, 2026-12-02)
+                try
+                    set view of w to normal view
+                end try
                 try
                     set bounds of w to sitio
                 end try
@@ -899,6 +1704,52 @@ final class Taller: ObservableObject {
         end run
         """
         _ = await osascript(guion, [trabajo.path, carpeta, Taller.copiaB(trabajo).path], espera: 20)
+    }
+
+    /// Cierra en Excel el original del autor (lo abre la comparación para superponerlo), sin guardar. Cierto si estaba.
+    /// Cierra en Excel los libros abiertos solo para comparar, si no tienen cambios sin guardar (si los tienen, se
+    /// quedan abiertos y se avisa: pueden ser retoques tuyos)
+    private func cerrarAbiertosParaComparar(_ id: UUID) async {
+        let guion = """
+        on run argv
+            if application "Microsoft Excel" is not running then return "no"
+            tell application "Microsoft Excel"
+                repeat with i from (count workbooks) to 1 by -1
+                    if full name of workbook i is item 1 of argv then
+                        if saved of workbook i is false then return "cambios"
+                        close workbook i saving no
+                        return "si"
+                    end if
+                end repeat
+            end tell
+            return "no"
+        end run
+        """
+        for libro in abiertosParaComparar {
+            let r = await osascript(guion, [libro.path], espera: 20).texto
+            if r == "si" { anotar(id, "Cerrado en Excel: \(libro.lastPathComponent)") }
+            if r == "cambios" { anotar(id, "⚠ No cierro \(libro.lastPathComponent): tiene cambios sin guardar en Excel") }
+        }
+        abiertosParaComparar = []
+    }
+
+    private func cerrarOriginal(_ original: URL) async -> Bool {
+        guard excel else { return false }
+        let guion = """
+        on run argv
+            if application "Microsoft Excel" is not running then return "no"
+            tell application "Microsoft Excel"
+                repeat with i from (count workbooks) to 1 by -1
+                    if full name of workbook i is item 1 of argv then
+                        close workbook i saving no
+                        return "si"
+                    end if
+                end repeat
+            end tell
+            return "no"
+        end run
+        """
+        return await osascript(guion, [original.path], espera: 20).texto == "si"
     }
 
     func verEnExcel() {
@@ -1157,8 +2008,8 @@ struct BarraLateral: View {
                         Image(systemName: soltando ? "arrow.down.doc.fill" : (taller.trabajo == nil ? "doc.badge.plus" : "tablecells"))
                             .font(.system(size: 24, weight: .light))
                             .foregroundStyle(colorApp)
-                        if let t = taller.trabajo {
-                            Text(t.lastPathComponent).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
+                        if taller.trabajo != nil, let t = taller.nombreAbierto {
+                            Text(t).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
                                 .lineLimit(2).truncationMode(.middle)
                             Text("Clic o arrastra otro para cambiar").font(.system(size: 10.5)).foregroundStyle(.secondary)
                         } else {
@@ -1181,9 +2032,43 @@ struct BarraLateral: View {
                     }
                     return true
                 }
+                if !taller.recientes.isEmpty {
+                    // Historial a la vista (petición del usuario, 2026-11-30): un clic abre el archivo
+                    HStack {
+                        Rotulo("Recientes")
+                        Spacer()
+                        Menu {
+                            Button("Mostrar el último en el Finder") {
+                                if let r = taller.recientes.first(where: { $0.existe }) {
+                                    NSWorkspace.shared.activateFileViewerSelecting([r.url])
+                                }
+                            }
+                            Button("Quitar los que ya no están") {
+                                for r in taller.recientes where !r.existe { taller.quitarReciente(r) }
+                            }
+                            Button("Borrar el historial", role: .destructive) { taller.borrarRecientes() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(taller.recientes) { r in
+                                FilaReciente(reciente: r, abierto: taller.recienteAbierto == r.ruta,
+                                             abrir: { taller.abrir(r.url) }, quitar: { taller.quitarReciente(r) })
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                    .disabled(taller.enCurso != nil)
+                    Text("● maquetación empezada").font(.system(size: 9.5)).foregroundStyle(.tertiary)
+                }
                 if let t = taller.trabajo {
                     HStack(spacing: 6) {
                         Button { taller.verEnExcel() } label: { Label("Abrir en Excel", systemImage: "arrow.up.forward.app") }
+                            .disabled(taller.enCurso != nil)
+                        Button { taller.descartar() } label: { Image(systemName: "xmark.circle") }
+                            .help("Cerrar este Excel y empezar de nuevo (si no era el que querías): se borran la copia de trabajo y sus versiones; el original no se toca")
                             .disabled(taller.enCurso != nil)
                         Button { NSWorkspace.shared.activateFileViewerSelecting([t]) } label: { Image(systemName: "folder") }
                             .help("Mostrar en el Finder")
@@ -1226,6 +2111,7 @@ struct Rotulo: View {
 
 struct Cabecera: View {
     @ObservedObject var taller: Taller
+    @State private var verAvisos = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -1233,11 +2119,52 @@ struct Cabecera: View {
                 .font(.system(size: 26))
                 .foregroundStyle(colorApp)
             VStack(alignment: .leading, spacing: 3) {
-                Text(taller.trabajo?.lastPathComponent ?? "Ningún Excel").font(.system(size: 20, weight: .bold))
+                Text(taller.nombreAbierto ?? "Ningún Excel").font(.system(size: 20, weight: .bold))
                     .lineLimit(1).truncationMode(.middle)
                 Text(detalle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if let latam = taller.latam {
+                    Text(latam.replacingOccurrences(of: "LATAM · ", with: ""))
+                        .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(colorApp)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
             }
             Spacer()
+            let pendientes = taller.avisosPendientes
+            if !pendientes.isEmpty {
+                // Total de avisos de esta maquetación (versiones hasta la elegida); al pulsar, la lista con sus dianas
+                Button { verAvisos.toggle() } label: {
+                    Label("\(pendientes.count) aviso\(pendientes.count == 1 ? "" : "s") en esta maquetación", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.red))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $verAvisos, arrowEdge: .bottom) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Avisos de esta maquetación").font(.system(size: 13, weight: .bold))
+                            ForEach(Array(pendientes.enumerated()), id: \.offset) { _, a in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(a.paso).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
+                                    FilaDetalle(taller: taller, entera: a.linea, color: .red)
+                                }
+                            }
+                        }
+                        .padding(14)
+                    }
+                    .frame(width: 520)
+                    .frame(maxHeight: 460)
+                }
+            }
+            if taller.appNueva {
+                Label("Hay una versión nueva de la app: ciérrala (⌘Q) y vuelve a abrirla", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.orange))
+            }
             if let e = taller.ejecucionEnCurso {
                 HStack(spacing: 8) {
                     // Fijo, sin ruedecita: una animación continua bloqueaba la app con el Organizador visual
@@ -1314,20 +2241,65 @@ struct TarjetaMaquetar: View {
     var body: some View {
         Tarjeta(numero: "PASOS", titulo: "Maquetar", lema: "Cada paso trabaja sobre la versión elegida y deja una versión nueva",
                 icono: "wand.and.stars", color: colorApp, trabajando: taller.enCurso != nil) {
+            // Antes del paso 1: al abrir el Excel ya se ve si los paneles van apilados o lado a lado (petición del
+            // usuario, 2026-11-27: así no hay que volver atrás ni se pierden los cambios a mano)
+            Rotulo("Paneles (antes del paso 1)")
+            Picker("Paneles", selection: Binding(get: { taller.paneles }, set: { taller.cambiarPaneles($0) })) {
+                Text("Automático").tag("auto")
+                Text("Apilados").tag("apilados")
+                Text("Lado a lado").tag("lado")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
+            .help("Automático: la app ve si los paneles van lado a lado (dos gráficos a la misma altura, en mitades distintas). Apilados: uno debajo de otro, como siempre. Lado a lado: también los que el autor apiló, en filas de dos (para los que no caben al publicar).")
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(pasosMaquetacion) { p in
                     let hecho = taller.pasos.contains { $0.titulo == p.titulo && $0.n <= taller.actual }
+                    let version = taller.pasos.last { $0.titulo == p.titulo && $0.n <= taller.actual }?.n
                     Accion(icono: p.icono, titulo: "\(p.id). \(p.titulo)", detalle: p.detalle, color: colorApp,
-                           principal: !hecho, marca: hecho ? "checkmark.circle.fill" : nil) { taller.hacer(p) }
+                           principal: !hecho, marca: hecho ? "checkmark.circle.fill" : nil,
+                           avisos: taller.avisos(de: p.titulo).count,
+                           verAvisos: { if let version { taller.ir(version) } }) { taller.hacer(p) }
                 }
             }
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
+            // Igualar al modelo (LATAM Indicadores): resaltada si hay modelo y falta igualar
+            let tramasM = taller.pasos.contains { $0.titulo == "Tramas, colores y líneas" && $0.n <= taller.actual }
+            let pendienteM = taller.modelo != nil && !taller.igualado
+            Accion(icono: herramientaModelo.icono, titulo: "Igualar al modelo" + (pendienteM ? " · hay modelo" : ""),
+                   detalle: (taller.modelo.map { "Modelo: «\($0)» (te pregunta si igualar con él o elegir otro). " } ?? "Sin modelo encontrado para este gráfico: al pulsar, lo eliges tú (por ejemplo, uno retocado fuera de la app o guardado con otro nombre). ") + herramientaModelo.detalle,
+                   color: pendienteM ? .orange : colorApp, principal: pendienteM && tramasM,
+                   marca: taller.igualado ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaModelo.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaModelo.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.igualarModelo() }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramasM)
+            // Traducción: el mismo gráfico en el otro idioma (petición del usuario, 2026-12-02, como en Cuadros)
+            let traducida = taller.pasos.contains { $0.titulo == "Traducción igualada" && $0.n <= taller.actual }
+            let traducidaOtro = taller.pasos.contains { $0.titulo == "Traducción igualada a otro EXCEL" && $0.n <= taller.actual }
+            Accion(icono: herramientaTraduccion.icono, titulo: "Igualar traducción con otro EXCEL…" + (taller.traduccion != nil && !traducida && !traducidaOtro ? " · hay traducción" : ""),
+                   detalle: (taller.traduccion.map { "En el otro idioma: «\($0)» (te pregunta si igualar con él o elegir otro). " } ?? "No encuentro el mismo gráfico en el otro idioma: al pulsar, lo eliges tú. ") + herramientaTraduccion.detalle,
+                   color: colorApp, principal: false, marca: traducida || traducidaOtro ? "checkmark.circle.fill" : nil,
+                   avisos: taller.avisos(de: traducidaOtro ? "Traducción igualada a otro EXCEL" : "Traducción igualada").count,
+                   verAvisos: { if let v = taller.pasos.last(where: { ($0.titulo == "Traducción igualada" || $0.titulo == "Traducción igualada a otro EXCEL") && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.igualarTraduccion() }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramasM)
             Rotulo("Excepciones a los gráficos")
             let colocado = taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
             let hechaSinEje = taller.pasos.contains { $0.titulo == herramientaSinEje.titulo && $0.n <= taller.actual }
             Accion(icono: herramientaSinEje.icono, titulo: herramientaSinEje.titulo, detalle: herramientaSinEje.detalle,
-                   color: colorApp, principal: false, marca: hechaSinEje ? "checkmark.circle.fill" : nil) { taller.hacer(herramientaSinEje) }
+                   color: colorApp, principal: false, marca: hechaSinEje ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaSinEje.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaSinEje.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaSinEje) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !colocado)
+            let hechaColumna1 = taller.pasos.contains { $0.titulo == herramientaColumna1.titulo && $0.n <= taller.actual }
+            Accion(icono: herramientaColumna1.icono, titulo: herramientaColumna1.titulo, detalle: herramientaColumna1.detalle,
+                   color: colorApp, principal: false, marca: hechaColumna1 ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaColumna1.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaColumna1.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaColumna1) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !colocado)
+            let tramas = taller.pasos.contains { $0.titulo == "Tramas, colores y líneas" && $0.n <= taller.actual }
+            let hechaLineas = taller.pasos.contains { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual }
+            Accion(icono: herramientaLineas1pt.icono, titulo: herramientaLineas1pt.titulo, detalle: herramientaLineas1pt.detalle,
+                   color: colorApp, principal: false, marca: hechaLineas ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaLineas1pt.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaLineas1pt) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramas)
             Label("Siguientes pasos: los iremos añadiendo", systemImage: "ellipsis")
                 .font(.system(size: 10.5)).foregroundStyle(.tertiary)
         }
@@ -1336,6 +2308,7 @@ struct TarjetaMaquetar: View {
 
 struct TarjetaVersiones: View {
     @ObservedObject var taller: Taller
+    @State private var verCambios = false
 
     var body: some View {
         Tarjeta(numero: "VERSIONES", titulo: "Adelante y atrás", lema: "Elige una versión para verla en Excel",
@@ -1373,18 +2346,27 @@ struct TarjetaVersiones: View {
                   systemImage: "info.circle")
                 .font(.system(size: 10.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let p = taller.pasoActual, !p.detalle.isEmpty {
+                // Los avisos, siempre a la vista; los cambios, plegados (petición del usuario, 2026-11-26)
+                let avisos = p.detalle.filter { $0.hasPrefix("Aviso") }
+                let cambios = p.detalle.filter { !$0.hasPrefix("Aviso") }
                 VStack(alignment: .leading, spacing: 5) {
                     Rotulo("Cambios de la versión \(p.n)")
-                    ForEach(p.detalle, id: \.self) { linea in
-                        // Los avisos, en rojo y negrita: piden comprobar algo a mano
-                        let aviso = linea.hasPrefix("Aviso")
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: aviso ? "exclamationmark.triangle.fill" : "circle.fill")
-                                .font(.system(size: aviso ? 10 : 4))
-                                .foregroundStyle(aviso ? Color.red : colorVersiones)
-                            Text(linea).font(.system(size: 11.5, weight: aviso ? .bold : .regular))
-                                .foregroundStyle(aviso ? Color.red : Color.primary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    if avisos.isEmpty {
+                        Label("Sin avisos", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.green)
+                    } else {
+                        ForEach(avisos, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: colorVersiones) }
+                    }
+                    if !cambios.isEmpty {
+                        DisclosureGroup(isExpanded: $verCambios) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(cambios, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: colorVersiones) }
+                            }
+                            .padding(.top, 4)
+                        } label: {
+                            Text(verCambios ? "Ocultar los \(cambios.count) cambios" : "Ver los \(cambios.count) cambios")
+                                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(colorVersiones)
+                                .onTapGesture { verCambios.toggle() }
                         }
                     }
                 }
@@ -1405,9 +2387,9 @@ struct TarjetaTerminar: View {
                 icono: "checkmark.seal", color: color, trabajando: taller.enCurso != nil) {
             HStack(alignment: .top, spacing: 14) {
                 Accion(icono: "doc.text.magnifyingglass", titulo: "Comparar con el original",
-                       detalle: "Textos, cifras y datos de todas las hojas frente al Excel del autor (no la colocación): avisa de lo que falte y de los cambios de cifras, fechas, trimestres, mayúsculas… No crea versión",
+                       detalle: "Textos, cifras y datos de todas las hojas frente al Excel del autor (no la colocación): avisa de lo que falte y de los cambios de cifras, fechas, trimestres, mayúsculas… y pone en Excel la copia encima del original, con el mismo zoom. Se hace sola al terminar el paso 5. No crea versión",
                        color: color, principal: taller.comparacion.isEmpty) { taller.comparar() }
-                Accion(icono: "checkmark.circle", titulo: "Guardar como TERMINADO",
+                Accion(icono: "checkmark.circle", titulo: "Guardar como EXCEL",
                        detalle: taller.trabajo == nil ? "Guarda el resultado junto al original y borra las copias y las versiones"
                            : "Guarda «\(taller.nombreTerminado)» junto al original y borra las copias de trabajo y la carpeta de versiones",
                        color: color, principal: !taller.comparacion.isEmpty) { taller.terminar() }
@@ -1416,17 +2398,31 @@ struct TarjetaTerminar: View {
             if !taller.comparacion.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     Rotulo("Comparación con el original (versión \(taller.actual), lo guardado)")
-                    ForEach(taller.comparacion, id: \.self) { linea in
+                    ForEach(taller.comparacion, id: \.self) { entera in
+                        // Con marca (diana), al pulsar la línea Excel selecciona las celdas, el gráfico o el texto
+                        // del que habla (petición del usuario, 2026-11-25)
+                        let (linea, marca) = partirMarca(entera)
                         let aviso = linea.hasPrefix("Aviso")
                         let cambio = linea.hasPrefix("Cambio")
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Image(systemName: aviso ? "exclamationmark.triangle.fill" : cambio ? "arrow.left.arrow.right" : "circle.fill")
                                 .font(.system(size: aviso || cambio ? 10 : 4))
                                 .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
-                            Text(linea).font(.system(size: 11.5, weight: aviso ? .bold : .regular))
+                            Text(conResaltes(linea)).font(.system(size: 11.5, weight: aviso ? .bold : .regular))
                                 .foregroundStyle(aviso ? Color.red : Color.primary)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if marca != nil {
+                                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
+                            }
+                        }
+                        if let marca {
+                            Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .help("Seleccionar en Excel \(descripcionMarca(marca))")
+                        } else {
+                            fila.textSelection(.enabled)
                         }
                     }
                 }
@@ -1434,6 +2430,44 @@ struct TarjetaTerminar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.06)))
             }
+        }
+    }
+}
+
+struct FilaReciente: View {
+    let reciente: Reciente
+    let abierto: Bool
+    let abrir: () -> Void
+    let quitar: () -> Void
+    @State private var encima = false
+
+    var body: some View {
+        Button(action: abrir) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(reciente.enCurso ? "●" : " ").font(.system(size: 9)).foregroundStyle(colorApp)
+                    .frame(width: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(reciente.nombre).font(.system(size: 11.5, weight: abierto ? .bold : .regular))
+                        .lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(reciente.existe ? Color.primary : Color.secondary)
+                    Text(reciente.carpeta + " · " + reciente.fecha.formatted(date: .abbreviated, time: .shortened)
+                         + (reciente.existe ? "" : " · ya no está"))
+                        .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 3).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(abierto ? colorApp.opacity(0.14)
+                                                               : (encima ? colorApp.opacity(0.07) : Color.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!reciente.existe)
+        .onHover { encima = $0 }
+        .help(reciente.ruta)
+        .contextMenu {
+            Button("Mostrar en el Finder") { NSWorkspace.shared.activateFileViewerSelecting([reciente.url]) }
+            Button("Quitar del historial") { quitar() }
         }
     }
 }
@@ -1473,6 +2507,9 @@ struct Accion: View {
     let color: Color
     var principal = false
     var marca: String?
+    /// Avisos del paso (globo rojo «⚠ N»); al pulsar el globo, `verAvisos` (ir a la versión de ese paso)
+    var avisos = 0
+    var verAvisos: (() -> Void)? = nil
     let hacer: () -> Void
     @State private var encima = false
     @Environment(\.isEnabled) private var activa
@@ -1491,6 +2528,15 @@ struct Accion: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 2)
+                if avisos > 0 {
+                    Button { verAvisos?() } label: {
+                        Text("⚠ \(avisos)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.red))
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(avisos) aviso\(avisos == 1 ? "" : "s") en este paso: pulsa para ir a su versión y verlos en «Cambios de la versión»")
+                }
                 if let marca { Image(systemName: marca).foregroundStyle(color) }
             }
             .padding(6)
@@ -1547,11 +2593,27 @@ struct Consola: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 1) {
-                            ForEach(Array(e.texto.components(separatedBy: "\n").enumerated()), id: \.offset) { _, linea in
-                                Text(linea.isEmpty ? " " : linea)
+                            ForEach(Array(e.texto.components(separatedBy: "\n").enumerated()), id: \.offset) { _, entera in
+                                // Las líneas con marca se pulsan: Excel selecciona la forma a la que se refieren
+                                let (linea, marca) = partirMarca(entera)
+                                let texto = Text(linea.isEmpty ? AttributedString(" ") : conResaltes(linea))
                                     .font(.system(size: 11.5, weight: linea.hasPrefix("• Aviso") ? .bold : .regular, design: .monospaced))
                                     .foregroundStyle(color(linea))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let marca {
+                                    Button { taller.verEnExcel(marca) } label: {
+                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                            texto.multilineTextAlignment(.leading)
+                                            Image(systemName: "scope").font(.system(size: 10, weight: .semibold)).foregroundStyle(color(linea))
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(marca.hasPrefix("version:") ? "Pulsa para ir a esa versión y ver sus cambios y avisos"
+                                                                      : "Pulsa para verlo seleccionado en Excel")
+                                } else {
+                                    texto.frame(maxWidth: .infinity, alignment: .leading)
+                                }
                             }
                             Color.clear.frame(height: 1).id("fin")
                         }
@@ -1888,6 +2950,15 @@ struct GraficosExcelApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Elegir Excel…") { taller.elegir() }.keyboardShortcut("o")
+                Menu("Abrir reciente") {
+                    ForEach(taller.recientes) { r in
+                        Button((r.enCurso ? "● " : "") + r.nombre) { taller.abrir(r.url) }.disabled(!r.existe)
+                    }
+                    if !taller.recientes.isEmpty {
+                        Divider()
+                        Button("Borrar el historial") { taller.borrarRecientes() }
+                    }
+                }
                 Button("Nueva publicación…") { taller.nuevaPublicacion() }.keyboardShortcut("n")
             }
         }
