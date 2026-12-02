@@ -924,6 +924,89 @@ Tartas, anillos y subgráficos (`pieChart`, `pie3DChart`, `doughnutChart`, `ofPi
 - Unidades de la hoja: solo las que están arriba (hasta 12 mm por debajo del borde del gráfico) y a la
   izquierda; el resto es texto interior.
 
+### Herramienta «Igualar al modelo» (`igualar_modelo`, 2026-12-02, como en Cuadros Excel BdE)
+
+LATAM Indicadores Macrofinancieros: el mismo gráfico de los distintos países tiene que salir igual (petición del
+usuario). Los Excel del autor son casi iguales, pero no del todo (unidades dentro o fuera del gráfico, una serie
+«cien» de más, paneles en otro orden), y los pasos sacan altos, trazados y colores algo distintos.
+
+- **Modelo**: el EXCEL terminado del mismo gráfico de otro país (mismo número y continuación, mismo grupo —grandes o
+  CARD— y mismo idioma), en la carpeta del original, en «Modelos» junto a ella o en «Modelos» del proyecto. Primero el
+  del país modelo del grupo (Argentina en los grandes, Costa Rica en CARD); si no, el más reciente. Flujo: se hace
+  Argentina, se retoca a mano, se guarda como EXCEL y sirve de modelo a los demás.
+- **Carpeta «Modelos» del proyecto** (`Graficos Excel BdE/Modelos`, creada el 2026-12-02 como en Cuadros Excel BdE): ahí
+  se copia cada EXCEL dado por bueno que sirve de modelo (primero G1_Argentina EXCEL), para que siga valiendo en los
+  semestres siguientes, cuando los originales lleguen a otra carpeta.
+- **Qué copia** (después de «Tramas, colores y líneas»): sitio y tamaño de cada panel (emparejados por tipo de
+  gráfico, en orden de arriba abajo); área de trazado; leyenda (entera si tiene las mismas series; si no, solo su
+  sitio); colores, líneas y marcadores de las series (por posición, o por nombre sin países si son otras; no en
+  tartas ni anillos: cada sector es un banco distinto; la «Base 100» de la app no cuenta); separación de barras;
+  sitio de los textos (títulos de panel, unidades, notas, FUENTES, textos de dentro del gráfico), emparejados por
+  el texto sin nombres de países. Un texto que en el modelo va dentro del gráfico y aquí en la hoja: sitio del
+  modelo con su propio tamaño. Flechas y formas sin texto: se mueven con su panel.
+- **No copia**: datos, textos ni escalas de los ejes.
+- **Avisos**: paneles o series sin pareja, textos que no están en el modelo (se mueven con su panel), textos del
+  modelo que faltan aquí, y un texto de debajo (nota, FUENTES) que aquí ocupa más: lo de debajo baja otro tanto.
+- App: botón encima de «Excepciones a los gráficos», en naranja y con «· hay modelo» si hay modelo y no se ha
+  igualado; aviso al terminar el paso 5; pregunta al «Guardar como EXCEL» sin igualar. Tras igualar se repiten la
+  comprobación en Excel y la comparación con el original.
+
+### Leyenda en un gráfico aparte junto a un anillo (pasos 2 y 5, 2026-12-02)
+
+LATAM Indicadores, gráfico 2 (a y b): el autor pone junto a cada anillo un gráfico que solo es leyenda (barras o una
+tarta, con la leyenda a todo el gráfico: «Bancos públicos / privados de capital nacional / extranjero»); la app lo
+trataba como un panel más y salían unas barras que no van (petición del usuario).
+- Paso 2: un gráfico que solo es leyenda, a la derecha de una tarta o un anillo sin leyenda y a su altura, es la
+  leyenda de ese panel: va en la columna 2, centrada en el anillo, sin trazado (con los paneles apilados; solo tartas
+  y anillos).
+- Paso 5: cada sector toma el estilo de la entrada de la leyenda que el autor pintó del mismo color (azul públicos,
+  granate privados nacionales, naranja extranjeros) y la leyenda, esos mismos colores; un color sin entrada (las
+  sucursales extranjeras, en verde) toma el estilo siguiente. Si no casa ninguno, cada uno con sus estilos y aviso.
+
+### Anillos y leyendas más juntos (G1_Argentina, 2026-12-02, petición del usuario)
+
+- Etiquetas de las tartas con demasiados decimales («42,70351»): las etiquetas que el paso 2 aparta llevan su propio
+  <c:dLbl> y Excel no hereda en ellas el formato del conjunto; ahora cada una lleva el formato (`formato_en_etiquetas`).
+- Leyendas: Excel da a todas las entradas el hueco de la más alta; el aire entre entradas de varias líneas baja de 9 a
+  3 pt (con 0, en el IA 1.22 «energéticas» casi toca «Combustibles»).
+- Anillo sin unidades: empieza a 6,5 mm del final del título del panel (antes dejaba el hueco de la línea de unidades)
+  y del final del anillo al título del panel siguiente, 9,7 mm (medidos en el .ai de LATAM 1). G1_Argentina: filas de
+  64,4 a 59,8 mm; FUENTES de 271 a 253 mm, dentro de la página.
+- Si FUENTES se sale de la retícula y hay anillos con la leyenda al lado, el paso 2 se repite con los anillos una fila
+  más pequeños (de 8 hasta 6), con aviso (petición del usuario). G1 de los países grandes: 7 filas; 01 de CARD: 6. Si
+  aun así se sale, aviso «FUENTES acaba … mm por debajo de la retícula» (en cualquier gráfico).
+- Hueco a la derecha del texto de la leyenda de 3 a 2 pt: con el punto de holgura, «Resto de América Latina» se daba
+  por partida y todas las entradas quedaban con hueco de dos líneas (1.a y 1.h, muy separadas).
+- Comprobación en Excel: si algo no se ve (o no se pudo exportar el PDF), la app lo enseña en una ventana de aviso,
+  no solo en la actividad; una entrada partida en dos líneas con cifras por medio en el PDF ya no da falso aviso.
+- Aprovechar el alto (petición del usuario): si los anillos se han tenido que achicar, después crecen (en fracciones
+  de fila) repartiendo lo que sobra hasta el final de la retícula, pero solo mientras ninguna entrada de su leyenda
+  pase a ocupar más líneas (decisión del usuario: la leyenda manda). G1 de los grandes: 7 filas (la leyenda de 1.a no
+  tiene margen; sobran unos 8 mm); 01 de CARD: 6,2-6,6. Los que ya cabían (Memoria 2.9, 3.3) no cambian.
+- Sin arreglo en Excel: una leyenda que no cabe en el alto del panel (1.c: nueve entradas, una de tres líneas) pierde
+  entradas; lo avisa la comprobación en Excel del paso 5.
+
+### «Gráfico N. Título» en una sola línea (paso 1, 2026-12-02)
+
+LATAM Indicadores G1: el autor escribe «Gráfico 1. Argentina: datos estructurales…» en un solo párrafo (y vinculado a
+una celda de otro libro, campo TxLink). El paso 1 lo parte como el de dos párrafos: «Gráfico 1» en su cuadro (texto
+escrito, sin vínculo) y el título en el suyo, sin el separador «. », con aviso (petición del usuario).
+
+### Etiquetas de los anillos con nombre (LATAM 2, 2026-12-02, petición del usuario: se montaban)
+
+- Paso 1: una etiqueta escrita a mano en el otro idioma («Other publicly owned banks: [VALOR]» en el Excel en español
+  de Arg_02) pasa a la automática (categoría y cifra), con aviso. Las escritas en el idioma del gráfico se respetan
+  («BNDES» de Brasil 2, publicado así; las cifras escritas de la Memoria 8.3).
+- Paso 2: cada etiqueta se mide con su texto entero (nombre, «: » y cifra; o lo escrito a mano), partida en dos
+  líneas por palabras si pasa de 70 pt, y va con tamaño fijo (c15:layout) para que Excel la parta igual y no la corte
+  con «…». Si al girarlas por el anillo quedan choques, se prueba la colocación de los .ai: en dos columnas, cada
+  etiqueta a la altura de su porción, empujadas en vertical; se queda la que tenga menos problemas.
+- Las etiquetas con nombre, 5 pt más lejos del anillo (petición del usuario). Al elegir cuánto baja el anillo, una
+  etiqueta que no cabe pesa más que cualquier número de líneas guía.
+- Líneas guía: si las etiquetas tienen activadas las de Excel (showLeaderLines, de c: o c15:), la app no dibuja las
+  suyas (salían repetidas y cortas); el paso 4 ya no pasa a negro de 1 pt las «Línea guía» de la app (las tomaba por
+  líneas divisorias del autor).
+
 ## Macros personales de Excel (Mac)
 
 `PERSONAL.XLSB` (Windows) adaptado a Mac en `macros/MacrosBdE.bas` (2026-11-05): 18 macros (tramas y colores

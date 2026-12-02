@@ -179,6 +179,7 @@ struct Respuesta: Decodable {
     let paneles: String?
     let comprobacion: [String]?
     let latam: FichaLatam?
+    let modelo: String?
 }
 
 /// Los pasos de maquetación que la app sabe hacer, en orden
@@ -205,6 +206,12 @@ let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico 
 let herramientaLineas1pt = PasoMaquetacion(id: 0, titulo: "Líneas de las series de 1 pt",
     detalle: "Cambia todas las líneas de las series de los gráficos de 2,25 pt a 1 pt (la leyenda las sigue). No toca ejes, líneas de división, línea base ni marcadores. Después de «Tramas, colores y líneas».",
     icono: "line.diagonal", orden: "lineas_de_1_pt")
+
+/// Herramienta: el mismo gráfico de otro país ya terminado (LATAM Indicadores Macrofinancieros; el modelo, Argentina),
+/// copiado en este (petición del usuario, 2026-12-02, como en Cuadros Excel BdE)
+let herramientaModelo = PasoMaquetacion(id: 0, titulo: "Igual que el modelo",
+    detalle: "El mismo gráfico de otro país ya guardado como EXCEL (en la carpeta del original o en «Modelos»; primero Argentina): copia el sitio y el tamaño de cada panel, el área de trazado, la leyenda, los colores y líneas de las series y el sitio de títulos de panel, unidades, notas y FUENTES, con los retoques a mano del modelo. Datos, textos y escalas, los de este gráfico; lo que no se puede igualar sale como aviso. Después de «Tramas, colores y líneas».",
+    icono: "square.on.square", orden: "igualar_modelo")
 
 let pasosMaquetacion = [
     PasoMaquetacion(id: 1, titulo: "Retícula, pastilla y textos",
@@ -427,6 +434,9 @@ final class Taller: ObservableObject {
     @Published var comparacion: [String] = []
     /// Publicación, país y grupo del Excel de LATAM abierto (en la cabecera)
     @Published var latam: String?
+    /// El EXCEL terminado del mismo gráfico de otro país, para avisar de que hay que igualarlo
+    @Published var modelo: String?
+    var igualado: Bool { pasos.contains { $0.titulo == herramientaModelo.titulo && $0.n <= actual } }
     /// Historial de los Excel abiertos, el último primero (como mucho `maximoRecientes`)
     @Published var recientes: [Reciente] = Taller.leerRecientes()
     /// El original del autor del Excel abierto ahora (para marcarlo en la lista)
@@ -605,7 +615,7 @@ final class Taller: ObservableObject {
 
     private func aplicar(_ r: Respuesta) {
         if let t = r.trabajo { trabajo = URL(fileURLWithPath: t) }
-        if r.pasos != nil { paneles = r.paneles ?? "auto" }
+        if r.pasos != nil { paneles = r.paneles ?? "auto"; modelo = r.modelo }
         idioma = r.idioma ?? idioma
         actual = r.actual ?? actual
         pasos = r.pasos ?? pasos
@@ -692,10 +702,16 @@ final class Taller: ObservableObject {
                 if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
                 guard await self.mostrar(id) else { return false }
                 // Al terminar el último paso, lo que dibuja Excel de verdad: leyendas y categorías enteras
-                if paso.orden == "paso5" {
+                if paso.orden == "paso5" || paso.orden == "igualar_modelo" {
                     await self.comprobarEnExcel(id, trabajo)
                     // Y la comparación con el original, con los dos libros superpuestos en Excel
                     _ = await self.compararConOriginal(id, trabajo)
+                }
+                // Gráfico con modelo: que no se pase igualarlo
+                if paso.orden == "paso5", let m = self.modelo, !self.igualado {
+                    self.anotar(id, "Aviso: este gráfico tiene modelo: «\(m)». Falta «Igualar al modelo»")
+                    self.aviso = Aviso(titulo: "Este gráfico tiene un modelo",
+                                       texto: "«\(m)» es el mismo gráfico de otro país ya terminado. Pulsa «Igualar al modelo» para que quede igual (paneles, trazado, leyenda, colores y textos, con sus retoques a mano) antes de guardar.")
                 }
                 return true
             }
@@ -724,7 +740,23 @@ final class Taller: ObservableObject {
                 repeat with i from 1 to (count workbooks)
                     set n to full name of workbook i
                     if n is item 1 of argv or n is item 2 of argv then
-                        save as (worksheet "Gráfico" of workbook i) filename (item 3 of argv) file format PDF file format
+                        -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1_Argentina»), la primera con
+                        -- gráficos (antes daba error y no se comprobaba nada: G1_Argentina, 2026-12-02)
+                        set hoja to missing value
+                        try
+                            set hoja to worksheet "Gráfico" of workbook i
+                            get name of hoja
+                        on error
+                            set hoja to missing value
+                            repeat with k from 1 to (count worksheets of workbook i)
+                                if (count chart objects of worksheet k of workbook i) > 0 then
+                                    set hoja to worksheet k of workbook i
+                                    exit repeat
+                                end if
+                            end repeat
+                        end try
+                        if hoja is missing value then return "sin hoja con gráficos"
+                        save as hoja filename (item 3 of argv) file format PDF file format
                         return "ok"
                     end if
                 end repeat
@@ -735,6 +767,9 @@ final class Taller: ObservableObject {
         let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, pdf.path], espera: 60)
         guard r.texto == "ok", let documento = PDFDocument(url: pdf) else {
             anotar(id, "Aviso: comprobación en Excel: no he podido exportar el gráfico a PDF para comprobarlo (\(r.texto.isEmpty ? "sin PDF" : r.texto))")
+            // A la vista, no solo en la actividad (petición del usuario, 2026-12-02: no vio el aviso)
+            aviso = Aviso(titulo: "No se ha podido comprobar en Excel",
+                          texto: "Excel no ha exportado el gráfico a PDF (\(r.texto.isEmpty ? "sin PDF" : r.texto)): no sé si se ven enteras las leyendas y las categorías. Míralo en Excel.")
             return
         }
         let texto = (0..<documento.pageCount).map { documento.page(at: $0)?.string ?? "" }.joined(separator: "\u{0C}")
@@ -748,6 +783,20 @@ final class Taller: ObservableObject {
         guard let c = await llamarMotor(["comprobar", trabajo.path, archivoTexto.path], registro: id) else { return }
         aplicar(c)
         for linea in c.comprobacion ?? [] { anotar(id, linea) }
+        // Lo que Excel no dibuja, en una ventana de aviso (petición del usuario, 2026-12-02: no vio que faltaban
+        // entradas de la leyenda del 1.c)
+        let problemas = (c.comprobacion ?? []).filter { $0.hasPrefix("Aviso") }
+        if !problemas.isEmpty {
+            let lista = problemas.prefix(8).map { "• " + limpiarMarcas($0.replacingOccurrences(of: "Aviso: ", with: "")) }
+            aviso = Aviso(titulo: "Excel no dibuja todo: \(problemas.count) problema\(problemas.count == 1 ? "" : "s")",
+                          texto: lista.joined(separator: "\n") + (problemas.count > 8 ? "\n… y \(problemas.count - 8) más (en «Cambios de la versión»)" : ""))
+        }
+    }
+
+    /// El texto de una línea del detalle sin las marcas de la app (⟪ ⟫ y ⟦…⟧)
+    func limpiarMarcas(_ t: String) -> String {
+        t.replacingOccurrences(of: #"\s*⟦[^⟧]*⟧"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "⟪", with: "").replacingOccurrences(of: "⟫", with: "")
     }
 
     /// Antes de un paso o una herramienta: si hay cambios sin guardar en Excel, se guardan; si la copia de trabajo ya
@@ -824,6 +873,7 @@ final class Taller: ObservableObject {
                 }
                 self.trabajo = nil
                 self.latam = nil
+                self.modelo = nil
                 self.pasos = []
                 self.actual = 0
                 self.comparacion = []
@@ -1076,6 +1126,17 @@ final class Taller: ObservableObject {
                 }
                 return
             }
+            if let m = self.modelo, !self.igualado {
+                self.pregunta = Pregunta(titulo: "Falta «Igualar al modelo»",
+                                         texto: "Este gráfico tiene modelo («\(m)») y no se ha igualado. Si guardas así, puede no quedar igual que el mismo gráfico de los otros países.",
+                                         boton: "Guardar igualmente") {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        self.confirmarGuardar(trabajo)
+                    }
+                }
+                return
+            }
             self.confirmarGuardar(trabajo)
         }
     }
@@ -1132,6 +1193,7 @@ final class Taller: ObservableObject {
                 (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
                 self.trabajo = nil
                 self.latam = nil
+                self.modelo = nil
                 self.pasos = []
                 self.actual = 0
                 self.comparacion = []
@@ -2081,6 +2143,15 @@ struct TarjetaMaquetar: View {
                 }
             }
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
+            // Igualar al modelo (LATAM Indicadores): resaltada si hay modelo y falta igualar
+            let tramasM = taller.pasos.contains { $0.titulo == "Tramas, colores y líneas" && $0.n <= taller.actual }
+            let pendienteM = taller.modelo != nil && !taller.igualado
+            Accion(icono: herramientaModelo.icono, titulo: "Igualar al modelo" + (pendienteM ? " · hay modelo" : ""),
+                   detalle: taller.modelo.map { "Modelo: «\($0)». " + herramientaModelo.detalle } ?? ("Sin modelo para este gráfico. " + herramientaModelo.detalle),
+                   color: pendienteM ? .orange : colorApp, principal: pendienteM && tramasM,
+                   marca: taller.igualado ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaModelo.titulo).count,
+                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaModelo.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaModelo) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramasM || taller.modelo == nil)
             Rotulo("Excepciones a los gráficos")
             let colocado = taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
             let hechaSinEje = taller.pasos.contains { $0.titulo == herramientaSinEje.titulo && $0.n <= taller.actual }
