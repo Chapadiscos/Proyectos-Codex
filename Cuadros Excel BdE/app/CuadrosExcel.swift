@@ -423,6 +423,62 @@ func partirLista(_ linea: String) -> (cabecera: String, entradas: [String]) {
     return (cabecera, [texto(c, b0)] + partes.dropFirst().map { texto($0.0, $0.1) })
 }
 
+/// Una línea del detalle de una versión, de la comparación o de la lista de avisos (como en Gráficos Excel BdE):
+/// ⚠ en rojo los avisos, ⇄ en naranja los cambios de la comparación, diana si lleva marca (al pulsar, Excel
+/// selecciona sus celdas o su forma) y, con `version`, el botón «Aplicar» de la propuesta del aviso.
+struct FilaDetalle: View {
+    @ObservedObject var taller: Taller
+    let entera: String
+    var color: Color = .accentColor
+    var version: Int? = nil
+
+    var body: some View {
+        let (linea, marca) = partirMarca(entera)
+        let propuesta = sinPropuesta(entera).propuesta
+        let aviso = linea.hasPrefix("Aviso")
+        let cambio = linea.hasPrefix("Cambio")
+        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: aviso ? "exclamationmark.triangle.fill" : cambio ? "arrow.left.arrow.right" : "circle.fill")
+                .font(.system(size: aviso || cambio ? 10 : 4))
+                .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
+            TextoAviso(linea: linea, aviso: aviso)
+            if marca != nil {
+                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
+            }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            if let marca {
+                Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .help(marca.hasPrefix("forma:") ? "Seleccionar en Excel la forma «\(marca.dropFirst(6))»"
+                          : "Seleccionar en Excel: \(marca.replacingOccurrences(of: " ", with: ", "))")
+            } else {
+                fila.textSelection(.enabled)
+            }
+            if let propuesta, let n = version {
+                if taller.propuestaAplicada(n, propuesta) {
+                    Label("Aplicada", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.green)
+                        .padding(.leading, 16)
+                } else {
+                    Button { taller.aplicarPropuesta(n, propuesta) } label: {
+                        Label("Aplicar", systemImage: "checkmark.circle")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .controlSize(.small)
+                    .padding(.leading, 16)
+                    .disabled(taller.enCurso != nil)
+                    .help("Hace el cambio propuesto en una versión nueva (⌘← para quitarlo)")
+                }
+            }
+        }
+    }
+}
+
 /// El texto de un aviso: de corrido o, si tiene varias entradas, el encabezado y debajo la lista
 struct TextoAviso: View {
     let linea: String
@@ -477,6 +533,34 @@ final class Taller: ObservableObject {
     /// usuario, 2026-11-24: «para que no se nos pase ese punto»)
     @Published var modelo: String?
     var igualado: Bool { pasos.contains { $0.titulo == "Igual que el modelo" && $0.n <= actual } }
+
+    /// Avisos del paso con ese título en las versiones hasta la elegida (la última vez que se hizo)
+    func avisos(de titulo: String) -> [String] {
+        (pasos.last { $0.titulo == titulo && $0.n <= actual }?.detalle ?? []).filter { $0.hasPrefix("Aviso") }
+    }
+
+    /// La versión del paso con ese título (la última vez que se hizo, hasta la elegida), para ir a ver sus avisos
+    func version(de titulo: String) -> Int? {
+        pasos.last { $0.titulo == titulo && $0.n <= actual }?.n
+    }
+
+    /// Todos los avisos de las versiones hasta la elegida, con su paso: lo que queda por revisar (como en Gráficos
+    /// Excel BdE, petición del usuario, 2026-12-02)
+    var avisosPendientes: [(paso: String, version: Int, linea: String)] {
+        pasos.filter { $0.n >= 1 && $0.n <= actual }.flatMap { p in
+            p.detalle.filter { $0.hasPrefix("Aviso") }.map { (paso: "\(p.n). \(p.titulo)", version: p.n, linea: $0) }
+        }
+    }
+
+    /// Una línea de resumen para la actividad (el detalle está en «Cambios de la versión»: verlo dos veces despista),
+    /// con marca para saltar a esa versión
+    func resumen(_ detalle: [String], version n: Int) -> String {
+        let avisos = detalle.filter { $0.hasPrefix("Aviso") }.count
+        let cambios = detalle.count - avisos
+        return (avisos > 0 ? "⚠ " : "✓ ") + "\(cambios) cambio\(cambios == 1 ? "" : "s")"
+            + (avisos > 0 ? " · \(avisos) aviso\(avisos == 1 ? "" : "s")" : " · sin avisos")
+            + " → ver «Cambios de la versión \(n)» ⟦version:\(n)⟧"
+    }
     @Published var publicaciones: [Publicacion] = []
     @Published var muestrario: [Muestra] = []
     @Published var publicacion = UserDefaults.standard.string(forKey: "publicacion") ?? "documentos" {
@@ -738,8 +822,8 @@ final class Taller: ObservableObject {
             self.tarea(paso.id > 0 ? "\(paso.id). \(paso.titulo)" : paso.titulo) { id in
                 guard let r = await self.llamarMotor([paso.orden, trabajo.path, self.publicacion] + extra, registro: id) else { return false }
                 self.aplicar(r)
-                // Con la marca: en la actividad también se pulsan los avisos para verlos en Excel
-                self.pasoActual?.detalle.forEach { self.anotar(id, "• " + $0) }
+                // En la actividad, solo el resumen: el detalle está en «Cambios de la versión»
+                if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
                 let hecho = await self.mostrar(id)
                 // Traducción igualada: el modelo usado (el EXCEL o el retocado elegido), en Excel encima de la traducción
                 // con el mismo sitio y zoom, para compararlos (petición del usuario, 2026-11-25)
@@ -819,7 +903,9 @@ final class Taller: ObservableObject {
             if let c = r.comparado, let o = r.original {
                 self.anotar(id, "«\(URL(fileURLWithPath: c).lastPathComponent)» (lo guardado) frente a «\(URL(fileURLWithPath: o).lastPathComponent)»")
             }
-            self.comparacion.forEach { self.anotar(id, "• " + $0) }
+            let avisos = self.comparacion.filter { $0.hasPrefix("Aviso") }.count
+            self.anotar(id, (avisos > 0 ? "⚠ \(avisos) aviso\(avisos == 1 ? "" : "s") de la comparación" : "✓ Comparación sin avisos")
+                            + " → ver «Comparación con el original», en la tarjeta «Terminar»")
             return true
         }
     }
@@ -1388,7 +1474,7 @@ final class Taller: ObservableObject {
             self.anotar(id, "Selección en Excel: \(r.texto.replacingOccurrences(of: "$", with: ""))")
             guard let resp = await self.llamarMotor(["linea_oscura", trabajo.path, self.publicacion, r.texto], registro: id) else { return false }
             self.aplicar(resp)
-            self.pasoActual?.detalle.forEach { self.anotar(id, "• " + $0) }
+            if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
             return await self.mostrar(id)
         }
     }
@@ -1404,13 +1490,18 @@ final class Taller: ObservableObject {
         tarea("Aplicar la propuesta") { id in
             guard let resp = await self.llamarMotor(["aplicar", trabajo.path, self.publicacion, "\(n):\(k)"], registro: id) else { return false }
             self.aplicar(resp)
-            self.pasoActual?.detalle.forEach { self.anotar(id, "• " + $0) }
+            if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
             return await self.mostrar(id)
         }
     }
 
     /// Selecciona en Excel (en el libro abierto, hoja del cuadro) las celdas o la forma de un aviso, sin tocar el archivo
     func verEnExcel(_ marca: String) {
+        // Desde la actividad: ir a esa versión, que enseña sus cambios y avisos
+        if marca.hasPrefix("version:"), let n = Int(marca.dropFirst("version:".count)) {
+            if n != actual { ir(n) }
+            return
+        }
         guard let ruta = trabajo else { return }
         let guion = """
         on run argv
@@ -1700,6 +1791,7 @@ struct Rotulo: View {
 
 struct Cabecera: View {
     @ObservedObject var taller: Taller
+    @State private var verAvisos = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -1712,6 +1804,34 @@ struct Cabecera: View {
                 Text(detalle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
+            let pendientes = taller.avisosPendientes
+            if !pendientes.isEmpty {
+                // Total de avisos de esta maquetación (versiones hasta la elegida); al pulsar, la lista con sus dianas
+                // (como en Gráficos Excel BdE)
+                Button { verAvisos.toggle() } label: {
+                    Label("\(pendientes.count) aviso\(pendientes.count == 1 ? "" : "s") en esta maquetación", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.red))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $verAvisos, arrowEdge: .bottom) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Avisos de esta maquetación").font(.system(size: 13, weight: .bold))
+                            ForEach(Array(pendientes.enumerated()), id: \.offset) { _, a in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(a.paso).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
+                                    FilaDetalle(taller: taller, entera: a.linea, color: .red, version: a.version)
+                                }
+                            }
+                        }
+                        .padding(14)
+                    }
+                    .frame(width: 520)
+                    .frame(maxHeight: 460)
+                }
+            }
             if taller.appNueva {
                 Label("Hay una versión nueva de la app: ciérrala (⌘Q) y vuelve a abrirla", systemImage: "arrow.triangle.2.circlepath")
                     .font(.system(size: 12, weight: .semibold))
@@ -1800,7 +1920,9 @@ struct TarjetaMaquetar: View {
                 ForEach(pasosMaquetacion) { p in
                     let hecho = taller.pasos.contains { $0.titulo == p.titulo && $0.n <= taller.actual }
                     Accion(icono: p.icono, titulo: "\(p.id). \(p.titulo)", detalle: p.detalle, color: colorApp,
-                           principal: !hecho, marca: hecho ? "checkmark.circle.fill" : nil) { taller.hacer(p) }
+                           principal: !hecho, marca: hecho ? "checkmark.circle.fill" : nil,
+                           avisos: taller.avisos(de: p.titulo).count,
+                           verAvisos: { if let v = taller.version(de: p.titulo) { taller.ir(v) } }) { taller.hacer(p) }
                 }
             }
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
@@ -1822,7 +1944,9 @@ struct TarjetaMaquetar: View {
                    detalle: pendiente ? "Este cuadro tiene modelo: «\(taller.modelo ?? "")». Iguálalo después de «Líneas y fondos» y antes de guardar: copia sus anchos, altos y formatos, con tus retoques a mano"
                                       : herramientaModelo.detalle,
                    color: pendiente ? .orange : colorApp, principal: pendiente,
-                   marca: igualado ? "checkmark.circle.fill" : pendiente ? "exclamationmark.circle.fill" : nil) { taller.hacer(herramientaModelo) }
+                   marca: igualado ? "checkmark.circle.fill" : pendiente ? "exclamationmark.circle.fill" : nil,
+                   avisos: taller.avisos(de: "Igual que el modelo").count,
+                   verAvisos: { if let v = taller.version(de: "Igual que el modelo") { taller.ir(v) } }) { taller.hacer(herramientaModelo) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !fondosListos)
             Accion(icono: "doc.badge.ellipsis", titulo: "Igualar a otro EXCEL…",
                    detalle: "Como «Igualar al modelo», pero eliges tú el EXCEL modelo: por ejemplo, el mismo cuadro en el otro idioma retocado a mano fuera de la app y guardado en otro sitio o con otro nombre. Copia su aspecto; los textos son los de este cuadro",
@@ -1832,11 +1956,15 @@ struct TarjetaMaquetar: View {
             let traducida = taller.pasos.contains { $0.titulo == "Traducción igualada" && $0.n <= taller.actual }
             let traducidaOtro = taller.pasos.contains { $0.titulo == "Traducción igualada a otro EXCEL" && $0.n <= taller.actual }
             Accion(icono: herramientaTraduccion.icono, titulo: herramientaTraduccion.titulo, detalle: herramientaTraduccion.detalle,
-                   color: colorApp, principal: false, marca: traducida ? "checkmark.circle.fill" : nil) { taller.hacer(herramientaTraduccion) }
+                   color: colorApp, principal: false, marca: traducida ? "checkmark.circle.fill" : nil,
+                   avisos: taller.avisos(de: "Traducción igualada").count,
+                   verAvisos: { if let v = taller.version(de: "Traducción igualada") { taller.ir(v) } }) { taller.hacer(herramientaTraduccion) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || traducidaOtro)
             Accion(icono: "doc.badge.ellipsis", titulo: "Igualar traducción a otro EXCEL…",
                    detalle: "Como «Igualar traducción», pero eliges tú el EXCEL al que igualarla: por ejemplo, el cuadro en el otro idioma retocado a mano y guardado en otro sitio o con otro nombre",
-                   color: colorApp, principal: false, marca: traducidaOtro ? "checkmark.circle.fill" : nil) { taller.igualarAOtro(herramientaTraduccion) }
+                   color: colorApp, principal: false, marca: traducidaOtro ? "checkmark.circle.fill" : nil,
+                   avisos: taller.avisos(de: "Traducción igualada a otro EXCEL").count,
+                   verAvisos: { if let v = taller.version(de: "Traducción igualada a otro EXCEL") { taller.ir(v) } }) { taller.igualarAOtro(herramientaTraduccion) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || traducida)
             // (sin «Línea oscura sobre la selección»: retirada a petición del usuario, 2026-11-25)
         }
@@ -1845,6 +1973,7 @@ struct TarjetaMaquetar: View {
 
 struct TarjetaVersiones: View {
     @ObservedObject var taller: Taller
+    @State private var verCambios = false
 
     var body: some View {
         Tarjeta(numero: "VERSIONES", titulo: "Adelante y atrás", lema: "Elige una versión para verla en Excel",
@@ -1875,52 +2004,27 @@ struct TarjetaVersiones: View {
             }
             .disabled(taller.enCurso != nil || taller.pasos.isEmpty)
             if let p = taller.pasoActual, !p.detalle.isEmpty {
+                // Los avisos, siempre a la vista; los cambios, plegados (como en Gráficos Excel BdE)
+                let avisos = p.detalle.filter { $0.hasPrefix("Aviso") }
+                let cambios = p.detalle.filter { !$0.hasPrefix("Aviso") }
                 VStack(alignment: .leading, spacing: 5) {
                     Rotulo("Cambios de la versión \(p.n)")
-                    ForEach(p.detalle, id: \.self) { entera in
-                        // Los avisos, en rojo y negrita: piden comprobar algo a mano. Si llevan marca, se pulsan y
-                        // Excel selecciona las celdas o la forma de las que hablan. Con propuesta, botón «Aplicar»
-                        let (linea, marca) = partirMarca(entera)
-                        let propuesta = sinPropuesta(entera).propuesta
-                        let aviso = linea.hasPrefix("Aviso")
-                        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: aviso ? "exclamationmark.triangle.fill" : "circle.fill")
-                                .font(.system(size: aviso ? 10 : 4))
-                                .foregroundStyle(aviso ? Color.red : colorVersiones)
-                            TextoAviso(linea: linea, aviso: aviso)
-                            if marca != nil {
-                                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(aviso ? Color.red : colorVersiones)
+                    if avisos.isEmpty {
+                        Label("Sin avisos", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.green)
+                    } else {
+                        ForEach(avisos, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: colorVersiones, version: p.n) }
+                    }
+                    if !cambios.isEmpty {
+                        DisclosureGroup(isExpanded: $verCambios) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(cambios, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: colorVersiones, version: p.n) }
                             }
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let marca {
-                                Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
-                                    .buttonStyle(.plain)
-                                    .help(marca.hasPrefix("forma:") ? "Seleccionar en Excel la forma «\(marca.dropFirst(6))»"
-                                          : "Seleccionar en Excel: \(marca.replacingOccurrences(of: " ", with: ", "))")
-                            } else {
-                                fila
-                            }
-                            if let propuesta {
-                                if taller.propuestaAplicada(p.n, propuesta) {
-                                    Label("Aplicada", systemImage: "checkmark.circle.fill")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Color.green)
-                                        .padding(.leading, 16)
-                                } else {
-                                    Button { taller.aplicarPropuesta(p.n, propuesta) } label: {
-                                        Label("Aplicar", systemImage: "checkmark.circle")
-                                            .font(.system(size: 11, weight: .semibold))
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(.red)
-                                    .controlSize(.small)
-                                    .padding(.leading, 16)
-                                    .disabled(taller.enCurso != nil)
-                                    .help("Hace el cambio propuesto en una versión nueva (⌘← para quitarlo)")
-                                }
-                            }
+                            .padding(.top, 4)
+                        } label: {
+                            Text(verCambios ? "Ocultar los \(cambios.count) cambios" : "Ver los \(cambios.count) cambios")
+                                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(colorVersiones)
+                                .onTapGesture { verCambios.toggle() }
                         }
                     }
                 }
@@ -1952,30 +2056,7 @@ struct TarjetaTerminar: View {
             if !taller.comparacion.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     Rotulo("Comparación con el original (versión \(taller.actual), lo guardado)")
-                    ForEach(taller.comparacion, id: \.self) { entera in
-                        // Con marca (diana): al pulsar, Excel selecciona las celdas o la forma del cambio
-                        let (linea, marca) = partirMarca(entera)
-                        let aviso = linea.hasPrefix("Aviso")
-                        let cambio = linea.hasPrefix("Cambio")
-                        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: aviso ? "exclamationmark.triangle.fill" : cambio ? "arrow.left.arrow.right" : "circle.fill")
-                                .font(.system(size: aviso || cambio ? 10 : 4))
-                                .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
-                            TextoAviso(linea: linea, aviso: aviso)
-                            if marca != nil {
-                                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
-                            }
-                        }
-                        if let marca {
-                            Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
-                                .buttonStyle(.plain)
-                                .help(marca.hasPrefix("forma:") ? "Seleccionar en Excel la forma «\(marca.dropFirst(6))»"
-                                      : "Seleccionar en Excel: \(marca.replacingOccurrences(of: " ", with: ", "))")
-                        } else {
-                            fila.textSelection(.enabled)
-                        }
-                    }
+                    ForEach(taller.comparacion, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: color) }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2020,6 +2101,9 @@ struct Accion: View {
     let color: Color
     var principal = false
     var marca: String?
+    /// Avisos del paso (globo rojo «⚠ N»); al pulsar el globo, `verAvisos` (ir a la versión de ese paso)
+    var avisos = 0
+    var verAvisos: (() -> Void)? = nil
     let hacer: () -> Void
     @State private var encima = false
     @Environment(\.isEnabled) private var activa
@@ -2038,6 +2122,15 @@ struct Accion: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 2)
+                if avisos > 0 {
+                    Button { verAvisos?() } label: {
+                        Text("⚠ \(avisos)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.red))
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(avisos) aviso\(avisos == 1 ? "" : "s") en este paso: pulsa para ir a su versión y verlos en «Cambios de la versión»")
+                }
                 if let marca { Image(systemName: marca).foregroundStyle(color) }
             }
             .padding(6)
@@ -2140,7 +2233,7 @@ struct Consola: View {
                                 // Los avisos con marca se pulsan: Excel selecciona sus celdas o su forma
                                 let (linea, marca) = partirMarca(entera)
                                 let texto = Text(linea.isEmpty ? AttributedString(" ") : conResaltes(linea))
-                                    .font(.system(size: 11.5, weight: linea.hasPrefix("• Aviso") ? .bold : .regular, design: .monospaced))
+                                    .font(.system(size: 11.5, weight: linea.hasPrefix("• Aviso") || linea.hasPrefix("⚠") ? .bold : .regular, design: .monospaced))
                                     .foregroundStyle(color(linea))
                                 if let marca {
                                     Button { taller.verEnExcel(marca) } label: {
@@ -2152,7 +2245,7 @@ struct Consola: View {
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .help("Pulsa para verlo seleccionado en Excel")
+                                    .help(marca.hasPrefix("version:") ? "Pulsa para ir a esa versión y ver sus cambios y avisos" : "Pulsa para verlo seleccionado en Excel")
                                 } else {
                                     texto.frame(maxWidth: .infinity, alignment: .leading)
                                 }
@@ -2186,7 +2279,7 @@ struct Consola: View {
     }
 
     func color(_ linea: String) -> Color {
-        if linea.hasPrefix("Error") || linea.hasPrefix("• Aviso") { return .red }
+        if linea.hasPrefix("Error") || linea.hasPrefix("• Aviso") || linea.hasPrefix("⚠") { return .red }
         if linea.contains("⚠") { return .orange }
         return .primary
     }

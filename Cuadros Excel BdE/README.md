@@ -46,6 +46,18 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
   «C1»: B9 «96» → «84», B10 …») se enseñan con su encabezado y, debajo, una entrada por línea (`partirLista`,
   petición del usuario, 2026-11-18): se parte por «; » o por «, » antes de una celda, nunca dentro de «…», ⟪…⟫ ni
   paréntesis; sin encabezado claro o con una sola entrada, de corrido.
+- **Sistema de avisos como el de Gráficos Excel BdE** (petición del usuario, 2026-12-02). Un aviso es toda línea
+  del motor que empieza por «Aviso»: algo que la app ha cambiado, no ha podido hacer o pide revisar a mano.
+  - Cabecera: botón rojo «N avisos en esta maquetación» (todas las versiones hasta la elegida); al pulsarlo, la
+    lista con su paso, su diana y, si la tienen, su botón «Aplicar».
+  - Cada paso y herramienta lleva un globo rojo «⚠ N» con los avisos de la última vez que se hizo; al pulsarlo, la
+    app va a esa versión.
+  - «Cambios de la versión»: los avisos siempre a la vista («Sin avisos» en verde si no hay) y los cambios plegados
+    («Ver los N cambios»).
+  - Actividad: una sola línea por paso, «⚠ N cambios · M avisos → ver «Cambios de la versión n»», que se pulsa para
+    ir a esa versión; la comparación, «⚠ N avisos de la comparación».
+  - Misma fila en todas partes (`FilaDetalle`): ⚠ rojo en los avisos, ⇄ naranja en los cambios de la comparación,
+    diana con marca.
 
 ## Pasos (se construyen y aprueban uno a uno)
 
