@@ -58,6 +58,18 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
     ir a esa versión; la comparación, «⚠ N avisos de la comparación».
   - Misma fila en todas partes (`FilaDetalle`): ⚠ rojo en los avisos, ⇄ naranja en los cambios de la comparación,
     diana con marca.
+  - **Qué es aviso en el motor** (mismo criterio que Gráficos, 2026-12-02): todo lo que mueve, separa, oculta o quita
+    algo del autor, o cambia sus palabras, sus cifras o sus saltos de línea, y lo que no queda como el modelo. Así:
+    textos separados del título o pasados de celdas a cuadros de texto (encima, FUENTE debajo), textos sin tocar
+    (fuera de la retícula o que no sé qué son), «FUENTE» → «FUENTES», textos de FUENTES y de las celdas cambiados como
+    los publicados, cifras sin «(p)», decimales escritos como texto, saltos de línea quitados o puestos, textos de
+    cabecera bajados o unidos, otra tabla debajo oculta, columnas fuera del cuadro, la segunda tablita movida, el
+    cuadro que no cabe en altura, líneas y fondos del autor quitados (paso 4) y, al igualar, anchos sin igualar,
+    filas más altas o líneas distintas que el modelo y cifras copiadas del otro idioma.
+    **No** son aviso: el formato de la guía (letra, colores, líneas, anchos, altos, alineación), los retoques
+    tipográficos (espacios, comillas, «%», cursivas, asteriscos, guion → raya), las columnas y filas vacías que se
+    ocultan y las columnas ocultas del autor, que no se tocan. Comprobado con 14 cuadros de las cinco publicaciones:
+    los Excel salen idénticos, solo cambian los textos del detalle.
 
 ## Pasos (se construyen y aprueban uno a uno)
 

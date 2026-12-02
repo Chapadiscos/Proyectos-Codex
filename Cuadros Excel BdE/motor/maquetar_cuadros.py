@@ -850,7 +850,7 @@ def maquetar_fuentes(ancla, idioma, pub=None):
                    lambda m: m.group(1) + xml + m.group(3), ancla, count=1, flags=re.S)
 
     if cuenta.get("textos"):
-        notas.append(f"textos como los publicados ({cuenta['textos']})")
+        notas.append(f"Aviso: FUENTES: textos cambiados como los publicados ({cuenta['textos']})")
     if cuenta.get("cursivas"):
         notas.append(f"en cursiva, como los publicados: {', '.join(pub['cursivas_notas'])} ({cuenta['cursivas']})")
     notas.append(", ".join(f"«{r}»" for r in rotulos) + " en mayúsculas")
@@ -1424,7 +1424,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
     sig = max([int(i) for i in re.findall(r'<xdr:cNvPr\s+id="(\d+)"', dibujo)] or [0]) + 1
     partes, separado = separar_cuadro_y_titulo(list(partes_dibujo(dibujo)), sig)
     if separado:
-        detalle.append(f"«{separado}» iba en el mismo cuadro que el título: separado en su propio cuadro")
+        detalle.append(f"Aviso: «{separado}» iba en el mismo cuadro que el título: separado en su propio cuadro")
 
     # Qué es cada texto, por su contenido y su sitio
     tipos = {}
@@ -1504,7 +1504,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
             pasadas.append(f"{ref(c, f)} «{t[:40]}»")
         if pasadas:
             cambios_hoja[ruta_hoja] = hoja_xml.encode("utf-8")
-            detalle.append("Textos del autor en celdas encima del cuadro, pasados a cuadros de texto (como en el Informe "
+            detalle.append("Aviso: textos del autor en celdas encima del cuadro, pasados a cuadros de texto (como en el Informe "
                            "Anual) y vaciadas sus celdas: " + "; ".join(pasadas))
 
     # FUENTE y notas escritas en celdas bajo el cuadro (Memoria 3.2: A22 «FUENTE: …», A23 «(*)…», A24 «(a)…»): pasan
@@ -1556,7 +1556,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                                   lambda m: "<c r=\"" + ref(c, f) + "\"" + re.sub(r'\st="\w+"', "", m.group(1)) + "/>",
                                   hoja_xml, count=1, flags=re.S)
             cambios_hoja[ruta_hoja] = hoja_xml.encode("utf-8")
-            detalle.append("FUENTE y notas del autor en celdas bajo el cuadro, pasadas al cuadro de texto de FUENTES (como "
+            detalle.append("Aviso: FUENTE y notas del autor en celdas bajo el cuadro, pasadas al cuadro de texto de FUENTES (como "
                            "en los demás cuadros) y vaciadas sus celdas: " + ", ".join(ref(c, f) for c, f in tomadas)
                            + marca(forma="FUENTES"))
 
@@ -1567,7 +1567,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
         a = partes[k]
         corto = html.unescape(texto_forma(a)).replace("\n", " / ")[:70]
         if tipo == "fuera":
-            detalle.append(f"Sin tocar, fuera de la retícula: «{corto}»")
+            detalle.append(f"Aviso: sin tocar, fuera de la retícula: «{corto}»" + marca(forma=nombre_forma(a)))
             continue
         if tipo == "copia_fuentes":
             detalle.append(f"Aviso: hay otro cuadro de FUENTES del autor, con menos texto: sin tocar (¿una copia vieja?): «{corto}»"
@@ -1585,7 +1585,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                 cambiado = recasar_xml(a, todo, bien)
                 if cambiado:
                     a = cambiado
-                    detalle.append(f"«{corto}» → «{bien.split(chr(10))[0].strip()}» (siempre «{bien.strip().split()[0]}»)")
+                    detalle.append(f"Aviso: «{corto}» → «{bien.split(chr(10))[0].strip()}» (siempre «{bien.strip().split()[0]}»)" + marca(forma=nombre_forma(a)))
         elif tipo == "titulo":
             # El país del título, el del archivo (LATAM/Indicadores: el original de México traía «Colombia: …» y el de
             # República Dominicana «La República Dominicana: …»; los PDF, bien)
@@ -1627,7 +1627,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
             a = fijar_letra(a, 600, ROBOTO_LIGHT)
             detalle.append(f"Unidades «{corto}»: Roboto Light 6 pt, donde las dejó el autor")
         else:
-            detalle.append(f"Sin tocar (no sé qué texto es): «{corto}»")
+            detalle.append(f"Aviso: sin tocar (no sé qué texto es): «{corto}»" + marca(forma=nombre_forma(a)))
             continue
         if tipo != "cuadro":
             a, hechos_c = corregir_forma(a, estado.get("idioma", "es"))
@@ -2881,13 +2881,13 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             break
     detalle.insert(0, f"Cuadro en {ref(c1, f1)}:{ref(c2, f2)} ({f2 - f1 + 1} filas, {c2 - c1 + 1} columnas)")
     if encima_cab:
-        detalle.insert(1, "Texto encima de la cabecera, separado por filas ocultas, unido a ella: " + ", ".join(
+        detalle.insert(1, "Aviso: texto encima de la cabecera, separado por filas ocultas, unido a ella: " + ", ".join(
             f"{ref(*k)} «{todas[k]['texto'].strip()[:35]}»" for k in encima_cab) + marca([ref(*k) for k in encima_cab]))
     if bajadas:
-        detalle.insert(1, "Cabecera: textos combinados por el autor desde la fila de los grupos, bajados a la última fila de "
+        detalle.insert(1, "Aviso: cabecera: textos combinados por el autor desde la fila de los grupos, bajados a la última fila de "
                        "la cabecera, como el publicado: " + "; ".join(bajadas))
     if fuera_autor:
-        detalle.insert(1, "Columnas a la derecha de la retícula del autor, separadas por columnas vacías: fuera del cuadro, "
+        detalle.insert(1, "Aviso: columnas a la derecha de la retícula del autor, separadas por columnas vacías: fuera del cuadro, "
                        "sin tocar (como el publicado): " + ", ".join(ref(c, 1)[:-1] for c in fuera_autor)
                        + marca([ref(c, f1) for c in fuera_autor]))
     detalle[1:1] = cabecera_formas
@@ -2908,7 +2908,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     filas_otra = set()
     if len({f for _, f in abajo}) >= 3 and len({c for c, _ in abajo}) >= 3:
         filas_otra = set(range(min(f for _, f in abajo), max(f for _, f in abajo) + 1))
-        detalle.append(f"Otra tabla del autor debajo del cuadro (filas {min(filas_otra)}-{max(filas_otra)}): filas ocultas, "
+        detalle.append(f"Aviso: otra tabla del autor debajo del cuadro (filas {min(filas_otra)}-{max(filas_otra)}): filas ocultas, "
                        "sin borrar nada (el publicado la quitó)" + marca([ref(c, f) for c, f in abajo]))
         fuera = [k for k in fuera if k not in abajo]
     if fuera:
@@ -3610,7 +3610,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     nuevos_textos, lineas, cambios_txt, porcentajes, correcciones, saltos, sangrados, propuestas = {}, {}, [], [], [], [], [], []
     juntadas = []
     sangrar_ricos, ricos_sin_tocar, asteriscos, decimales = {}, [], [], []
-    cambios_pub, cursivas, sin_p = [], {}, []
+    cambios_pub, cursivas, sin_p, rayas = [], {}, [], []
 
     def textos_es(t):
         """Reglas de texto del idioma del cuadro. En castellano, «3%(± 1 pp)» → «3 % (± 1 pp)» y las sustituciones de
@@ -3652,6 +3652,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             # Guion suelto sin dato, raya («-» → «—», Pe_03, como el PDF)
             if pub.get("raya_sin_dato") and not x["numero"] and t.strip() in ("-", "–", "_") and f > fin_cab:
                 nuevos_textos[(c, f)] = t = "—"
+                rayas.append(ref(c, f))
                 x = dict(x, texto=t)
             if es_cifra(x) and f > fin_cab:
                 lineas[(c, f)] = 1
@@ -3801,22 +3802,26 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             if t.strip() and patron.search(t) and indice_rico(x, compartidos) is None and not x["numero"]:
                 nuevos_textos[(c_, f)] = t
                 cursivas[(c_, f)] = patron
+    # Cambian palabras o cifras del autor: avisos (como en Gráficos Excel BdE, 2026-12-02), no en «Textos:»
     if sin_p:
-        cambios_txt.append("cifras sin «(p)», como los PDF (la marca, en la cabecera de la tablita de arriba): " + ", ".join(sin_p[:8]))
+        detalle.append("Aviso: cifras sin «(p)», como los PDF (la marca, en la cabecera de la tablita de arriba): "
+                       + ", ".join(sin_p[:8]) + ("…" if len(sin_p) > 8 else "") + marca(sin_p))
     if cambios_pub:
-        cambios_txt.append("textos como los publicados: " + "; ".join(cambios_pub[:6]) + ("…" if len(cambios_pub) > 6 else ""))
+        detalle.append("Aviso: textos cambiados como los publicados: " + "; ".join(cambios_pub[:6]) + ("…" if len(cambios_pub) > 6 else ""))
     if cursivas:
         cambios_txt.append("en cursiva, como los publicados: " + ", ".join(f"{ref(*k)} «{nuevos_textos[k].strip()[:25]}»" for k in sorted(cursivas)))
+    if rayas:
+        cambios_txt.append(f"guion sin dato → raya «—» ({len(rayas)} celda{'s' if len(rayas) > 1 else ''})")
     if asteriscos:
         cambios_txt.append(f"asteriscos de significatividad pegados a la cifra («0,237 ***» → «0,237***», {len(asteriscos)} celda{'s' if len(asteriscos) > 1 else ''})")
     if ricos_sin_tocar:
         detalle.append("Aviso: celdas con formato en el texto (superíndices, cursivas…) sin corregir para no perderlo; "
                        "corrígelas a mano: " + "; ".join(ricos_sin_tocar[:6]) + marca([r.split(" ", 1)[0] for r in ricos_sin_tocar]))
     if juntadas:
-        detalle.append("Cabecera: salto de línea del autor quitado, el texto cabe en una línea: " + "; ".join(juntadas[:6])
+        detalle.append("Aviso: salto de línea del autor quitado, el texto cabe en una línea: " + "; ".join(juntadas[:6])
                        + marca([j.split(" ", 1)[0] for j in juntadas]))
     if saltos:
-        detalle.append("Cabecera en 2 líneas, con el salto por una frase (como los publicados): " + "; ".join(saltos[:6]))
+        detalle.append("Aviso: cabecera en 2 líneas, con un salto de línea por una frase (como los publicados): " + "; ".join(saltos[:6]))
     if sangrados:
         de_bloque = [ref(primera, f) for f in sin_sangria]
         detalle.append(f"Aviso (corrección ortotipográfica): sangría con espacios ({', '.join(f'{SANGRIA * n} espacios' for n in sorted(set(nivel_de.values())) or [1])} "
@@ -3839,7 +3844,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                        + (f" y {len(correcciones) - 10} más" if len(correcciones) > 10 else "")
                        + marca([l.split(" ", 1)[0] for l in correcciones]))
     if decimales:
-        detalle.append(f"Decimales escritos como texto, con coma y el cero delante: «(.0002)» → «(0,0002)» ({len(decimales)} "
+        detalle.append(f"Aviso: decimales escritos como texto, con coma y el cero delante: «(.0002)» → «(0,0002)» ({len(decimales)} "
                        f"celda{'s' if len(decimales) > 1 else ''}, como el publicado del DO26XX_02)" + marca(decimales))
     if porcentajes:
         cambios_txt.append(f"espacio que no parte línea antes de «%» ({len(porcentajes)} celda{'s' if len(porcentajes) > 1 else ''})")
@@ -3914,7 +3919,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                        + f"), conceptos a la izquierda y años y valores centrados, letra de {CUERPO_CELDA:g} pt".replace(".", ",")
                        + "; línea bajo el año y entre filas, cada tablita en su ancho; a 4 mm de la tabla")
         if bloque["movidas"]:
-            detalle.append("Bloque de arriba: la segunda tablita empezaba en la primera columna de datos y quedaba pegada a la "
+            detalle.append("Aviso: bloque de arriba: la segunda tablita empezaba en la primera columna de datos y quedaba pegada a la "
                            "otra; sus conceptos, una columna de datos a la derecha, como en el PDF publicado ("
                            + ", ".join(bloque["movidas"]) + ")")
     # Filas con puntos o flechas dibujados (Economía Latinoamericana 04): 21 pt, como el publicado, con aire para ellos
@@ -3945,7 +3950,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     if total_altos > alto_util > 0:
         unidad = max(1.5 * CUERPO_CELDA, math.floor(ALTOS_FILA[1] * alto_util / total_altos * 4) / 4)
         altos = {f: round(h * unidad / ALTOS_FILA[1] * 4) / 4 for f, h in altos.items()}
-        detalle.append(f"El cuadro no cabe en la altura de la retícula ({total_altos:g} pt de filas y caben {alto_util:.0f}): "
+        detalle.append(f"Aviso: el cuadro no cabe en la altura de la retícula ({total_altos:g} pt de filas y caben {alto_util:.0f}): "
                        f"filas de {unidad:g} pt por línea en vez de {ALTOS_FILA[1]}".replace(".", ",")
                        + ("" if unidad > 1.5 * CUERPO_CELDA else " (el mínimo, 1,5 veces la letra" + (": valora bajar la letra)" if CUERPO_CELDA > 6 else ")")))
     cuenta = Counter(altos.values())
@@ -4730,7 +4735,7 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         nuevos[k] = estilos.variante(estilo(*k), relleno="", borde={})
     if sueltas:
         columnas_s = sorted({c for c, _ in sueltas})
-        detalle.append("Quitadas líneas y fondos sueltos del autor a la derecha del cuadro (columnas "
+        detalle.append("Aviso: quitadas líneas y fondos sueltos del autor a la derecha del cuadro (columnas "
                        + ", ".join(ref(c, 1)[:-1] for c in columnas_s) + ")")
     # …y encima del cuadro (entre la pastilla y la cabecera) y en las columnas ocultas (publicado 3.3: el autor
     # dejó líneas azules en la fila 2 y en las separaciones)
@@ -4754,10 +4759,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     for k in encima + ocultas + debajo:
         nuevos[k] = estilos.variante(estilo(*k), relleno="", borde={})
     if encima:
-        detalle.append("Quitadas líneas y fondos sueltos del autor encima del cuadro (fila"
+        detalle.append("Aviso: quitadas líneas y fondos sueltos del autor encima del cuadro (fila"
                        + ("s " if len({f for _, f in encima}) > 1 else " ") + ", ".join(str(f) for f in sorted({f for _, f in encima})) + ")")
     if debajo:
-        detalle.append("Quitadas líneas y fondos sueltos del autor debajo del cuadro (fila"
+        detalle.append("Aviso: quitadas líneas y fondos sueltos del autor debajo del cuadro (fila"
                        + ("s " if len({f for _, f in debajo}) > 1 else " ") + ", ".join(str(f) for f in sorted({f for _, f in debajo})) + ")"
                        + marca([ref(*min(debajo, key=lambda k: (k[1], k[0])))]))
     hoja_xml = con_estilo(hoja_xml, nuevos)
@@ -6142,7 +6147,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
     nuevos_anchos = {}
     mismas_columnas = len(et["solo_bloque"]) == len(em["solo_bloque"]) and len(et["datos"]) == len(em["datos"])
     if not mismas_columnas:
-        detalle.append("Anchos: los de la app (este cuadro no tiene las mismas columnas que el modelo: "
+        detalle.append("Aviso: anchos sin igualar, los de la app (este cuadro no tiene las mismas columnas que el modelo: "
                        f"{len(et['datos'])} de datos y {len(et['solo_bloque'])} solo del bloque de arriba aquí; "
                        f"{len(em['datos'])} y {len(em['solo_bloque'])} en el modelo)")
     for ct, cm in (cols.items() if mismas_columnas else []):
@@ -6162,7 +6167,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
         for c in datos_t:
             nuevos_anchos[c] = ancho_comun(max(MULTIPLO_PT, pt_de(nuevos_anchos[c], mdw) - quita), mdw, digito_windows(est.xml))
         total_t = sum(pt_de(nuevos_anchos[c], mdw) if c in nuevos_anchos else pt_de(ancho_t(c), mdw) for c in et["vis"])
-        detalle.append(f"Hueco entre las tablitas de arriba que el modelo no tiene ({', '.join(ref(c, 1)[:-1] for c in huecos_t)}): "
+        detalle.append(f"Aviso: hueco entre las tablitas de arriba que el modelo no tiene ({', '.join(ref(c, 1)[:-1] for c in huecos_t)}): "
                        f"las columnas de datos, {quita} pt más estrechas que en el modelo")
     if abs(total_m - total_t) >= 1 and et["primera"] in nuevos_anchos:
         pt_primera = pt_de(nuevos_anchos[et["primera"]], mdw) + total_m - total_t
@@ -6191,7 +6196,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
     for ft in mas_altas:
         altos[ft] = round(altos_v[0].get(ft - 1, altos_v[1]) / EMU_PT, 2)
     if mas_altas:
-        detalle.append("Filas más altas que en el modelo, con su alto (el texto pide más líneas): "
+        detalle.append("Aviso: filas más altas que en el modelo, con su alto (el texto pide más líneas): "
                        + ", ".join(f"«{todas_t.get((et['primera'], f), {}).get('texto', '').strip()[:30]}»" for f in mas_altas[:6])
                        + marca([ref(et["primera"], f) for f in mas_altas]))
     # Las filas sin pareja (Br_01: «CDS Petrobras», que Arg_01 no tiene) con el alto normal del modelo si la app las
@@ -6292,7 +6297,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
                        + ", ".join(f"«{todas_t.get((et['primera'], f), {}).get('texto', '').strip()[:30]}»" for f in sin_pareja[:6])
                        + ("…" if len(sin_pareja) > 6 else "") + marca([ref(et["primera"], f) for f in sin_pareja]))
     if otra_vecina:
-        detalle.append("Con las líneas que puso la app (debajo hay otra fila que en el modelo): "
+        detalle.append("Aviso: con las líneas que puso la app, no las del modelo (debajo hay otra fila que en el modelo): "
                        + ", ".join(f"«{todas_t.get((et['primera'], f), {}).get('texto', '').strip()[:30]}»" for f in sorted(otra_vecina)[:6])
                        + marca([ref(et["primera"], f) for f in sorted(otra_vecina)]))
     for a_ in avisos:
@@ -6514,7 +6519,7 @@ def igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est,
         cambiados = sorted((k for k in set(huella) | set(huella_antes) if huella.get(k) != huella_antes.get(k)),
                            key=lambda k: (k.startswith("@"), k))
     if cifras_copiadas:
-        detalle.append(f"Cifras copiadas del otro idioma ({len(cifras_copiadas)}): " + ", ".join(cifras_copiadas[:10])
+        detalle.append(f"Aviso: cifras copiadas del otro idioma ({len(cifras_copiadas)}): " + ", ".join(cifras_copiadas[:10])
                        + ("…" if len(cifras_copiadas) > 10 else "") + marca(cifras_copiadas))
     if cifras_formula:
         detalle.append(f"Aviso: cifras distintas del otro idioma en celdas con fórmula, sin tocar ({len(cifras_formula)}): "
@@ -6695,9 +6700,15 @@ def traduccion(trabajo, pid=None, ruta_modelo=None):
     if cambiadas:
         sst = re.sub(r'(<sst\b[^>]*>).*(</sst>)', lambda q: q.group(1) + "".join(sis) + q.group(2), sst, count=1, flags=re.S)
         sst = re.sub(r'\buniqueCount="\d+"', f'uniqueCount="{len(sis)}"', sst, count=1)
+        sin_saltos = [c_ for c_ in cambiadas if "sin el salto de línea" in c_]
+        reglas = [c_ for c_ in cambiadas if c_ not in sin_saltos]
+        det_ = ([f"Reglas de texto del {'castellano' if lengua == 'es' else 'inglés'} ({len(reglas)}): " + "; ".join(reglas[:8])
+                 + ("…" if len(reglas) > 8 else "")] if reglas else [])
+        if sin_saltos:
+            det_.append(f"Aviso: salto de línea del autor quitado en la primera columna (sin él ocupa menos líneas, {len(sin_saltos)}): "
+                        + ", ".join(c_.split(" ", 1)[0] for c_ in sin_saltos) + marca([c_.split(" ", 1)[0] for c_ in sin_saltos]))
         nuevo_paso(trabajo, TEXTOS_DEL_IDIOMA, {ruta_hoja: hoja_xml.encode("utf-8"), "xl/sharedStrings.xml": sst.encode("utf-8")},
-                   [f"Reglas de texto del {'castellano' if lengua == 'es' else 'inglés'} ({len(cambiadas)}): " + "; ".join(cambiadas[:8])
-                    + ("…" if len(cambiadas) > 8 else "")], cuadro_t)
+                   det_, cuadro_t)
         estado = leer_estado(trabajo)
     # 2. Celda a celda, el aspecto del modelo
     base = pasos / estado["pasos"][estado["actual"]]["archivo"]
