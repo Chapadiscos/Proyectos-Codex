@@ -993,7 +993,9 @@ def en_minuscula(texto, idioma="es"):
             nueva = parte
         elif limpia in siglas or limpia.replace(".", "") in siglas or any(c.isdigit() for c in limpia) or (limpia and ROMANOS.match(limpia)) \
                 or sin_vocales(limpia) \
+                or re.fullmatch(r"[A-Z][+\-]", limpia) or (re.fullmatch(r"[A-Z]", limpia) and "/" in texto) \
                 or re.fullmatch(r"[A-ZÁÉÍÓÚÑ]+(?:[&+][A-ZÁÉÍÓÚÑ]+)+", limpia):
+            # (una letra mayúscula suelta, con o sin «+»/«-»: la nota de un rating, «A2 / A», «A3 / A-»; G3 de LATAM)
             # (siglas con «&» o «+», «S&P», «I+D»: se dejan; antes «S&P 500» → «S&p 500», G_IA2025_1.13)
             escrita = SIGLAS_ESCRITAS.get(limpia, limpia)
             if mayuscula and escrita[:1].islower():
@@ -1330,6 +1332,9 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret):
         elif "grafico" not in vistos and RE_GRAFICO.match(texto):
             vistos.add("grafico")
             tipos[i] = ("grafico", None)
+        elif NOTA_LETRA.match(html.unescape(texto)) and graficos and y >= max(g[1] + g[3] for _, g in graficos) - 5 * 36000:
+            # Las notas («a. …», «b. …») en su propio cuadro, debajo de los gráficos (G4 cont de LATAM): van con FUENTES
+            tipos[i] = ("notas", None)
         elif RE_PANEL.match(texto) or RE_SUBPANEL.match(texto):
             # Numerado: título de panel, aunque el autor lo ponga donde iría el título (gráficos sin título)
             tipos[i] = ("panel", None)
@@ -1489,8 +1494,8 @@ def textos(z, estado):
             final = FINAL_TITULO.search(html.unescape(texto))
             if final:
                 detalle.append(f"  «{final.group(0).strip()}» al final del título, en Roboto Regular")
-        elif tipo == "fuentes":
-            a, notas = maquetar_fuentes(a, estado["idioma"])
+        elif tipo in ("fuentes", "notas"):
+            a, notas = maquetar_fuentes(a, estado["idioma"], solo_notas=(tipo == "notas"))
             detalle.append(f"Fuentes «{corto}»: Roboto Light 7 pt" + "".join(f"; {n}" for n in notas if not n.startswith("Aviso")))
             detalle += [n for n in notas if n.startswith("Aviso")]
         elif tipo == "unidades":
@@ -1503,8 +1508,9 @@ def textos(z, estado):
             detalle.append(f"Texto en el centro de la tarta «{corto}»: la cifra en Roboto Black 24 pt y, debajo, el texto "
                            "en Roboto Regular 7 pt, centrados")
         elif tipo == "interior":
-            a = fijar_letra(a, 700, ROBOTO)
-            detalle.append(f"Texto sobre el gráfico, a la derecha «{corto}»: Roboto Regular 7 pt, donde lo dejó el autor")
+            # (6 pt, como el interior del gráfico: petición del usuario, 2026-12-02, G4 cont de LATAM; antes 7)
+            a = fijar_letra(a, 600, ROBOTO)
+            detalle.append(f"Texto sobre el gráfico, a la derecha «{corto}»: Roboto Regular 6 pt, donde lo dejó el autor")
         else:
             a = fijar_letra(a, 800, ROBOTO)
             numero = numero_nuevo or numero_viejo
@@ -1772,6 +1778,10 @@ def textos_en_negro(xml):
         relleno = next((t for n, t in h if n in RELLENOS_TEXTO), None)
         if relleno and any(r in relleno for r in YA_NEGROS) and "<a:lumMod" not in relleno and "<a:lumOff" not in relleno:
             return m.group(0)
+        if relleno and relleno.startswith("<a:noFill"):
+            # Texto sin relleno: oculto a propósito por el autor (G3 de LATAM: las cifras 0-16 del eje, tapadas por
+            # los ratings de una serie oculta); se queda oculto (petición del usuario, 2026-12-02)
+            return m.group(0)
         if relleno or etiqueta == "rPr":
             if relleno:
                 c = re.search(r'<a:(srgbClr|schemeClr|sysClr|prstClr)\b[^>]*\b(?:val|lastClr)="([^"]+)"', relleno)
@@ -1949,7 +1959,7 @@ def fuentes_con_formulas(ancla, idioma):
     return ancla, notas
 
 
-def maquetar_fuentes(ancla, idioma):
+def maquetar_fuentes(ancla, idioma, solo_notas=False):
     """El marco de FUENTES con las reglas de «Gráficos Illus BdE»:
     - Rótulo FUENTE(S)/SOURCE(S)/NOTA(S) en mayúsculas y con dos puntos; en inglés, FUENTE → SOURCE.
       FUENTE(S)/SOURCE(S) en Roboto Medium y NOTA(S) en Light. Si la primera línea no lo tiene, «FUENTE:».
@@ -1958,6 +1968,7 @@ def maquetar_fuentes(ancla, idioma):
     - Una línea en blanco tras la fuente (salvo que siga una NOTA) y tras cada NOTA.
     Además, todo en Roboto Light 7 pt respetando el formato local del autor y, en castellano, comillas
     españolas y espacio (que no parte línea) entre la cifra y «%»; en inglés, «%» sin espacio."""
+    # (solo_notas: un cuadro que solo tiene las notas «a. …», sin rótulo FUENTE: no se le añade; G4 cont de LATAM)
     if "<mc:AlternateContent" in ancla or "oMath" in ancla:
         return fuentes_con_formulas(ancla, idioma)
     quitar = todo_negrita(ancla)
@@ -1998,7 +2009,7 @@ def maquetar_fuentes(ancla, idioma):
         texto = texto_de(linea)
         rpr = linea[0][0]
         r = ROTULO.match(texto)
-        if r or k == 0:
+        if r or (k == 0 and not (solo_notas and NOTA_LETRA.match(texto))):
             nombre = r.group(1).upper() if r else "FUENTE"
             if idioma == "en":
                 nombre = EN_INGLES.get(nombre, nombre)
@@ -2031,7 +2042,8 @@ def maquetar_fuentes(ancla, idioma):
     ancla = re.sub(r'(<a:lstStyle/>|<a:lstStyle>.*?</a:lstStyle>)(.*)(</xdr:txBody>)',
                    lambda m: m.group(1) + xml + m.group(3), ancla, count=1, flags=re.S)
 
-    notas.append(", ".join(f"«{r}»" for r in rotulos) + " en mayúsculas")
+    if rotulos:
+        notas.append(", ".join(f"«{r}»" for r in rotulos) + " en mayúsculas")
     if letras:
         notas.append(f"notas con letra y sangría de 8,5 pt ({letras})")
     if blancos:
@@ -2231,6 +2243,7 @@ MM = 72 / 25.4
 SUBIDA_GRAFICO = 0.5 * MM
 ENTRE_PANELES = 8.5 * MM
 HASTA_FUENTES = 5 * MM
+NOTAS_TRAS_FUENTES = 2 * MM   # de FUENTES a las notas que van en su propio cuadro (G4 cont de LATAM)
 
 
 
@@ -2500,9 +2513,17 @@ def ancho_numeros_eje(xml, medir):
     eje de valores a la izquierda que se vea (borrado o sin cifras), nada: el trazado empieza al principio de la
     columna (G_IA2025_3.6, cifras sobre las barras y eje borrado, 2026-11-26)."""
     izquierdos = [e for e in re.findall(r'<c:valAx>.*?</c:valAx>', xml, re.S) if '<c:axPos val="l"/>' in e]
+    # Etiquetas de una serie colocadas a la izquierda (G3 de LATAM: los ratings «Caa1 / CCC+» de una serie oculta, que
+    # hacen de eje): ocupan su sitio a la izquierda del trazado
+    etiquetas_izq = ancho_etiquetas_izquierda(xml, medir)
+    # Cifras invisibles (texto sin relleno, como las deja el autor tapadas por esas etiquetas): no ocupan
+    invisibles = all(re.search(r'<c:txPr>.*?<a:defRPr\b[^>]*>(?:<a:ln>.*?</a:ln>)?<a:noFill/>', e, re.S)
+                     for e in izquierdos) if izquierdos else False
+    if etiquetas_izq and (invisibles or not izquierdos):
+        return etiquetas_izq
     # Sin eje vertical a la izquierda, o ninguno con cifras: el trazado empieza al principio de la columna 1
     if all('<c:delete val="1"/>' in e or '<c:tickLblPos val="none"/>' in e for e in izquierdos):
-        return AIRE_TRAZADO_SIN_EJE
+        return etiquetas_izq or AIRE_TRAZADO_SIN_EJE
     # Con «Mostrar unidades» (miles…), los números como se ven (G_MemoriaSupervision_8.2 b: «320», no «313.500»;
     # el trazado empezaba 20 pt tarde)
     factor = next((factor_unidades(e) for e in izquierdos
@@ -2513,6 +2534,29 @@ def ancho_numeros_eje(xml, medir):
     mayor = f"{round(max(valores) * 1.1) if valores else 100:,}".replace(",", ".")
     # Excel deja unos 8 pt entre el número y el eje; si no caben, corre todo el trazado a la derecha
     return medir(("-" if negativos else "") + mayor, 7) + 8
+
+
+CUERPO_ETIQUETAS_DATOS = 6   # pt de las etiquetas de datos (paso 1)
+
+
+def ancho_etiquetas_izquierda(xml, medir):
+    """Lo que ocupan a la izquierda del trazado las etiquetas de datos colocadas a la izquierda («l») que enseñan un
+    texto de un rango de celdas o la categoría (pt), o 0."""
+    mayor = 0.0
+    for ser in re.findall(r'<c:ser>.*?</c:ser>', xml, re.S):
+        dl = re.search(r'<c:dLbls>.*?</c:dLbls>', ser, re.S)
+        if not dl or '<c:dLblPos val="l"/>' not in dl.group(0):
+            continue
+        textos = []
+        if 'showDataLabelsRange val="1"' in dl.group(0):
+            cache = re.search(r'<c15:dlblRangeCache>.*?</c15:dlblRangeCache>', ser, re.S)
+            textos = re.findall(r'<c:v>([^<]*)</c:v>', cache.group(0)) if cache else []
+        elif re.search(r'<c:showCatName val="1"/>', dl.group(0)):
+            textos = etiquetas_categorias(xml)
+        if textos:
+            mayor = max(mayor, max(medir(html.unescape(t), CUERPO_ETIQUETAS_DATOS) for t in textos))
+    # (márgenes de la etiqueta de Excel, 3 pt a cada lado, y algo de aire hasta el eje)
+    return mayor + 8 if mayor else 0
 
 
 def nombres_series(xml):
@@ -3385,6 +3429,7 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
 
     cambios, detalle = {}, []
     hay_tartas_lado, sale, filas_con_tarta, holgura_leyenda = False, 0, set(), float("inf")
+    cuadros_notas = []
     with zipfile.ZipFile(base) as z:
         ruta = dibujo_de_hoja(z, HOJA_GRAFICO)
         dibujo = z.read(ruta).decode("utf-8")
@@ -3411,6 +3456,8 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 titulo = i
             elif tipo == "fuentes":
                 fuentes = i
+            elif tipo == "notas":
+                cuadros_notas.append(i)
             elif tipo == "panel":
                 titulos_panel.append((caja(partes[i])[1], i))
         if not graficos:
@@ -4211,6 +4258,22 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 sale = (y * EMU_PT - t + caja(a)[3]) - (ret_c[1] + ret_c[3])
         else:
             detalle.append("Aviso: no encuentro FUENTES")
+        # Las notas en su propio cuadro: debajo de FUENTES (o donde iría FUENTES), a lo ancho y con el alto de su texto
+        y_n = ((caja(partes[fuentes])[1] + caja(partes[fuentes])[3]) / EMU_PT + NOTAS_TRAS_FUENTES
+               if fuentes is not None else fondo + HASTA_FUENTES)
+        for i_n in sorted(cuadros_notas, key=lambda k: caja(partes[k])[1]):
+            a = partes[i_n]
+            l, t, r, b = margenes(a)
+            anchura = ancho_util / EMU_PT
+            # (las líneas en blanco entre notas también ocupan; y Excel escribe algo más ancho que la suma de las letras)
+            medir_excel = lambda t_, sz_: medir(t_, sz_) * TEXTO_EXCEL_MAS_ANCHO
+            lineas_n = sum(len(partir_lineas(html.unescape(texto_de(lin)), anchura - SANGRIA_NOTA / EMU_PT, 7, medir_excel))
+                           if texto_de(lin).strip() else 1 for lin in lineas_de(a)) or 1
+            alto_n = t + b + round((lineas_n * 7 * INTERLINEA + 2) * EMU_PT)
+            partes[i_n] = colocar(a, x1 - l, round(y_n * EMU_PT) - t, ancho_util + l + r, alto_n)
+            detalle.append((f"Notas «{recortar(texto_forma(a))}» debajo de FUENTES, a {y_n / MM:.1f} mm, a lo ancho y con "
+                            f"{lineas_n} líneas de alto").replace(".", ",", 1))
+            y_n += alto_n / EMU_PT
         cambios[ruta] = "".join(partes).encode("utf-8")
     if ajustar and sale > 0 and hay_tartas_lado and filas_tarta > FILAS_TARTA_MINIMO:
         # No cabe en la retícula: los anillos, una fila más pequeños
@@ -5096,7 +5159,11 @@ def direccion_fechas(xml, eje, trazado, medir):
         # inclinar), como en el .ai del 1.1 y el 1.12
         if separacion is None or (not fijo and (base or "days") == "days"):
             separacion = float("inf")
-    if ancho <= separacion - HOLGURA_PT:
+    # Con el salto fijado por el autor en meses o años, Excel pone justo esas fechas: basta con algo de aire (G4 cont de
+    # LATAM, 4.e: «ene-02» de 23,3 pt cada 2 años en 25 pt, en horizontal en el .ai; el IA 2.3, sin aire, sigue en vertical)
+    holgura = (HOLGURA_FECHAS_FIJAS if tipo == "dateAx" and fijo and re.search(r'<c:majorTimeUnit val="(months|years)"/>', texto_eje)
+               else HOLGURA_PT)
+    if ancho <= separacion - holgura:
         rot = rot_de(texto_eje)
         if rot == "0":
             return xml, None
@@ -6952,6 +7019,11 @@ def lineas_dibujadas(xml, prefijo):
             return f
         ln = re.search(r'<a:ln\b[^>]*/>|<a:ln\b.*?</a:ln>', sppr.group(0), re.S)
         actual = ln.group(0) if ln else ""
+        # Línea invisible del autor (sin trazo propio ni estilo, o con el trazo «sin relleno»): se queda invisible; si
+        # no, salía negra de 1 pt junto a las flechas del G4 cont de LATAM (petición del usuario, 2026-12-02)
+        con_estilo = re.search(r'<a:lnRef idx="[1-9]"', f) is not None
+        if (not ln and not con_estilo) or re.search(r'<a:ln\b[^>]*>\s*<a:noFill/>', actual):
+            return f
         if es_flecha(actual):
             nueva, que = linea_flecha(actual), "flecha"
         else:
@@ -9029,6 +9101,9 @@ def terminar(trabajo):
 
 CARPETAS_FUENTES = [Path.home() / "Library/Fonts", Path("/Library/Fonts"), Path("/System/Library/Fonts/Supplemental")]
 HOLGURA_PT = 5.0   # lo que Excel deja libre en cada hueco: si la palabra no cabe, agranda el trazado
+# aire entre fechas con el salto fijado por el autor, con el trazado que estima el paso 1: IA 2.3, 0,61 pt (vertical en su
+# .ai); G3 b, 1,18 pt, y G4 cont e, 1,47 pt (en horizontal en los .ai de LATAM)
+HOLGURA_FECHAS_FIJAS = 1.0
 HOLGURA_HORIZONTAL = 3.0   # lo justo para que Excel deje las categorías en horizontal sin saltarse ninguna (3.5)
 _medidores = {}
 
@@ -9279,6 +9354,7 @@ def info(archivo):
 # ---------------------------------------------------------------- igualar al modelo
 
 IGUAL_QUE_MODELO = "Igual que el modelo"
+RE_TEXTO_DE_MUESTRA = re.compile(r'\s*(Unidades|Units|X{3,}|x{3,})\s*$')
 # El modelo de cada grupo de LATAM Indicadores: el primer país de la publicación (petición del usuario, 2026-12-02:
 # Argentina para los países grandes)
 PREFERIDOS_MODELO = {"grandes": "Arg", "card": "Cos"}
@@ -9368,11 +9444,13 @@ def lado_libro(z):
             if ret and (x >= ret[0] + ret[2] - 10 * 36000 or y >= ret[1] + ret[3] - 10 * 36000):
                 continue
             textos_l.append({"donde": "hoja", "i": i, "caja": (x, y, w, h), "texto": texto_forma(a)})
-        else:
-            # Flechas, líneas y demás formas sin texto: se mueven con su panel
+        elif re.search(r'prst="(line|straightConnector1|bentConnector\d|curvedConnector\d)"', a):
+            # Flechas y líneas (no rectángulos, pastilla ni cuadros vacíos, que no se mueven)
             x, y, w, h = caja(a)
             if not ret or (x < ret[0] + ret[2] - 10 * 36000 and y < ret[1] + ret[3] - 10 * 36000):
-                sueltas.append({"i": i, "caja": (x, y, w, h)})
+                visible = bool(re.search(r'<a:ln\b', a) or re.search(r'<a:lnRef idx="[1-9]"', a)) \
+                    and not re.search(r'<a:ln\b[^>]*>\s*<a:noFill/>', a)
+                sueltas.append({"i": i, "caja": (x, y, w, h), "flecha": es_flecha(a), "visible": visible})
     graficos.sort(key=lambda g: (round(g["caja"][1] / (3 * 36000)), g["caja"][0]))
     for k, g in enumerate(graficos):
         if not g["formas"]:
@@ -9528,9 +9606,41 @@ def igualar_disposicion(xml, xml_m, n, detalle):
         detalle.append(f"Aviso: panel {n}: tiene leyenda y el del modelo no: se deja")
     elif leg_m and not leg:
         detalle.append(f"Aviso: panel {n}: el del modelo tiene leyenda y este no")
+    # El texto del eje horizontal (fechas o categorías): dirección y cuerpo del modelo (G3 de México: en el modelo,
+    # retocado a mano, las fechas del panel b van en horizontal; petición del usuario, 2026-12-02)
+    eje_h = lambda x: next((e for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', x, re.S)
+                            if re.search(r'<c:axPos val="[bt]"/>', e.group(0)) and '<c:delete val="1"/>' not in e.group(0)), None)
+    mio_e, suyo_e = eje_h(xml), eje_h(xml_m)
+    if mio_e and suyo_e and mio_e.group(1) == suyo_e.group(1):
+        rot_m = re.search(r'<a:bodyPr\b[^>]*\brot="(-?\d+)"', suyo_e.group(0))
+        sz_m = re.search(r'<c:txPr>.*?<a:defRPr\b[^>]*\bsz="(\d+)"', suyo_e.group(0), re.S)
+        nuevo = mio_e.group(0)
+        if rot_m:
+            nuevo = poner_rotacion(nuevo, rot_m.group(1))
+        if sz_m:
+            nuevo = re.sub(r'(<c:txPr>.*?</c:txPr>)', lambda t: fijar_letra(t.group(1), int(sz_m.group(1)), ROBOTO), nuevo,
+                           count=1, flags=re.S)
+        if nuevo != mio_e.group(0):
+            xml = xml.replace(mio_e.group(0), nuevo, 1)
+            hecho.append("etiquetas del eje horizontal" + (" (en horizontal)" if rot_m and rot_m.group(1) == "0" else
+                                                            " (en vertical)" if rot_m else ""))
     if hecho:
         detalle.append(f"Panel {n}: " + " y ".join([", ".join(hecho[:-1]), hecho[-1]] if len(hecho) > 1 else hecho) + " como en el modelo")
     return xml
+
+
+def mismo_anclaje(ancla, modelo):
+    """La forma `ancla` con el anclaje del `modelo` (su tipo de ancla, celdas o posición, medidas y giro), sin cambiar
+    lo demás de la forma."""
+    cabeza_m = re.match(r'(<xdr:(\w+)\b[^>]*>)(.*?)(?=<xdr:(?:sp|cxnSp|grpSp|pic|graphicFrame)\b)', modelo, re.S)
+    cabeza_a = re.match(r'(<xdr:(\w+)\b[^>]*>)(.*?)(?=<xdr:(?:sp|cxnSp|grpSp|pic|graphicFrame)\b)', ancla, re.S)
+    if not cabeza_m or not cabeza_a:
+        return ancla
+    cuerpo = ancla[cabeza_a.end():ancla.rindex(f"</xdr:{cabeza_a.group(2)}>")]
+    xfrm_m = re.search(r'<a:xfrm\b[^>]*>.*?</a:xfrm>', modelo[cabeza_m.end():], re.S)
+    if xfrm_m:
+        cuerpo = re.sub(r'<a:xfrm\b[^>]*>.*?</a:xfrm>', lambda _: xfrm_m.group(0), cuerpo, count=1, flags=re.S)
+    return cabeza_m.group(1) + cabeza_m.group(3) + cuerpo + f"</xdr:{cabeza_m.group(2)}>"
 
 
 def caja_rel_nueva(ancla, x0, y0, x1, y1):
@@ -9619,6 +9729,14 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
                 dx, dy = desplaza.get(t["panel"], (0, 0))
                 x, y, w, h = t["caja"][0] + dx, t["caja"][1] + dy, t["caja"][2], t["caja"][3]
                 detalle.append(f"Aviso: «{recortar(t['texto'])}» no está en el modelo: se mueve con su panel")
+            elif RE_TEXTO_DE_MUESTRA.match(t["texto"]):
+                # Texto de muestra del autor («Unidades» en el G3 de México; no está en el .ai): fuera
+                g = gs[t["g"]]
+                formas = formas_nuevas.get(t["g"], g["formas"])
+                formas_nuevas[t["g"]] = formas.replace(t["ancla"], "", 1)
+                detalle.append(f"Aviso: «{recortar(t['texto'])}» (dentro del panel {t['g'] + 1}) es un texto de muestra y no está en el "
+                               "modelo: quitado")
+                continue
             else:
                 detalle.append(f"Aviso: «{recortar(t['texto'])}» (dentro del panel {t['g'] + 1}) no está en el modelo: se queda en su sitio del gráfico")
                 continue
@@ -9656,12 +9774,45 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
             if nueva != t["ancla"]:
                 formas_nuevas[t["g"]] = formas.replace(t["ancla"], nueva, 1)
                 movidos += 1
+        # Flechas y formas sin texto: si el panel del modelo tiene las mismas, cada una en el sitio y con el tamaño de la
+        # suya (por orden de izquierda a derecha y de arriba abajo; petición del usuario, 2026-12-02, G4 cont); si no, con
+        # su panel
+        # Cada flecha visible del modelo, con la flecha visible de este panel más cercana (tras moverla con su panel)
+        por_panel = lambda lado, graficos: {k: [f for f in lado["sueltas"] if panel_de_texto(f["caja"], graficos) == k
+                                                and f["visible"]] for k in range(len(graficos))}
+        mias_p, suyas_p = por_panel(yo, gs), por_panel(el, gm)
+        destino_f = {}
+        for k, lista in mias_p.items():
+            dx, dy = desplaza.get(k, (0, 0))
+            libres = list(lista)
+            for m_f in suyas_p.get(pares_g.get(k), []):
+                cand = [f for f in libres if f["flecha"] == m_f["flecha"]]
+                if not cand:
+                    continue
+                f = min(cand, key=lambda f: math.hypot(f["caja"][0] + dx - m_f["caja"][0], f["caja"][1] + dy - m_f["caja"][1]))
+                libres.remove(f)
+                destino_f[f["i"]] = m_f
+        flechas_modelo = 0
         for f in yo["sueltas"]:
-            dx, dy = desplaza.get(panel_de_texto(f["caja"], gs), (0, 0))
-            if dx or dy:
-                x, y, w, h = f["caja"]
-                partes[f["i"]] = colocar(partes[f["i"]], x + dx, y + dy, w, h)
+            if f["i"] in destino_f:
+                # El anclaje de la flecha del modelo tal cual (celdas y medidas): calcularlo por el ancho de las
+                # columnas lo dejaba varios mm corrido (G4 cont de Brasil)
+                partes[f["i"]] = mismo_anclaje(partes[f["i"]], el["partes"][destino_f[f["i"]]["i"]])
+                flechas_modelo += 1
                 movidos += 1
+                continue
+            else:
+                k = panel_de_texto(f["caja"], gs)
+                dx, dy = desplaza.get(k, (0, 0))
+                x, y, w, h = f["caja"][0] + dx, f["caja"][1] + dy, f["caja"][2], f["caja"][3]
+                if f["visible"] and f["flecha"]:
+                    detalle.append((f"Aviso: una flecha del panel {k + 1} (a {f['caja'][0] / 36000:.1f} × {f['caja'][1] / 36000:.1f} mm) "
+                                    "no tiene pareja en el modelo: se mueve con su panel; si sobra, bórrala a mano").replace(".", ","))
+            if (x, y, w, h) != f["caja"]:
+                partes[f["i"]] = colocar(partes[f["i"]], x, y, w, h)
+                movidos += 1
+        if flechas_modelo:
+            detalle.append(f"{flechas_modelo} flecha(s) en el sitio de la suya en el modelo")
         for b in sorted(set(range(len(suyos))) - {b for _, b in pares_t}):
             detalle.append(f"Aviso: el modelo tiene «{recortar(suyos[b]['texto'])}» y este no")
         for i, (x, y, w, h) in nuevas_cajas.items():

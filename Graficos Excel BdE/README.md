@@ -132,7 +132,8 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
      por su texto; el título, el que empieza dentro de la pastilla; FUENTES, el que empieza por
      «FUENTE»/«SOURCE»; título de panel, el numerado («1 a», «1.a», «2.6.a»), aunque esté encima del gráfico;
      un texto suelto en la mitad de arriba de un gráfico (o hasta 2 mm por encima), a la izquierda, son
-     unidades (7 pt) y a la derecha, un texto sobre el gráfico (7 pt, se mueve con él, p. ej. «14%»); el resto,
+     unidades (7 pt) y a la derecha, un texto sobre el gráfico (6 pt como el interior, en todas las publicaciones,
+     decisión del usuario del 2026-12-02; antes 7 pt; se mueve con él, p. ej. «14%»); el resto,
      título de panel. Lo que queda fuera de la retícula (el «Más info») no se toca. Dentro del gráfico, los
      cuadros de texto del 20 % de arriba son unidades y el resto, interior.
    - Títulos de panel, en todos los gráficos y publicaciones (`dos_espacios_panel`): el número con letra
@@ -1006,6 +1007,30 @@ escrito, sin vínculo) y el título en el suyo, sin el separador «. », con avi
 - Líneas guía: si las etiquetas tienen activadas las de Excel (showLeaderLines, de c: o c15:), la app no dibuja las
   suyas (salían repetidas y cortas); el paso 4 ya no pasa a negro de 1 pt las «Línea guía» de la app (las tomaba por
   líneas divisorias del autor).
+
+### Ejes con texto oculto y etiquetas que hacen de eje (G3 de LATAM, 2026-12-02, petición del usuario)
+
+- Paso 1: un texto sin relleno (oculto a propósito por el autor; en el G3 b, las cifras 0-16 del eje vertical, que
+  tapan los ratings) se queda oculto: la norma de «textos en negro» no lo toca.
+- Paso 2: si las cifras del eje izquierdo son invisibles, lo que se reserva a la izquierda del trazado es lo que
+  miden las etiquetas de una serie colocadas a la izquierda (rango de celdas o categoría; los ratings «Caa1 /
+  CCC+» de la serie «RATING»), no las cifras.
+- Fechas del G3 b: en horizontal (ver G4 cont, más abajo).
+
+### G4 cont de LATAM: notas aparte, líneas invisibles y fechas (2026-12-02, petición del usuario)
+
+- Notas en su propio cuadro («a. …», «b. …», debajo de los gráficos): tipo «notas» (antes de la regla de títulos de
+  panel con letra). Paso 1: formato de FUENTES sin añadir «FUENTE:»; paso 2: debajo de FUENTES (2 mm), a lo ancho y con
+  el alto de su texto (líneas en blanco incluidas, texto de Excel un 6 % más ancho).
+- Paso 4: las líneas del autor invisibles (sin trazo ni estilo, o con el trazo sin relleno) se quedan invisibles; antes
+  salían negras de 1 pt junto a las flechas.
+- Fechas con el salto fijado por el autor en meses o años: en horizontal si queda 1 pt de aire (antes 5); IA 2.3
+  (0,61 pt) sigue en vertical; G3 b (1,18) y G4 cont e (1,47), en horizontal como en los .ai.
+- «Igualar al modelo», flechas: cada flecha visible del modelo con la más cercana del mismo panel, que toma el anclaje
+  del modelo tal cual (celdas y medidas; calcularlo por el ancho de las columnas la corría varios mm); las que no tienen
+  pareja se mueven con su panel, con aviso. Solo flechas y líneas: pastilla, rectángulos y cuadros vacíos no se mueven.
+- «Igualar al modelo» copia también la dirección y el cuerpo del eje horizontal y quita los textos de muestra
+  («Unidades»). Ratings: «A2 / A» no pasa a «A2 / a» (letra suelta con «/» o con «+»/«-»).
 
 ## Macros personales de Excel (Mac)
 
