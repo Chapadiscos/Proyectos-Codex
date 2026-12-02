@@ -565,6 +565,56 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
      Probado en Excel con una banda añadida al G_Trim_03 (no hay archivo de prueba con sombreados).
    - Pendiente: datos proyectados (fondo de otro color).
 
+### Línea del cero del autor (LATAM 6, 2026-12-02)
+
+Una serie de líneas con todos sus valores a 0, que cae entre los datos y parece la línea del cero (se llama «cero»,
+«zero», «0»… o es una línea de 1 pt o menos; `es_linea_cero`):
+
+- Si el eje horizontal ya pasa por el 0 (`eje_horizontal_en_cero`: cruza en el cero automático o en 0), sobra
+  (decisión del usuario): el paso 4 la oculta (`ocultar_linea_cero`: sin línea ni marcadores, fuera de la leyenda y
+  de la secuencia de colores; los datos no se tocan), con aviso. Antes el paso 5 la pintaba como una serie más (en
+  el 6 a, naranja con triángulos). Pasa también en los G4cont de Indicadores y en el Rec_IA2025_3.1_G2.
+- Si el eje horizontal no pasa por el 0, se trata como las de todo 100 o 50: línea base de la guía («Base 0»).
+
+### Varias líneas de referencia en un gráfico (LATAM 7, 2026-12-02)
+
+`linea_base_del_autor` (y `ocultar_lineas_cero`) convierten todas las series de referencia del gráfico, no solo la
+primera: en el 7 hay una de todo 100 por eje («cien», en el panel de la izquierda, y una sin nombre en el de la
+derecha); la segunda salía como una serie más (naranja con triángulos) y ahora es también la línea base gris.
+
+### Series del mismo nombre dentro de un gráfico (LATAM 7, 2026-12-02)
+
+- Paso 5: dentro de un mismo gráfico, la serie que se llama igual que otra anterior (y es del mismo tipo) lleva su
+  estilo, como ya pasaba entre paneles (`fijos`). En el 7, «Tipos de cambio» y «Bolsas» son un solo gráfico con
+  América Latina, Europa del Este y Asia en los dos y leyenda común: el de la derecha salía naranja, azul y morado.
+  Las «serie sin nombre» no se agrupan, salvo en bloques (`nombres_por_bloques`, LATAM 8): si las series del
+  gráfico forman bloques iguales de al menos dos (los que tienen nombre, con la misma secuencia; los demás, sin
+  ninguno), cada serie sin nombre lleva el estilo de la de su posición. En el 8 a, tres gráficos en uno con
+  2022…2026 y el del medio sin nombres; en el 8 b, América Latina, Resto de emergentes e Hyperscalers dos veces;
+  también el 9 b (EEUU y Euro en Acciones y Bonos, como en el .ai). El aviso de más de 7 series cuenta los estilos. Mejora también el 1.21 (Empresas, con los colores de Hogares), el 1.35
+  («Promedio 1996-2019» dos veces), el Rec_IA2025_3.6 («Range») y el LATAM 12 (los dos paneles iguales).
+- Puntos de las series con atributos (`<c:pt idx="…" formatCode="…">`): el motor los tomaba por series sin datos
+  y el paso 5 no las formateaba (las del panel derecho del 7 se quedaban con el estilo del autor).
+
+### Compuestos de dos partes y filas con su propio título (LATAM 9, 2026-12-02)
+
+- `es_compuesto`: además de filas de 3 o más, una fila de 2 es un gráfico compuesto si sus partes no tienen cada una
+  su título de panel (cuentan los títulos de la hoja entre la mitad de la fila de encima y la mitad de esta, y el
+  título propio del gráfico de Excel numerado como panel, que el paso 1 saca a la hoja: 3.3 b). En el 9, «9.b»
+  con Acciones y Bonos; antes iba como paneles lado a lado (retícula de los recuadros y leyenda debajo).
+- En un compuesto, cada fila con su propio título encima empieza otro grupo con su leyenda a la derecha (9.a y
+  9.b); las filas sin título siguen con el de encima (3, aranceles: una sola leyenda). Una fila de un solo gráfico
+  ocupa la columna 1 entera.
+- También salen así, como en sus .ai: G_IA2025_1.13 (1.13.a, dos partes), 3.14 (3.14.c), G_MemoriaSupervision_1.2 y
+  LATAM 12.
+
+### Gráficos fuera de la retícula (LATAM 8, 2026-12-02)
+
+`fuera_de_reticula`: los gráficos que empiezan a la derecha de la retícula o debajo de ella (10 mm de margen) se
+dejan como están y no cuentan como panel en ningún paso ni herramienta; el paso 1 avisa de cada uno («Borrarlo si
+sobra»). En LATAM 8 el autor dejó tres gráficos de sobra muy por debajo (también en el 9 y el 17). El alto de los
+paneles no cambia: 9 filas y el trazado, sin el eje horizontal, como mínimo 7 (decisión del usuario).
+
 ### Paneles lado a lado (Memoria de Supervisión: 2.1, 2.9, 3.1, 3.2, 3.3, 3.5, 8.1, 8.2, 8.3, 8.4; 2026-11-27)
 
 En todas las publicaciones (los recuadros «Rec_…», no: se dejan para el final). Control «Paneles», al principio de
@@ -651,6 +701,22 @@ de que parecen un cuadro, no un gráfico.
   con aviso.
 - Hoja del gráfico oculta (LATAM 7: «Gráfico» oculta y el bueno en «G7»): no vale; la primera hoja visible con
   gráficos.
+
+### Series iguales sin leyenda: una sola serie a la vista (paso 5, 2026-12-01)
+
+Si el gráfico no tiene leyenda y todas sus series eran iguales en el original (mismo tipo, mismo marcador y casi el
+mismo color: diferencia de 40 como mucho por canal), son una sola serie a la vista, con el nombre al lado de cada
+punto (LATAM 5: seis países, todos círculos verdes; el título del panel hace de leyenda). No se les da un estilo a
+cada una: todas llevan el estilo de la paleta más parecido al color del autor (en el 5, el verde 7DB749, como en el
+.ai).
+
+### Aviso de datos fuera de la escala del autor (paso 1, 2026-12-01)
+
+Si el autor fijó el mínimo o el máximo de un eje y hay barras o marcadores sueltos fuera (LATAM 3, Brasil: máximo 12 y
+un marcador en 17,9), Excel no los dibuja: aviso «N datos fuera de la escala que fijó el autor… Ampliar la escala a
+mano». La escala no se toca. No cuentan las líneas (Excel las recorta en el borde y se ven), las series sin relleno
+ni los valores puestos lejos a propósito para esconder algo (−1000, 1000…: más allá de un tramo de la escala). En las
+dispersiones, el eje de abajo se compara con las x.
 
 ### Comprobación en Excel al terminar el paso 5 (`comprobar`, 2026-11-27)
 
