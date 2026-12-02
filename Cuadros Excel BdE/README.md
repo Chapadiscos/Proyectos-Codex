@@ -37,6 +37,37 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
   Excel no pida «Conceder acceso».
 - **Reiniciar**: cierra la copia en Excel sin guardar, borra todo lo generado (las dos copias de trabajo, la carpeta
   «(pasos)» entera y los bloqueos «~$» de Excel) y empieza de nuevo desde el original, como la primera vez.
+- **Cerrar este Excel y empezar de nuevo** (botón ⓧ junto a «Abrir en Excel», como en Gráficos; 2026-12-02): si se
+  ha abierto el Excel que no era. Pregunta antes («¿Cerrar este Excel y empezar de nuevo?»), cierra la copia en Excel
+  sin guardar, borra las dos copias de trabajo y la carpeta «(pasos)» y la app vuelve a «Elegir Excel…». El Excel del
+  autor no se toca (`Taller.descartar`).
+- **Abrir reciente** (como en Gráficos; 2026-12-02): historial de los 30 últimos Excel abiertos (siempre el original
+  del autor, no la copia «… maquetado»), en la barra lateral («Recientes», un clic lo abre; ● si tiene la
+  maquetación empezada) y en el menú Archivo → «Abrir reciente». Botón derecho en una fila: «Mostrar en el Finder» y
+  «Quitar del historial»; menú «…»: «Mostrar el último en el Finder», «Quitar los que ya no están» y «Borrar el
+  historial». Se guarda en los ajustes de la app con su propia clave (`recientes_cuadros`).
+- **Retoques a mano guardados como versión** (como en Gráficos; 2026-12-02): antes de cada paso o herramienta (también
+  «Línea oscura sobre la selección» y «Aplicar» una propuesta), la app guarda en Excel los cambios sin guardar y llama
+  al motor (`a_mano`). Si la copia de trabajo (la más reciente de las dos) ya no es la versión de la que partía, la
+  guarda como versión nueva «Cambios a mano en Excel» y el paso parte de ella: lo retocado a mano no se pierde (⌘←
+  para quitarlo). Se comparan todas las partes del libro salvo `xl/workbook.xml` (donde la app escribe el sitio de la
+  ventana) y `docProps`. El detalle dice qué ha cambiado en la hoja del cuadro: anchos de columna y altos de fila (en
+  pt, antes → después), textos y cifras, formato de celda (letra, relleno, bordes, alineación, formato de número;
+  comparado por lo que se ve, no por el número de estilo, que Excel renumera al guardar), celdas combinadas y formas
+  movidas, con otro texto, nuevas o quitadas; con dianas para seleccionarlo en Excel. Si no se ve nada de eso (otras
+  hojas, fórmulas recalculadas o lo que Excel reescribe al guardar), una línea genérica. Probado guardando desde
+  Excel una copia sin tocar nada (sale solo la línea genérica) y otra con un ancho, un alto, una negrita y una cifra
+  cambiados (salen los cuatro, y las formas que se movieron con la columna).
+- **Comprobación final en Excel** (como en Gráficos; 2026-12-02): al terminar «Líneas y fondos», «Igualar al
+  modelo», «Igualar traducción» o «Probar letra a …», Excel exporta a PDF la hoja del cuadro del libro abierto (en la
+  carpeta de Office, donde escribe sin pedir permiso) y el motor (`comprobar`) mira en la página del cuadro (la que
+  tiene más textos suyos) que se vea entero cada texto y cada cifra de las celdas del cuadro: Excel corta sin avisar
+  el texto que no cabe (columna estrecha con la de al lado llena, o fila baja para sus líneas) y pone «###» en la
+  cifra que no cabe en su columna. Los textos partidos en líneas se dan por vistos si están todos sus trozos, en
+  orden y cerca; las cifras se buscan como Excel las enseña. Cada problema, «Aviso: comprobación en Excel: celda B7:
+  …» con su diana, en el detalle de la versión actual y en una ventana de aviso; también si sale «…». Limitaciones: si
+  el cuadro no cabe en una página del PDF, lo que cae en la siguiente puede salir como cortado; una cifra solo se
+  da por no vista si en la página hay «###» (los formatos raros, fechas…, podrían no escribirse igual).
 
 - **Avisos que se ven en Excel** (petición del usuario, 2026-11-17): los avisos del motor llevan al final una marca
   invisible «⟦A5 A6⟧» o «⟦forma:FUENTES⟧»; la app la quita al mostrarlos y, si la llevan, se pueden pulsar (icono de
@@ -421,14 +452,19 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
      a mano fuera de la app, llega la traducción y tiene que quedar como la versión retocada): la pareja en el otro
      idioma se busca en la carpeta del original, «Cuadros ORIGINALES», «Cuadros TERMINADOS» y Modelos, con cualquier
      nombre que empiece por el del cuadro (no ORIGINAL ni maquetado), y se toma la más reciente; el aviso dice cuál y
-     su fecha. Botón **«Igualar a otro EXCEL…»**: el modelo, elegido a mano (orden `modelo <trabajo> <pub> <ruta>`).
+     su fecha. Un solo botón desde 2026-12-02 (antes también «Igualar con otro EXCEL…»): si hay modelo, pregunta «Igualar con
+     este» o «Elegir otro…»; si no, abre la ventana para elegirlo (orden `modelo <trabajo> <pub> [<ruta>]`).
    - **«Igualar traducción»** (orden `traduccion`, 2026-11-25; sustituye en la app a «Actualizar desde el otro idioma»):
      la traducción del autor es una copia de nuestro EXCEL con los textos en el otro idioma, así que no se rehacen los
      pasos: se abre en la app y, en una versión, las reglas de texto de su idioma (`reglas_texto`: «%», `textos_<idioma>`)
      y, en otra, celda a celda el aspecto de su pareja (la más reciente, la retocada a mano) o del EXCEL elegido con
-     «Igualar traducción a otro EXCEL…». Si las cifras no están en las mismas celdas, avisa y no hace nada.
-     Las dos herramientas se excluyen (al hacer una, la otra se desactiva; ⌘← vuelve a dejar elegir): el paso se llama
-     «Traducción igualada» o «Traducción igualada a otro EXCEL». Al acabar, la app abre en Excel el EXCEL usado
+     «Igualar traducción con otro EXCEL…». Si las cifras no están en las mismas celdas, avisa y no hace nada.
+     Desde 2026-12-02 es un solo botón, **«Igualar traducción con otro EXCEL…»** (petición del usuario: los dos eran
+     casi iguales): si el motor encuentra la pareja (`traduccion`, `traduccion_ruta` en la respuesta), pregunta
+     «Igualar con este» o «Elegir otro…»; si no, abre directamente la ventana para buscarla. El paso se llama
+     «Traducción igualada» o, con el EXCEL elegido, «Traducción igualada a otro EXCEL».
+     La pregunta dice también la carpeta. El cuadro del otro idioma abierto para comparar se cierra al «Cerrar este
+     Excel y empezar de nuevo» (si no tiene cambios sin guardar); al guardar como EXCEL se queda detrás a propósito. Al acabar, la app abre en Excel el EXCEL usado
      (`modelo_usado` en la respuesta del motor) en el mismo sitio, zoom y desplazamiento que la traducción, y deja la
      traducción delante: uno encima de otro para compararlos.
      Al «Guardar como EXCEL» una traducción igualada, el EXCEL nuevo se abre delante y, detrás y con el mismo zoom, el

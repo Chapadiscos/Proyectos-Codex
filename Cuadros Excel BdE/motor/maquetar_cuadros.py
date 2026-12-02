@@ -12,6 +12,8 @@ Uso (la salida es siempre JSON):
   maquetar_cuadros.py reiniciar <trabajo.xlsx>
   maquetar_cuadros.py paso1..paso4 <trabajo.xlsx> <id_publicacion>
   maquetar_cuadros.py aplicar <trabajo.xlsx> <id_publicacion> <paso:propuesta>
+  maquetar_cuadros.py a_mano  <trabajo.xlsx> [<id_publicacion>]
+  maquetar_cuadros.py comprobar <trabajo.xlsx> <texto_del_pdf.txt>
   maquetar_cuadros.py terminar <trabajo.xlsx>
   maquetar_cuadros.py info    <archivo.xlsx>
   maquetar_cuadros.py publicaciones
@@ -5649,6 +5651,327 @@ def copia_actual(trabajo):
     return max([c for c in (trabajo, b) if c.exists()], key=lambda c: c.stat().st_mtime)
 
 
+# ---------------------------------------------------------------- retoques a mano y comprobación en Excel (como en
+# Gráficos Excel BdE, petición del usuario, 2026-12-02)
+
+CAMBIOS_A_MANO = "Cambios a mano en Excel"
+MAXIMO_REFS_MARCA = 40      # celdas que se marcan como mucho en una línea (para seleccionarlas en Excel)
+
+
+def cuadro_de(estado):
+    """El cuadro (columnas y filas, desde 1) del último paso que lo midió, hasta la versión elegida."""
+    return next((p.get("cuadro") for p in reversed(estado["pasos"][:estado["actual"] + 1]) if p.get("cuadro")), None)
+
+
+def letras_col(c):
+    return re.sub(r"\d", "", ref(c, 1))
+
+
+def rasgos_formato(est, tema, s):
+    """Lo que se ve del formato de celda `s`, sin depender de cómo lo escribe cada uno en styles.xml (Excel, al
+    guardar, renumera y reescribe los formatos): letra, relleno, bordes, alineación y formato de número."""
+    fuente, rell, bord, al = formato_de(est, tema, s)
+
+    def bandera(xml, et):
+        m = re.search(rf'<{et}\b([^>]*)/>', xml)
+        return bool(m) and not re.search(r'\bval="(0|false)"', m.group(1))
+
+    def color(xml):
+        if not xml:
+            return "auto"
+        rgb = re.search(r'\brgb="(?:[0-9A-Fa-f]{2})?([0-9A-Fa-f]{6})"', xml)
+        if rgb:
+            return rgb.group(1).upper()
+        ind = re.search(r'\bindexed="(\d+)"', xml)
+        return "auto" if not ind or ind.group(1) in ("64", "8") else f"i{ind.group(1)}"
+    nombre = re.search(r'<name val="([^"]*)"', fuente)
+    sz = re.search(r'<sz val="([\d.]+)"', fuente)
+    c_letra = re.search(r'<color\b[^>]*/>', fuente)
+    letra = (nombre.group(1) if nombre else "", float(sz.group(1)) if sz else 11.0, bandera(fuente, "b"),
+             bandera(fuente, "i"), bandera(fuente, "u"), bandera(fuente, "strike"), color(c_letra.group(0) if c_letra else ""))
+    patron = re.search(r'<patternFill\b[^>]*\bpatternType="(\w+)"', rell)
+    patron = patron.group(1) if patron else "none"
+    fondo = re.search(r'<fgColor\b[^>]*/>', rell)
+    relleno = ("none",) if patron == "none" else (patron, color(fondo.group(0) if fondo else ""))
+    bordes = []
+    for lado in ("left", "right", "top", "bottom"):
+        m = re.search(rf'<{lado}\b[^>]*\bstyle="(\w+)"[^>]*?(?:/>|>(.*?)</{lado}>)', bord, re.S)
+        if m and m.group(1) != "none":
+            c = re.search(r'<color\b[^>]*/>', m.group(2) or "")
+            bordes.append((lado, m.group(1), color(c.group(0) if c else "")))
+    alineacion = tuple(sorted((k, v) for k, v in al.items()
+                              if v not in ("0", "false") and (k, v) not in (("horizontal", "general"), ("vertical", "bottom"))))
+    return {"letra": letra, "relleno": relleno, "bordes": tuple(bordes), "alineación": alineacion,
+            "formato de número": formato_numero(est, s)}
+
+
+def foto_hoja(z, hoja):
+    """Lo que se compara de la hoja del cuadro para describir un retoque a mano: celdas (texto y aspecto), anchos de
+    columna y altos de fila (en pt), celdas combinadas y formas (caja y texto)."""
+    x = z.read(hoja_de(z, hoja)).decode("utf-8")
+    estilos_xml = z.read("xl/styles.xml").decode("utf-8")
+    est, tema = Estilos(estilos_xml), colores_tema(z)
+    rasgos = {}
+    celdas = {}
+    for k, d in celdas_hoja(x, leer_compartidos(z)[1]).items():
+        if d["s"] not in rasgos:
+            rasgos[d["s"]] = rasgos_formato(est, tema, d["s"])
+        # (Excel, al guardar, escribe los saltos de línea como «\r\n»)
+        celdas[k] = (d["texto"].replace("\r\n", "\n").replace("\r", "\n"), rasgos[d["s"]])
+    mdw = digito_maximo(estilos_xml)
+    ancho = anchos_columnas(x)
+    ultima = max([c for c, _ in celdas] + [int(b) for b in re.findall(r'<col\b[^>]*?\bmax="(\d+)"', x) if int(b) < 200] + [1])
+    anchos = {c: round(ancho(c) * mdw) for c in range(1, ultima + 1)}
+    altos, defecto = altos_filas(z, hoja)
+    filas = {r + 1: round(a / EMU_PT, 1) for r, a in altos.items()}
+    formas = {}
+    ruta = dibujo_de_hoja(z, hoja)
+    if ruta and ruta in z.namelist():
+        dibujo = z.read(ruta).decode("utf-8")
+        medir = medidas_hoja(z, hoja, dibujo)
+        for n, a in enumerate(ANCLA.finditer(dibujo), 1):
+            nombre = re.search(r'<xdr:cNvPr\b[^>]*\bname="([^"]*)"', a.group(0))
+            formas[(n, html.unescape(nombre.group(1)) if nombre else f"forma {n}")] = (medir(a.group(0)), texto_forma(a.group(0)))
+    return {"celdas": celdas, "anchos": anchos, "filas": filas, "alto_defecto": round(defecto / EMU_PT, 1),
+            "combinadas": set(combinadas(x)), "formas": formas}
+
+
+def describir_a_mano(version, copia, hoja):
+    """Líneas del detalle con lo que cambió a mano en la hoja del cuadro: anchos, altos, textos y cifras, formatos de
+    celda, celdas combinadas y formas. Vacía si no se ve ningún cambio ahí (o no se puede leer)."""
+    try:
+        with zipfile.ZipFile(version) as zv, zipfile.ZipFile(copia) as zc:
+            hoja = hoja or hoja_cuadro(zv)[0]
+            a, b = foto_hoja(zv, hoja), foto_hoja(zc, hoja)
+    except (Fallo, KeyError, OSError, zipfile.BadZipFile, AttributeError, ValueError, IndexError):
+        return []
+    lineas = []
+    pt = lambda v: f"{v:g}".replace(".", ",")
+    cols = [c for c in sorted(set(a["anchos"]) | set(b["anchos"])) if a["anchos"].get(c) != b["anchos"].get(c)
+            and abs(a["anchos"].get(c, 0) - b["anchos"].get(c, 0)) >= 1]
+    if cols:
+        lineas.append("Anchos de columna cambiados a mano: "
+                      + lista_corta(f"{letras_col(c)} ({pt(a['anchos'].get(c, 0))} → {pt(b['anchos'].get(c, 0))} pt)" for c in cols)
+                      + marca([f"{letras_col(c)}:{letras_col(c)}" for c in cols[:MAXIMO_REFS_MARCA]]))
+    filas = [f for f in sorted(set(a["filas"]) | set(b["filas"]))
+             if abs(a["filas"].get(f, a["alto_defecto"]) - b["filas"].get(f, b["alto_defecto"])) >= 0.5]
+    if filas:
+        lineas.append("Altos de fila cambiados a mano: "
+                      + lista_corta(f"{f} ({pt(a['filas'].get(f, a['alto_defecto']))} → {pt(b['filas'].get(f, b['alto_defecto']))} pt)"
+                                    for f in filas)
+                      + marca([f"{f}:{f}" for f in filas[:MAXIMO_REFS_MARCA]]))
+    orden = lambda k: (k[1], k[0])
+    textos = [k for k in sorted(set(a["celdas"]) | set(b["celdas"]), key=orden)
+              if a["celdas"].get(k, ("", None))[0] != b["celdas"].get(k, ("", None))[0]]
+    if textos:
+        lineas.append(f"Textos o cifras cambiados a mano ({len(textos)}): "
+                      + lista_corta(f"{ref(*k)} «{recortar(a['celdas'].get(k, ('', None))[0], 30)}» → "
+                                    f"«{recortar(b['celdas'].get(k, ('', None))[0], 30)}»" for k in textos)
+                      + marca([ref(*k) for k in textos[:MAXIMO_REFS_MARCA]]))
+    # Formato: solo las celdas que están en los dos (una celda nueva sin texto con el formato de siempre no cuenta)
+    por_rasgo = {}
+    for k in sorted(set(a["celdas"]) & set(b["celdas"]), key=orden):
+        ra, rb = a["celdas"][k][1], b["celdas"][k][1]
+        for rasgo in ra:
+            if ra[rasgo] != rb[rasgo]:
+                por_rasgo.setdefault(k, []).append(rasgo)
+    if por_rasgo:
+        que = Counter(r for rs in por_rasgo.values() for r in rs)
+        lineas.append(f"Formato de celda cambiado a mano en {len(por_rasgo)} celda{'s' if len(por_rasgo) > 1 else ''} ("
+                      + ", ".join(r for r, _ in que.most_common()) + "): " + lista_corta(ref(*k) for k in por_rasgo)
+                      + marca([ref(*k) for k in list(por_rasgo)[:MAXIMO_REFS_MARCA]]))
+    rango = lambda m: f"{ref(m[0], m[1])}:{ref(m[2], m[3])}"
+    if a["combinadas"] != b["combinadas"]:
+        nuevas, deshechas = sorted(b["combinadas"] - a["combinadas"]), sorted(a["combinadas"] - b["combinadas"])
+        lineas.append("Celdas combinadas a mano: " + (lista_corta(map(rango, nuevas)) if nuevas else "ninguna nueva")
+                      + (f"; separadas: {lista_corta(map(rango, deshechas))}" if deshechas else "")
+                      + marca([rango(m) for m in (nuevas or deshechas)[:MAXIMO_REFS_MARCA]]))
+    unicos = lambda l: list(dict.fromkeys(l))     # (puede haber varias formas con el mismo nombre)
+    movidas = unicos(n for k, n in b["formas"] if (k, n) in a["formas"]
+                     and max(abs(x - y) for x, y in zip(a["formas"][(k, n)][0], b["formas"][(k, n)][0])) > 0.5 * EMU_MM)
+    retocadas = unicos(n for k, n in b["formas"] if (k, n) in a["formas"] and a["formas"][(k, n)][1] != b["formas"][(k, n)][1])
+    nuevas = [n for k, n in b["formas"] if (k, n) not in a["formas"]]
+    quitadas = [n for k, n in a["formas"] if (k, n) not in b["formas"]]
+    if movidas:
+        lineas.append("Formas movidas o cambiadas de tamaño a mano: " + lista_corta(f"«{n}»" for n in movidas))
+    if retocadas:
+        lineas.append("Texto cambiado a mano en las formas: " + lista_corta(f"«{n}»" for n in retocadas))
+    if nuevas or quitadas:
+        lineas.append("Formas nuevas, quitadas o cambiadas de orden: " + lista_corta(f"«{n}»" for n in nuevas + quitadas))
+    return lineas
+
+
+def a_mano(trabajo, pid=None):
+    """Antes de un paso o una herramienta (lo llama la app, tras guardar en Excel los cambios sin guardar): si la copia
+    de trabajo ya no es la versión de la que partía, es que se ha retocado a mano en Excel (anchos, altos, formatos,
+    textos…); se guarda como versión nueva y el paso parte de ella, así no se pierde (como en Gráficos Excel BdE,
+    petición del usuario, 2026-12-02). Si no ha cambiado nada, no hace nada. Se comparan las partes del libro salvo
+    `xl/workbook.xml` (la app escribe ahí el sitio de la ventana) y `docProps`."""
+    trabajo, pasos = nombres(trabajo)
+    estado = leer_estado(trabajo)
+    version = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    copia = copia_actual(trabajo)
+
+    def partes(f):
+        with zipfile.ZipFile(f) as z:
+            return {n: z.read(n) for n in z.namelist() if n != "xl/workbook.xml" and not n.startswith("docProps/")}
+    if partes(version) == partes(copia):
+        return {"trabajo": str(trabajo), **estado, "a_mano": False}
+    detalle = describir_a_mano(version, copia, estado.get("hoja"))
+    detalle.insert(0, "Cambios hechos a mano en Excel, guardados como versión para que los pasos siguientes partan "
+                      "de ellos (⌘← para quitarlos)")
+    if len(detalle) == 1:
+        detalle.append("Sin cambios a la vista en las celdas ni en las formas del cuadro (otras hojas, fórmulas "
+                       "recalculadas o lo que Excel reescribe al guardar)")
+    # Como `nuevo_paso`, pero con el libro entero de la copia
+    actual = estado["actual"]
+    for p in estado["pasos"][actual + 1:]:
+        (pasos / p["archivo"]).unlink(missing_ok=True)
+    del estado["pasos"][actual + 1:]
+    n = actual + 1
+    archivo = f"{n:02d} {CAMBIOS_A_MANO}.xlsx"
+    shutil.copyfile(copia, pasos / archivo)
+    solo_lectura(pasos / archivo)
+    if copia != trabajo:
+        shutil.copyfile(copia, trabajo)
+        os.chmod(trabajo, 0o644)
+    estado["pasos"].append({"n": n, "titulo": CAMBIOS_A_MANO, "archivo": archivo, "detalle": detalle})
+    estado["actual"] = n
+    guardar_estado(trabajo, estado)
+    return {"trabajo": str(trabajo), **estado, "a_mano": True}
+
+
+COMPROBACION = "Comprobación en Excel"
+HUECO_LINEAS_PDF = 400      # caracteres (sin espacios) que puede haber entre dos líneas de una celda en el texto del PDF
+
+
+def normalizar_visto(t):
+    """Para comparar con el texto del PDF de Excel: sin espacios ni saltos (Excel parte las líneas donde quiere).
+    Sin pasar a minúsculas: Excel no cambia las letras, y en otras páginas puede haber los mismos textos en mayúsculas."""
+    return re.sub(r"[\s    ­]+", "", html.unescape(t))
+
+
+def clave_cifra(t):
+    """Una cifra como se ve, solo con sus dígitos y separadores (sin signo, paréntesis, % ni unidades)."""
+    return re.sub(r"[^\d,.]", "", t).strip(",.")
+
+
+def visto_en_lineas(texto, plano):
+    """¿Se ve el texto entero, aunque partido en líneas con otros textos en medio (las otras celdas de la misma
+    altura)? Cada trozo, de palabras enteras y en orden, a menos de `HUECO_LINEAS_PDF` del anterior; los trozos que
+    no son el último, de 4 letras o más (si no, cualquier palabra suelta casaría con algo)."""
+    palabras = re.sub(r"\s+", " ", html.unescape(texto)).strip().split(" ")
+    if not palabras or not palabras[0]:
+        return True
+    memo = {}
+
+    def desde(i, p):
+        if i == len(palabras):
+            return True
+        if (i, p) in memo:
+            return memo[(i, p)]
+        memo[(i, p)] = False
+        for j in range(len(palabras), i, -1):
+            trozo = normalizar_visto(" ".join(palabras[i:j]))
+            if j < len(palabras) and len(trozo) < 4:
+                continue
+            inicio = 0 if i == 0 else p
+            fin = len(plano) if i == 0 else p + HUECO_LINEAS_PDF + len(trozo)
+            k, vistos = plano.find(trozo, inicio, fin), 0
+            while k >= 0 and vistos < 20:
+                if desde(j, k + len(trozo)):
+                    memo[(i, p)] = True
+                    return True
+                k, vistos = plano.find(trozo, k + 1, fin), vistos + 1
+        return False
+    return desde(0, 0)
+
+
+def comprobar(trabajo, ruta_texto):
+    """Comprobación final (la app, al terminar «Líneas y fondos», igualar o probar otra letra): Excel exporta la hoja
+    del cuadro a PDF y la app pasa aquí su texto. Cada texto y cada cifra de las celdas del cuadro tienen que verse
+    enteros: Excel corta sin decir nada el texto que no cabe en su celda (columna estrecha con la de al lado llena,
+    o fila baja para las líneas del texto) y pone «###» en la cifra que no cabe en su columna. Las líneas van al
+    detalle de la versión actual (como en Gráficos Excel BdE, petición del usuario, 2026-12-02)."""
+    trabajo, pasos = nombres(trabajo)
+    estado = leer_estado(trabajo)
+    version = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    paginas = Path(ruta_texto).read_text(encoding="utf-8").split("\f")
+    cuadro = cuadro_de(estado)
+    textos, cifras = [], []          # (ref, texto) y (ref, cifra como se ve)
+    with zipfile.ZipFile(version) as z:
+        hoja = estado.get("hoja") or hoja_cuadro(z)[0]
+        x = z.read(hoja_de(z, hoja)).decode("utf-8")
+        est = Estilos(z.read("xl/styles.xml").decode("utf-8"))
+        todas = sin_filas_ocultas(celdas_hoja(x, leer_compartidos(z)[1]), x)
+        ancho = anchos_columnas(x)
+        if cuadro:
+            filas = set(range(cuadro["f1"], cuadro["f2"] + 1)) | set(cuadro.get("bloque_arriba") or [])
+            dentro = lambda c, f: cuadro["c1"] <= c <= cuadro["c2"] and f in filas
+        else:   # (sin el paso «Celdas» no se sabe dónde está el cuadro: todas las celdas de la hoja)
+            dentro = lambda c, f: True
+        for (c, f), d in sorted(todas.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+            t = d["texto"]
+            if not t.strip() or not dentro(c, f) or ancho(c) <= 0 or d["tipo"] == "e":
+                continue
+            if d["numero"]:
+                codigo = formato_numero(est, d["s"])
+                if re.fullmatch(r"[;\s]*", codigo):          # formato «;;;»: no se ve a propósito
+                    continue
+                vista = clave_cifra(cifra_vista(t, codigo))
+                if vista:
+                    cifras.append((ref(c, f), vista))
+            else:
+                textos.append((ref(c, f), t))
+    # Excel exporta todo el área de impresión (a veces hay notas del autor más allá del cuadro, en otras páginas):
+    # cuenta la página donde se ven más textos del cuadro
+    esperados = [normalizar_visto(t) for _, t in textos]
+    visto = max(paginas, key=lambda pg: sum(1 for e in esperados if e and e in normalizar_visto(pg)))
+    plano = normalizar_visto(visto)
+    lineas = []
+    # Textos: enteros (tantas veces como estén en el cuadro) o partidos en líneas
+    necesarios = Counter(e for e in esperados if e)
+    for r, t in textos:
+        e = normalizar_visto(t)
+        if not e or plano.count(e) >= necesarios[e] or visto_en_lineas(t, plano):
+            continue
+        corto = recortar(re.sub(r"\s+", " ", t).strip(), 60)
+        lineas.append(f"Aviso: comprobación en Excel: celda {r}: no se ve entero «{corto}»: "
+                      "Excel lo corta porque no cabe en la celda (columna estrecha con la de al lado llena, o fila baja "
+                      "para sus líneas)" + marca([r]))
+    # Cifras: «###» cuando no caben en su columna. Se buscan como palabras sueltas del PDF
+    palabras = [clave_cifra(w) for w in visto.split()]
+    almohadillas = [w for w in visto.split() if re.fullmatch(r"#+", w)]
+    if almohadillas:
+        quedan = Counter(w for w in palabras if w)
+        faltan = []
+        for r, v in cifras:
+            if quedan[v] > 0:
+                quedan[v] -= 1
+            else:
+                faltan.append((r, v))
+        for r, v in faltan:
+            lineas.append(f"Aviso: comprobación en Excel: celda {r}: la cifra «{v}» no se ve, Excel enseña «###»: "
+                          "la columna es estrecha para ella" + marca([r]))
+        if not faltan:
+            lineas.append(f"Aviso: comprobación en Excel: Excel enseña «###» en {len(almohadillas)} sitio"
+                          f"{'s' if len(almohadillas) > 1 else ''}: alguna columna es estrecha para sus cifras")
+    textos_cuadro = " ".join(t for _, t in textos)
+    for m in re.finditer(r"…", visto):
+        if "…" not in textos_cuadro:
+            trozo = re.sub(r"\s+", " ", visto[max(0, m.start() - 30):m.end()]).strip()
+            lineas.append(f"Aviso: comprobación en Excel: Excel corta un texto con «…»: «{trozo}»")
+    if not lineas:
+        lineas = [f"{COMPROBACION}: los textos y las cifras del cuadro se ven enteros ({len(textos)} textos y "
+                  f"{len(cifras)} cifras)"]
+    else:
+        lineas.insert(0, f"{COMPROBACION}: {len(lineas)} problema{'s' if len(lineas) > 1 else ''} en lo que dibuja Excel")
+    detalle = [l for l in estado["pasos"][estado["actual"]]["detalle"] if COMPROBACION.lower() not in l.lower()]
+    estado["pasos"][estado["actual"]]["detalle"] = detalle + lineas
+    guardar_estado(trabajo, estado)
+    return {"trabajo": str(trabajo), **estado, "comprobacion": lineas}
+
+
 def terminar(trabajo):
     """Guarda la copia de trabajo como «… EXCEL.xlsx» junto al original y borra todo lo generado: las dos
     copias de trabajo y la carpeta de pasos. El original del autor no se toca."""
@@ -6076,7 +6399,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
     if LINEAS_Y_FONDOS not in hechos:
         raise Fallo("Antes hay que hacer los cuatro pasos: el modelo se copia sobre el cuadro ya maquetado")
     if ruta_modelo:
-        # Elegido a mano («Igualar a otro EXCEL…»: la versión retocada fuera de la app, esté donde esté)
+        # Elegido a mano («Igualar al modelo» → «Elegir otro…»: la versión retocada fuera de la app, esté donde esté)
         modelo, parecido = Path(ruta_modelo), 1.0
         if not modelo.exists():
             raise Fallo(f"No existe {modelo}")
@@ -6641,7 +6964,7 @@ def traduccion(trabajo, pid=None, ruta_modelo=None):
     lengua = estado.get("idioma", "es")
     modelo = Path(ruta_modelo) if ruta_modelo else pareja_otro_idioma(origen, lengua)
     if not modelo or not modelo.exists():
-        raise Fallo("No encuentro el mismo cuadro en el otro idioma («C_…» ↔ «CIng_…»): elígelo con «Igualar traducción a otro EXCEL…»")
+        raise Fallo("No encuentro el mismo cuadro en el otro idioma («C_…» ↔ «CIng_…»): elígelo con «Igualar traducción con otro EXCEL…»")
     pub = pub_de(pid)
     _, pasos = nombres(trabajo)
     with zipfile.ZipFile(modelo) as zm:
@@ -6743,7 +7066,7 @@ def dibujo_de_hoja_ruta(z_ruta, hoja):
 ORDENES = {"empezar": empezar, "estado": estado_con_modelo, "ir": ir, "reiniciar": reiniciar,
            "paso1": paso1, "paso2": paso2,
            "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "aplicar": aplicar,
-           "comparar": comparar, "terminar": terminar, "info": info, "publicaciones": lambda: {},
+           "comparar": comparar, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info, "publicaciones": lambda: {},
            "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas}
 
 
@@ -6753,6 +7076,15 @@ def main(args):
         return 2
     try:
         res = ORDENES[args[0]](*args[1:])
+        # El mismo cuadro en el otro idioma, para el botón «Igualar traducción con otro EXCEL…» (petición del usuario,
+        # 2026-12-02): si lo hay, pregunta si igualar con él o elegir otro; si no, abre la ventana para buscarlo
+        if "pasos" in res and res.get("origen"):
+            try:
+                t = pareja_otro_idioma(res["origen"], res.get("idioma", "es"))
+            except Exception:   # (un aviso: nunca debe impedir trabajar)
+                t = None
+            if t:
+                res["traduccion"], res["traduccion_ruta"] = t.name, str(t)
         res["publicaciones"] = [{**p, "matices": matices(p["color"])} for p in CONFIG["publicaciones"]]
         if args[0] in ("empezar", "estado", "ir", "reiniciar") or args[0].startswith("paso"):
             res["reticula_pt"] = medidas_reticula()
