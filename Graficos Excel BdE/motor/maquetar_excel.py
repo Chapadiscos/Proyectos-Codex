@@ -2066,7 +2066,8 @@ def maquetar_fuentes(ancla, idioma, solo_notas=False):
             rotulos.append(nombre + ":" + ("" if r else " (añadido)"))
             continue
         n = NOTA_LETRA.match(texto)
-        if not n and k == 0 and solo_notas and NOTA_A_SUELTA.match(texto):
+        # (también dentro de FUENTES, como primera nota: «a CARD: Costa Rica…» en el G1 de Guatemala en inglés)
+        if not n and (k == 0 and solo_notas or k > 0 and not ultima_letra[0]) and NOTA_A_SUELTA.match(texto):
             n = NOTA_A_SUELTA.match(texto)
             notas.append(f"Aviso: la nota «{texto.strip()[:40]}…» no tenía punto ni tabulador tras la letra «a»: "
                          "se trata como nota")
