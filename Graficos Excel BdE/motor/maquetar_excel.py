@@ -22,6 +22,8 @@ Uso (la salida es siempre JSON):
   maquetar_excel.py guardar_publicacion '<json>'
   maquetar_excel.py borrar_publicacion <id>
   maquetar_excel.py paletas [actualizar]
+  maquetar_excel.py series  <trabajo.xlsx> [id_publicacion]
+  maquetar_excel.py retocar <trabajo.xlsx> <id_publicacion> '<json>'
 """
 import datetime
 import difflib
@@ -78,8 +80,9 @@ def guardar_estado(trabajo, estado):
 
 
 def idioma(nombre):
-    # «Ing» suelto («G_Ing_…», «… Ing») o pegado a la letra del tipo de figura («GIng_…», «CIng_…»)
-    return "en" if re.search(r'(^|[ _\-.])[A-Z]?Ing([ _\-.]|$)', Path(nombre).stem) else "es"
+    # «Ing» suelto («G_Ing_…», «… Ing») o pegado a la letra del tipo de figura («GIng_…», «CIng_…») o a «Rec»
+    # («RecIng_EconomiaLatinoamericana_…», recuadros de LATAM en inglés)
+    return "en" if re.search(r'(^|[ _\-.])(?:[A-Z]|Rec)?Ing([ _\-.]|$)', Path(nombre).stem) else "es"
 
 
 RE_CHART = re.compile(r'\s*Chart\s+\S+\s*$')
@@ -180,6 +183,7 @@ def empezar(origen):
     elif lengua == "es" and any(p in CARPETAS_IDIOMA["en"] for p in origen.parent.parts):
         lengua, motivo = "en", "por la carpeta del original"
     estado = {"origen": str(origen), "idioma": lengua, "motivo_idioma": motivo, "actual": 0,
+              "recuadro": "auto", **dict(zip(("recuadro_auto", "motivo_recuadro"), recuadro_detectado(origen))),
               "pasos": [{"n": 0, "titulo": "Copia exacta del original", "archivo": v0.name, "detalle": []}]}
     guardar_estado(trabajo, estado)
     return {"trabajo": str(trabajo), **estado, **latam_de(estado)}
@@ -340,6 +344,16 @@ def marca(hoja, indice, forma):
 RE_LINEA_PANEL = re.compile(r'^(?:Aviso: (?:el )?panel|Panel) (\d+)\b', re.I)
 
 
+def marca_retoque(panel, serie, cambio, valor, boton):
+    """Marca de un aviso que se arregla con el formulario de retoques: la app pone un botón que lo aplica (petición
+    del usuario, 2026-12-04). `serie`: su número, -1 (todas) o su nombre; `panel` «?» si aún no se sabe."""
+    limpio = lambda t: str(t).replace("|", "¦").replace("⟧", "")
+    return f" ⟦retoque:{panel}|{limpio(serie)}|{cambio}|{limpio(valor)}|{limpio(boton)}⟧"
+
+
+RE_MARCA_RETOQUE = re.compile(r' ⟦retoque:[^⟧]*⟧')
+
+
 def marcar_detalle(libro, detalle, orden_documento=False):
     """Añade a las líneas del detalle que hablan de un panel (o de FUENTES, si son avisos) la marca de su forma en
     la hoja del gráfico. Los paneles se cuentan como en cada paso: en el 1, en el orden del dibujo; en los demás,
@@ -366,13 +380,16 @@ def marcar_detalle(libro, detalle, orden_documento=False):
                     and re.match(r'\s*(FUENTES?|SOURCES?)\b', html.unescape(texto_forma(a)), re.I)), None)
     salida = []
     for linea in detalle:
+        retoque = RE_MARCA_RETOQUE.search(linea)
+        linea = RE_MARCA_RETOQUE.sub("", linea)
         if not linea.endswith("⟧"):
             m = RE_LINEA_PANEL.match(linea)
             if m and 1 <= int(m.group(1)) <= len(nombres):
                 linea += marca(hoja, *nombres[int(m.group(1)) - 1])
             elif fuentes and linea.startswith("Aviso") and re.search(r'(?i)\bfuentes?\b|\bsources?\b', linea):
                 linea += marca(hoja, *fuentes)
-        salida.append(con_resaltes(linea))
+        # (la del retoque, al final, detrás de la de la forma)
+        salida.append(con_resaltes(linea) + (retoque.group(0) if retoque else ""))
     return salida
 
 
@@ -575,7 +592,8 @@ def paso1(trabajo, pid):
         ruta = dibujo_de_hoja(z, HOJA_GRAFICO)
         dibujo, deshechos = desagrupar(z, z.read(ruta).decode("utf-8"))
         # Títulos de panel que el autor dejó dentro de un gráfico (cuadro de texto del gráfico): a la hoja
-        dibujo, formas_cambiadas, sacados, vacias = sacar_titulos_de_graficos(z, ruta, dibujo)
+        dibujo, formas_cambiadas, sacados, vacias = sacar_titulos_de_graficos(
+            z, ruta, dibujo, graficos_n=es_recuadro(trabajo, pid) == "autor")
     cambios0, detalle0 = {}, []
     with zipfile.ZipFile(base) as z:
         sin_ax, n_ax = quitar_activex(z)
@@ -606,20 +624,22 @@ def paso1(trabajo, pid):
     else:
         previo = base
     with zipfile.ZipFile(previo) as z:
-        cambios, detalle = reticula_y_pastilla(z, pid, estado.get("paneles", "auto"), es_recuadro(trabajo))
+        cambios, detalle = reticula_y_pastilla(z, pid, estado.get("paneles", "auto"), es_recuadro(trabajo, pid))
     intermedio = io.BytesIO()
     reescribir_zip(previo, intermedio, cambios)
     with zipfile.ZipFile(intermedio) as z:
-        cambios_textos, detalle_textos = textos(z, estado)
+        cambios_textos, detalle_textos = textos(z, estado, es_recuadro(trabajo, pid) == "autor")
     return nuevo_paso(trabajo, RETICULA_Y_TEXTOS, {**cambios0, **cambios, **cambios_textos},
                       aviso_separador_ingles(estado) + detalle0 + detalle + detalle_textos)
 
 
-def sacar_titulos_de_graficos(z, ruta, dibujo):
+def sacar_titulos_de_graficos(z, ruta, dibujo, graficos_n=False):
     """Un título de panel numerado («2.28.b …») que el autor puso dentro de un gráfico, como cuadro de texto del
     gráfico (G_IA2025_1.28: el del panel b, dentro del gráfico del panel a), pasa a la hoja en el mismo sitio, para
     tratarlo como título de panel (renumerarlo, 8 pt, colocarlo con su gráfico). Devuelve el dibujo, las capas de
-    formas cambiadas y [(texto, gráfico)]."""
+    formas cambiadas y [(texto, gráfico)].
+    Con `graficos_n` (recuadros de LATAM), también el «Gráfico N⏎título» de cada gráfico, que el autor pone dentro
+    (como texto del gráfico o como su título, a veces vinculado a una celda): pasa a la hoja como título de panel."""
     partes = list(partes_dibujo(dibujo))
     caja = medidas_hoja(z, dibujo)
     relaciones = rels(z, ruta)
@@ -647,7 +667,8 @@ def sacar_titulos_de_graficos(z, ruta, dibujo):
                 nombre = re.search(r'<cdr:cNvPr\b[^>]*\bname="([^"]*)"', ancla)
                 vacias.append((nombre.group(1) if nombre else "sin nombre", nombre_forma(a)))
                 continue
-            if not sp or not (subtitulo or (RE_PANEL.match(texto) and RE_NUMERO_PANEL.match(texto))):
+            grafico_n = graficos_n and bool(RE_TITULO_EN_GRAFICO.match(texto)) and caja_rel(ancla)[1] < 0.25
+            if not sp or not (subtitulo or grafico_n or (RE_PANEL.match(texto) and RE_NUMERO_PANEL.match(texto))):
                 continue
             x0, y0, x1, y1 = caja_rel(ancla)
             x, y, w, h = round(gx + x0 * gw), round(gy + y0 * gh), round((x1 - x0) * gw), round((y1 - y0) * gh)
@@ -677,18 +698,24 @@ def sacar_titulos_de_graficos(z, ruta, dibujo):
         if not tit:
             continue
         texto = html.unescape("".join(re.findall(r'<a:t>([^<]*)</a:t>', tit.group(0)))).strip()
-        if not texto or not (RE_SUBPANEL.match(texto) or (RE_PANEL.match(texto) and RE_NUMERO_PANEL.match(texto))):
+        if not texto and graficos_n:
+            # (título vinculado a una celda: su texto, en la caché; Rec_EconomiaLatinoamericana_2_G1-3, «Gráfico 2»)
+            texto = html.unescape("".join(re.findall(r'<c:v>([^<]*)</c:v>', tit.group(0)))).strip()
+        grafico_n = graficos_n and bool(RE_TITULO_EN_GRAFICO.match(texto))
+        if not texto or not (grafico_n or RE_SUBPANEL.match(texto) or (RE_PANEL.match(texto) and RE_NUMERO_PANEL.match(texto))):
             continue
         gx, gy, gw, gh = caja(a)
-        x, y, w, h = gx, gy, round(gw * 0.95), round(6 * 36000)
+        x, y, w, h = gx, gy, round(gw * 0.95), round(6 * 36000) * max(1, len([l for l in texto.splitlines() if l.strip()]))
         nuevas.append((k, f'<xdr:absoluteAnchor><xdr:pos x="{x}" y="{y}"/><xdr:ext cx="{w}" cy="{h}"/><xdr:sp macro="" '
                           f'textlink=""><xdr:nvSpPr><xdr:cNvPr id="{sig}" name="Título de panel {sig}"/><xdr:cNvSpPr txBox="1"/>'
                           f'</xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
                           '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></xdr:spPr><xdr:txBody><a:bodyPr '
                           'wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"/><a:lstStyle/><a:p><a:r>'
-                          '<a:rPr lang="es-ES" sz="800" b="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>'
-                          f'<a:latin typeface="{ROBOTO}"/><a:ea typeface="{ROBOTO}"/></a:rPr><a:t>{html.escape(texto, quote=False)}'
-                          '</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>'))
+                          + '</a:t></a:r></a:p><a:p><a:r>'.join(
+                              '<a:rPr lang="es-ES" sz="800" b="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>'
+                              f'<a:latin typeface="{ROBOTO}"/><a:ea typeface="{ROBOTO}"/></a:rPr><a:t>{html.escape(lin.strip(), quote=False)}'
+                              for lin in texto.splitlines() if lin.strip())
+                          + '</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>'))
         sig += 1
         xml = xml.replace(tit.group(0), "", 1)
         xml = re.sub(r'<c:autoTitleDeleted val="0"/>', '<c:autoTitleDeleted val="1"/>', xml)
@@ -700,6 +727,38 @@ def sacar_titulos_de_graficos(z, ruta, dibujo):
         partes.insert(k + 1, nueva)
         partes.insert(k + 1, "")
     return "".join(partes), cambios, sacados, vacias
+
+
+RE_GRAFICO_N_Y_TITULO = re.compile(r'^\s*((?:Gr[áa]fico|Chart|Figure)\s*\d+[a-z]?)\s*[.:\-–—]?\s+(\S.*)$', re.I | re.S)
+
+
+def grafico_n_en_dos_lineas(a):
+    """«Gráfico 1. Evolución del sistema PIX» en un solo párrafo → «Gráfico 1» ⏎ «Evolución del sistema PIX», sin el
+    separador (recuadros: el número y el título, cada uno en su línea, como en el .ai; 2.º sem. LATAM Rec 4 G1,
+    petición del usuario, 2026-12-03). Devuelve (forma, nota o None)."""
+    cuerpo = re.search(r'<xdr:txBody>.*?</xdr:txBody>', a, re.S)
+    if not cuerpo:
+        return a, None
+    parrafos = re.findall(r'<a:p>.*?</a:p>', cuerpo.group(0), re.S)
+    llenos = [q for q in parrafos if texto_forma(q).strip()]
+    if not llenos:
+        return a, None
+    q = llenos[0]
+    texto = html.unescape(texto_forma(q))
+    m = RE_GRAFICO_N_Y_TITULO.match(texto)
+    if not m or "\n" in texto.strip():
+        return a, None
+    numero, titulo = m.group(1).strip(), m.group(2).strip()
+    ppr = re.search(r'<a:pPr\b[^>]*/>|<a:pPr\b.*?</a:pPr>', q, re.S)
+    rpr = re.search(r'<a:rPr\b[^>]*/>|<a:rPr\b.*?</a:rPr>', q, re.S)
+    fin = re.search(r'<a:endParaRPr\b[^>]*/>|<a:endParaRPr\b.*?</a:endParaRPr>', q, re.S)
+    pp, rp = (ppr.group(0) if ppr else ""), (rpr.group(0) if rpr else "")
+
+    def parrafo(t, ultimo):
+        return (f"<a:p>{pp}<a:r>{rp}<a:t>{html.escape(t, quote=False)}</a:t></a:r>"
+                f"{fin.group(0) if fin and ultimo else ''}</a:p>")
+    nuevo = parrafo(numero, False) + parrafo(titulo, True)
+    return a.replace(q, nuevo, 1), f"«{numero}» y el título, cada uno en su línea"
 
 
 def forma_invisible(sp, texto):
@@ -727,9 +786,81 @@ SEPARACION_LADO_A_LADO = 40 * 36000  # EMU: dos paneles de una fila empiezan al 
 MODOS_PANELES = ("auto", "lado", "apilados")
 
 
-def es_recuadro(trabajo):
-    """Los recuadros («Rec_…») se dejan para el final (decisión del usuario, 2026-11-27): no van lado a lado solos."""
-    return Path(str(trabajo)).name.startswith("Rec_")
+PUBLICACIONES_RECUADRO_AUTOR = ("economia-latinoamericana", "indicadores-macrofinancieros")
+
+
+def es_recuadro(trabajo, pid=None):
+    """¿Es un recuadro? Maqueta propia según la publicación (referencia el .ai):
+    - «pares» (Informe Anual y demás; decisiones del usuario, 2026-12-03): los gráficos de dos en dos con la retícula
+      de los recuadros (uno solo, a todo el ancho) y una leyenda común debajo;
+    - «autor» (LATAM; decisiones del usuario, 2026-12-03): cada gráfico donde lo puso el autor (a todo el ancho o a
+      media columna, apilados o lado a lado), cada uno con su leyenda debajo, a la izquierda.
+    El nombre del archivo no siempre lo dice (usuario, 2026-12-03): manda el control «Recuadro» de la app («si»,
+    «no») y, en «auto», recuadro_detectado. False si no es un recuadro."""
+    try:
+        estado = leer_estado(trabajo)
+    except (OSError, ValueError, KeyError):
+        estado = {}
+    modo = estado.get("recuadro", "auto")
+    if modo == "no":
+        return False
+    if modo != "si":
+        auto = estado.get("recuadro_auto")
+        if auto is None:
+            auto = recuadro_detectado(estado.get("origen") or trabajo)[0]
+        if not auto:
+            return False
+    return "autor" if pid in PUBLICACIONES_RECUADRO_AUTOR else "pares"
+
+
+# Ancho de los .ai publicados, desde el borde izquierdo de la retícula: siempre 172 mm (18,6 a 190,6 mm en la página,
+# al 100 %). Excel exporta el PDF a escala real (Mac; Windows, igual: los .ai salen de sus PDF sin escalar), así que el
+# gráfico tiene que llegar hasta ahí, más allá de la retícula (165 mm), como se hacía a mano en el TERMINADO
+# (petición del usuario, 2026-12-03)
+ANCHO_AI = round(172.0 * 36000)
+MODOS_RECUADRO = ("auto", "si", "no")
+# «Rec_…», «RecIng_…», «G_IA_rec2.4_1», «Recuadro1_CaseShiller», «C1_Recuadro_Mobility», «Box 3»… (ni «precios» ni
+# «crecimiento»: la palabra suelta). Sin falsos positivos en los 1320 Excel de gráficos normales (2026-12-03).
+RE_NOMBRE_RECUADRO = re.compile(r'(?<![^\W\d_])(?:rec(?:uadro)?s?|box(?:es)?)(?=$|[\d_\s.\-]|ing_)', re.I)
+RE_CELDA_RECUADRO = re.compile(r'<t[^>]*>\s*(?:Recuadro|Box)\s+\d', re.I)
+
+
+def recuadro_detectado(origen):
+    """Control «Recuadro» en automático: (True, motivo) si el Excel es de un recuadro, por
+    1) el nombre del archivo o de su carpeta («Rec_…», «…_rec2.4_1», «Recuadro1_…/…»), o
+    2) su contenido: un cuadro de texto o una celda que empieza por «Recuadro N» o «Box N» (la cabecera del autor).
+    Los que no lo dicen por ningún lado (p. ej. «R1_G4» sin cabecera) se marcan a mano con el control."""
+    origen = Path(str(origen))
+    for nombre in (origen.stem, origen.parent.name):
+        nombre = unicodedata.normalize("NFC", nombre)
+        if RE_NOMBRE_RECUADRO.search(nombre):
+            return True, f"por el nombre «{nombre}»"
+    try:
+        with zipfile.ZipFile(origen) as z:
+            for n in z.namelist():
+                if re.fullmatch(r'xl/drawings/drawing\d+\.xml', n):
+                    for a in partes_dibujo(z.read(n).decode("utf-8", "replace")):
+                        if (ANCLA.fullmatch(a) and "<xdr:txBody>" in a
+                                and RE_CABECERA_RECUADRO.match(html.unescape(texto_forma(a)))):
+                            return True, "por la cabecera «Recuadro N» del Excel"
+                elif n == "xl/sharedStrings.xml" and RE_CELDA_RECUADRO.search(z.read(n).decode("utf-8", "replace")):
+                    return True, "por «Recuadro N» en una celda del Excel"
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False, ""
+
+
+def recuadro(trabajo, modo, pid=None):
+    """Control «Recuadro» de la app (usuario, 2026-12-03: el nombre no siempre lo dice): «auto» (lo que detecte
+    recuadro_detectado), «si» o «no». Como «Paneles», cambia la retícula del paso 1: se vuelve a la copia exacta y se
+    rehacen los pasos de maquetación que ya estaban hechos."""
+    if modo not in MODOS_RECUADRO:
+        raise Fallo(f"Modo de recuadro desconocido: «{modo}»")
+    estado = leer_estado(trabajo)
+    hechos = [p["titulo"] for p in estado["pasos"][1:estado["actual"] + 1]]
+    estado["recuadro"] = modo
+    guardar_estado(trabajo, estado)
+    return rehacer_maquetacion(trabajo, hechos, pid)
 
 
 def filas_segun_modo(z, ruta, dibujo, modo="auto", recuadro=False):
@@ -738,6 +869,12 @@ def filas_segun_modo(z, ruta, dibujo, modo="auto", recuadro=False):
     los que no caben al publicar) o «apilados» (nunca). None: maqueta de siempre, uno debajo de otro."""
     if modo == "apilados":
         return None
+    if recuadro == "autor":
+        # Recuadros de LATAM: las filas como las puso el autor (una fila de un solo gráfico, a todo el ancho)
+        return filas_de_paneles(z, ruta, dibujo, autor=True)
+    if recuadro:
+        # Recuadros: lo que puso el autor lado a lado o, si no, en filas de dos por orden; uno solo, su fila
+        return filas_de_paneles(z, ruta, dibujo) or filas_de_paneles(z, ruta, dibujo, forzar=True, uno=True)
     filas = filas_de_paneles(z, ruta, dibujo)
     if modo != "lado":
         return None if recuadro else filas
@@ -800,7 +937,7 @@ def es_solo_leyenda(xml, alto):
     return float(lay.get("w", 0)) > 0.9 and float(lay.get("h", 0)) > 0.5
 
 
-def filas_de_paneles(z, ruta, dibujo, forzar=False):
+def filas_de_paneles(z, ruta, dibujo, forzar=False, uno=False, autor=False):
     """Los gráficos de la hoja por filas, si hay paneles lado a lado (dos o más a la misma altura, en mitades
     distintas). Devuelve (filas, leyendas) con las posiciones en `partes_dibujo(dibujo)`: cada fila, sus paneles de
     izquierda a derecha; `leyendas`, {fila: [gráficos que solo son leyenda, debajo de ella]}. None si no hay."""
@@ -817,6 +954,9 @@ def filas_de_paneles(z, ruta, dibujo, forzar=False):
         x, y, w, h = caja(a)
         if x >= limite - 10 * 36000 or (ret and y >= caja(ret)[1] + caja(ret)[3] - 10 * 36000):
             continue
+        if autor and h < 2 * 36000:
+            # (un gráfico sin alto no se ve: resto del autor; Rec_EconomiaLatinoamericana_1_G1, «Chart 10»)
+            continue
         xml = z.read(relaciones[rid.group(1)][1]).decode("utf-8")
         (sueltas if es_solo_leyenda(xml, h) else paneles).append((i, x, y, w, h))
     filas = []
@@ -829,14 +969,19 @@ def filas_de_paneles(z, ruta, dibujo, forzar=False):
                 break
         else:
             filas.append([p])
-    if forzar and len(paneles) > 1:
+    if autor:
+        if not paneles:
+            return None
+    elif forzar and uno and len(paneles) == 1:
+        filas = [paneles]          # (recuadro de un solo gráfico: a todo el ancho)
+    elif forzar and len(paneles) > 1:
         # Forzado desde la app: los paneles, en su orden (de arriba abajo), en filas de dos
         # (por el centro: el marco de un panel puede empezar por encima del de arriba; 1.35, el b antes que el a)
         orden_p = sorted(paneles, key=lambda p: (p[2] + p[4] / 2, p[1]))
         filas = [orden_p[k:k + 2] for k in range(0, len(orden_p), 2)]
     elif not any(len(f) > 1 and max(q[1] for q in f) - min(q[1] for q in f) > SEPARACION_LADO_A_LADO for f in filas):
         return None
-    if not (forzar and len(paneles) > 1):
+    if not (forzar and len(paneles) >= (1 if uno else 2)):
         # (forzado, el orden de arriba abajo del autor: a, b, c…; si no, de izquierda a derecha)
         filas = [sorted(f, key=lambda p: p[1]) for f in filas]
     leyendas = {}
@@ -865,7 +1010,7 @@ def reticula_y_pastilla(z, pid, modo="auto", recuadro=False):
     # Paneles lado a lado: la retícula de los recuadros (dos columnas iguales y sus filas); la pastilla, la de siempre
     lado_a_lado = filas_segun_modo(z, ruta, dibujo, modo, recuadro)
     nota_compuesto = []
-    if lado_a_lado and es_compuesto(dibujo, lado_a_lado, medidas_hoja(z, dibujo), z, ruta):
+    if lado_a_lado and recuadro != "autor" and es_compuesto(dibujo, lado_a_lado, medidas_hoja(z, dibujo), z, ruta):
         # Un gráfico de varias partes: la retícula de un solo gráfico
         nota_compuesto.append(f"Gráfico compuesto de {sum(len(f) for f in lado_a_lado[0])} partes (un solo título): la retícula "
                        "de un solo gráfico; las partes, en la columna 1, y la leyenda común, en la columna 2")
@@ -887,7 +1032,7 @@ def reticula_y_pastilla(z, pid, modo="auto", recuadro=False):
             detalle.append(f"Borrada la pastilla del autor «{nombre_forma(a)}» (color {color_de(a)})")
     if not any("retícula" in d for d in detalle):
         detalle.append("Aviso: el autor no tenía retícula")
-    if not any("pastilla" in d for d in detalle):
+    if not any("pastilla" in d for d in detalle) and not recuadro:
         detalle.append("Aviso: el autor no tenía pastilla")
     for ini, fin in reversed(quitar):
         dibujo = dibujo[:ini] + dibujo[fin:]
@@ -901,7 +1046,12 @@ def reticula_y_pastilla(z, pid, modo="auto", recuadro=False):
                    + (f": la de los recuadros, de dos columnas iguales, porque los paneles van lado a lado "
                       f"({sum(len(f) for f in lado_a_lado[0])} paneles en {len(lado_a_lado[0])} fila"
                       f"{'s' if len(lado_a_lado[0]) > 1 else ''})" if lado_a_lado else ""))
-    detalle.append(f"Pastilla de {pub['nombre']} en A1, encima de la retícula (color {pub['color']}, {px / 360000:.2f} × {py / 360000:.2f} cm)")
+    if recuadro:
+        # (los recuadros no llevan pastilla: como el .ai; decisión del usuario, 2026-12-03)
+        nueva_pas = ""
+        detalle.append("Recuadro: sin pastilla, como en el .ai")
+    else:
+        detalle.append(f"Pastilla de {pub['nombre']} en A1, encima de la retícula (color {pub['color']}, {px / 360000:.2f} × {py / 360000:.2f} cm)")
 
     # Primero en el dibujo = al fondo; la pastilla va justo encima de la retícula.
     m = re.search(r'<xdr:wsDr\b[^>]*>', dibujo)
@@ -977,6 +1127,9 @@ def en_minuscula(texto, idioma="es"):
     # Ni las conjunciones y preposiciones cortas que el autor ya dejó en minúscula («… 2002-2007 y 2022-2025»,
     # G_IA2025_1.31)
     # (también las llamadas dobles: «(a, b)», «(a y b)», título del 1.33 b)
+    # Los errores de Excel («#REF!», «#¡REF!», «#N/A»…) se dejan
+    if re.fullmatch(r'\s*#[¡!]?[A-Z/0¿?]+[!?]?\s*', texto):
+        return texto
     sin_notas = re.sub(r'\(\w(?:\s*(?:,|y|and)\s*\w)*\)', "", texto)
     palabras = re.findall(r'[^\W\d_]+', sin_notas)
     letras = [c for p in palabras if p not in CONECTORES_MINUSCULA for c in p]
@@ -1046,8 +1199,12 @@ def texto_de_celda(c, compartidos):
 
 def poner_texto_celda(hoja, c, nuevo):
     """La celda con otro texto: si es una fórmula, solo su valor guardado; si no, texto propio de la celda (no
-    se toca la lista de textos compartidos, que pueden usar otras celdas)."""
+    se toca la lista de textos compartidos, que pueden usar otras celdas). Las celdas con error de Excel («#REF!»,
+    t="e") no se tocan: el texto del error es el de Excel, no del autor (2.º sem. LATAM 2_G1-3 en inglés: «#REF!»
+    pasaba a «#¡Ref!», 2026-12-04)."""
     texto = c.group(0)
+    if re.match(r'<c\b[^>]*\bt="e"', texto):
+        return hoja
     apertura = re.match(r'<c\b[^>]*?(?=/?>)', texto).group(0)
     apertura = re.sub(r'\s+t="\w+"', '', apertura)
     valor_xml = html.escape(nuevo, quote=False)
@@ -1324,9 +1481,9 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret):
     gráfico o donde iría el título."""
     fuera = fuera_de_reticula(partes, caja)
     graficos = [(i, caja(a)) for i, a in enumerate(partes) if ANCLA.fullmatch(a) and "<c:chart " in a and not fuera(a)]
-    tipos, vistos = {}, set()
+    tipos, vistos = cabecera_recuadro(partes, caja, graficos), set()
     for i, a in enumerate(partes):
-        if (not ANCLA.fullmatch(a) or es_reticula(a) or es_pastilla(a) or "<c:chart " in a
+        if (i in tipos or not ANCLA.fullmatch(a) or es_reticula(a) or es_pastilla(a) or "<c:chart " in a
                 or "<xdr:txBody>" not in a or not texto_forma(a).strip()):
             continue
         texto = texto_forma(a)
@@ -1342,6 +1499,9 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret):
             tipos[i] = ("notas", None)
         elif RE_PANEL.match(texto) or RE_SUBPANEL.match(texto):
             # Numerado: título de panel, aunque el autor lo ponga donde iría el título (gráficos sin título)
+            tipos[i] = ("panel", None)
+        elif any(t == "cabecera" for t, _ in tipos.values()) and RE_TITULO_EN_GRAFICO.match(html.unescape(texto).strip()):
+            # Recuadros: «Gráfico N⏎título» de cada gráfico, título de su panel
             tipos[i] = ("panel", None)
         elif "titulo" not in vistos and y < alto_pastilla:
             vistos.add("titulo")
@@ -1361,9 +1521,42 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret):
                 # Unidades: arriba (hasta 12 mm por debajo del borde) y a la izquierda; lo demás, interior (el
                 # texto del hueco de un anillo, una etiqueta…)
                 unidad = x < g[0] + g[2] / 4 and y <= g[1] + 12 * 36000
+                # Más abajo, pero arriba del todo dentro del trazado y con cara de unidades («mill eur» del Rec 5 G4 b
+                # de LATAM, 1.er semestre: las unidades del eje vertical; petición del usuario, 2026-12-04)
+                if not unidad and x < g[0] + g[2] / 4 and y <= g[1] + g[3] / 3 \
+                        and RE_PARECE_UNIDAD.search(html.unescape(texto)):
+                    unidad = True
                 tipos[i] = ("unidades" if unidad else "interior", gi)
             else:
                 tipos[i] = ("panel", None)
+    return tipos
+
+
+RE_CABECERA_RECUADRO = re.compile(r'\s*(?:Recuadro|Box)\s+\d+(?:\.\d+)?\b', re.I)
+
+
+def cabecera_recuadro(partes, caja, graficos):
+    """La cabecera de un recuadro: «Recuadro N» y el título del recuadro (en el mismo cuadro o en el de debajo), por
+    encima de los gráficos. No se maqueta ni tiene reglas: es solo la referencia de con qué recuadro se trabaja; se
+    deja como la puso el autor, como en los TERMINADOS (decisión del usuario, 2026-12-03). {índice: ("cabecera", None)}."""
+    tipos = {}
+    arriba_g = min((g[1] for _, g in graficos), default=float("inf"))
+    for i, a in enumerate(partes):
+        if (ANCLA.fullmatch(a) and "<xdr:txBody>" in a and "<c:chart " not in a
+                and RE_CABECERA_RECUADRO.match(html.unescape(texto_forma(a))) and caja(a)[1] < arriba_g):
+            tipos[i] = ("cabecera", None)
+    if not tipos:
+        return tipos
+    fondo = max(caja(partes[i])[1] + caja(partes[i])[3] for i in tipos)
+    for i, a in enumerate(partes):
+        if i in tipos or not ANCLA.fullmatch(a) or "<xdr:txBody>" not in a or "<c:chart " in a:
+            continue
+        texto = html.unescape(texto_forma(a)).strip()
+        y = caja(a)[1]
+        # El título del recuadro, en mayúsculas, justo debajo de «Recuadro N» (antes de los gráficos)
+        if (texto and texto == texto.upper() and re.search(r'[^\W\d_]{3}', texto) and y < arriba_g
+                and y <= fondo + 3 * 36000 and not RE_TITULO_EN_GRAFICO.match(texto)):
+            tipos[i] = ("cabecera", None)
     return tipos
 
 
@@ -1467,7 +1660,7 @@ def sin_vinculo(ancla):
     return re.sub(r'<a:fld\b[^>]*>(.*?)</a:fld>', campo, ancla, flags=re.S)
 
 
-def textos(z, estado):
+def textos(z, estado, autor=False):
     """Textos en Roboto: «Gráfico NN» y título con el marco de la plantilla, en su sitio; títulos de panel,
     ejes, leyendas, unidades, interior del gráfico y fuentes con su letra, donde los dejó el autor."""
     ret = CONFIG["reticula"]
@@ -1489,7 +1682,12 @@ def textos(z, estado):
     hechos = set()
     partes = list(partes_dibujo(dibujo))
     caja = medidas_hoja(z, dibujo)
-    partes, separado = separar_grafico_y_titulo(partes, caja, alto_pastilla)
+    recuadro = any(RE_CABECERA_RECUADRO.match(html.unescape(texto_forma(a))) for a in partes
+                   if ANCLA.fullmatch(a) and "<xdr:txBody>" in a)
+    # (recuadros: «Gráfico N⏎título» es el título de cada gráfico, no el «Gráfico NN» y el título de la plantilla)
+    separado = None
+    if not recuadro:
+        partes, separado = separar_grafico_y_titulo(partes, caja, alto_pastilla)
     if isinstance(separado, tuple):
         detalle.append(f"Aviso: «{separado[0]}» iba en la misma línea que el título: separado en su propio cuadro y "
                        f"quitado el separador «{separado[1].strip()}»")
@@ -1500,7 +1698,10 @@ def textos(z, estado):
     if nota_cont:
         detalle.append(nota_cont)
     relaciones_dibujo = rels(z, ruta)
-    numero_nuevo = numero_de_archivo(estado.get("origen", ""))
+    # (recuadro sin «Rec» en el nombre, «G_IA2025_1.5…»: su «Gráfico 1» no se cambia por el número del nombre)
+    modo_rec = estado.get("recuadro", "auto")
+    marcado = modo_rec == "si" or (modo_rec != "no" and bool(estado.get("recuadro_auto")))
+    numero_nuevo = None if recuadro or marcado else numero_de_archivo(estado.get("origen", ""))
     numero_viejo = next((numero_grafico_de(html.unescape(texto_forma(partes[k])))
                          for k, (t, _) in tipos.items() if t == "grafico"), None)
     if numero_nuevo and numero_viejo == numero_nuevo:
@@ -1518,6 +1719,8 @@ def textos(z, estado):
         corto = html.unescape(texto).replace("\n", " / ")[:60]
         if tipo == "fuera":
             detalle.append(f"Sin tocar, fuera de la retícula: «{corto}»")
+        elif tipo == "cabecera":
+            detalle.append(f"Cabecera del recuadro, sin tocar (referencia, como en los TERMINADOS): «{corto}»")
         elif tipo == "grafico":
             hechos.add("grafico")
             a = con_marco(a, marco_grafico, filas)
@@ -1538,7 +1741,10 @@ def textos(z, estado):
             detalle += [n for n in notas if n.startswith("Aviso")]
         elif tipo == "unidades":
             a = fijar_letra(a, 700, ROBOTO)
-            detalle.append(f"Unidades en la hoja «{corto}»: Roboto Regular 7 pt")
+            hecho = None
+            if estado.get("idioma") == "es":
+                a, hecho = unidades_sin_abreviar(a)
+            detalle.append(f"Unidades en la hoja «{corto}»: Roboto Regular 7 pt" + (f"; {hecho}" if hecho else ""))
         elif tipo == "interior" and es_tarta_parte(tipos[k][1]):
             # El texto del hueco de un anillo (p. ej. «2,3 billones de euros»), como en el TERMINADO
             a = texto_centro_tarta(a)
@@ -1556,8 +1762,9 @@ def textos(z, estado):
             if numero and re.fullmatch(r'\d+(?:\.\d+)*', numero) and RE_SOLO_LETRA.match(html.unescape(texto_forma(a))):
                 a = numerar_panel(a, numero)
                 con_numero = [f"con el número del gráfico: «⟪{html.unescape(texto_forma(a)).strip()[:30]}⟫»"]
+            a, partido = grafico_n_en_dos_lineas(a)
             a, cambios_panel = dos_espacios_panel(a, estado["idioma"])
-            cambios_panel = con_numero + cambios_panel
+            cambios_panel = con_numero + ([partido] if partido else []) + cambios_panel
             if numero and re.fullmatch(r'\d+(?:\.\d+)*', numero):
                 renumerado = renumerar_panel(a, numero_viejo, numero)
                 if renumerado != a:
@@ -1577,11 +1784,11 @@ def textos(z, estado):
     # Todos los textos, en negro (norma general); lo de fuera de la retícula no se toca
     otros_colores = []
     for k, (tipo, _) in tipos.items():
-        if tipo != "fuera":
+        if tipo not in ("fuera", "cabecera"):
             partes[k], antes_color = textos_en_negro(partes[k])
             otros_colores += antes_color
     for falta, nombre in (("grafico", "«Gráfico NN»"), ("titulo", "título del gráfico")):
-        if falta not in hechos:
+        if falta not in hechos and not recuadro:
             detalle.append(f"Aviso: no encuentro el {nombre}")
     cambios[ruta] = "".join(partes).encode("utf-8")
 
@@ -1592,7 +1799,9 @@ def textos(z, estado):
     estilos = z.read("xl/styles.xml").decode("utf-8")
     estilos_antes = estilos
     medir = medidor()
+    global _paso_fila
     (x1, w1), (x2, w2) = guias_reticula(dibujo)[0]
+    _paso_fila = guias_reticula(dibujo)[1] / EMU_PT
     # (lado a lado solo si el paso 1 ha puesto la retícula de los recuadros: dos columnas iguales)
     lado_textos = abs(w1 - w2) <= 0.05 * w1
     fuera = fuera_de_reticula(partes, caja)
@@ -1602,13 +1811,27 @@ def textos(z, estado):
             rids_fuera.add(re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', a).group(1))
             detalle.append(f"Aviso: gráfico «⟪{nombre_forma(a)}⟫» fuera de la retícula (a {caja(a)[1] / 36000:.0f} mm de "
                            "arriba): se deja como está, no cuenta como panel. Borrarlo si sobra")
+    # Recuadros LATAM («autor»): cada panel con el ancho de su fila (solo en ella, a todo el ancho; Rec_…_2S 1_G1: las
+    # categorías se giraban midiendo una columna y en el .ai van en horizontal a todo el ancho)
+    ancho_autor = {}
+    if autor:
+        filas_a = filas_de_paneles(z, ruta, dibujo, autor=True)
+        if filas_a:
+            todas = list(partes_dibujo(dibujo))
+            total, hueco_a = x2 + w2 - x1, x2 - (x1 + w1)
+            for fila in filas_a[0]:
+                for ig in fila:
+                    r_ = re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', todas[ig])
+                    if r_:
+                        ancho_autor[r_.group(1)] = (total - hueco_a * (len(fila) - 1)) / len(fila)
     for i, rid in enumerate([r for r in re.findall(r'<c:chart\b[^>]*\br:id="([^"]+)"', dibujo) if r not in rids_fuera], 1):
         ruta_graf = relaciones[rid][1]
         graf, cuentas = maquetar_grafico(z.read(ruta_graf).decode("utf-8"), anchos.get(rid))
         graf, minusculas = leyendas_en_minuscula(z, ruta_graf, graf, estado["idioma"], hojas_datos)
         # Textos especiales (guía, págs. 10 y 11), con el ancho que tendrá el trazado en «Tamaño y colocación»
         # (lado a lado, cada panel tiene solo su columna aunque vaya sin leyenda: 8.2 b, años amontonados)
-        ancho_final = (x2 + w2 - x1 if anchos.get(rid) and sin_leyenda(graf, anchos[rid]) and not lado_textos
+        ancho_final = (ancho_autor[rid] if rid in ancho_autor
+                       else x2 + w2 - x1 if anchos.get(rid) and sin_leyenda(graf, anchos[rid]) and not lado_textos
                        else w1) / EMU_PT
         trazado = ancho_final - (ancho_numeros_eje(graf, medir) if medir else 0)
         graf, estilos, especiales = textos_especiales(z, graf, estado["idioma"], hojas_datos, estilos, trazado, medir)
@@ -1639,6 +1862,9 @@ def textos(z, estado):
         # Etiquetas de datos: decimales de la guía y separador «: » (después de pasar las tartas a 0-100)
         graf, notas_escritas = etiquetas_escritas_tarta(graf, estado.get("idioma", "es"))
         graf, notas_etiquetas = etiquetas_datos(graf)
+        graf, nota_centradas = etiquetas_centradas_en_barras(graf)
+        if nota_centradas:
+            notas_etiquetas.append(nota_centradas)
         graf, nota_dec = decimales_tarta(graf)
         if nota_dec:
             notas_etiquetas.append(nota_dec)
@@ -1650,6 +1876,10 @@ def textos(z, estado):
         if areas:
             notas_etiquetas.append(" y ".join(areas) + " sin fondo ni borde")
         graf, orto = etiquetas_ortotipografia(z, graf, hojas_datos, estado["idioma"])
+        if estado["idioma"] == "es":
+            graf, sin_abrev = titulos_eje_sin_abreviar(z, graf, hojas_datos)
+            if sin_abrev:
+                notas_etiquetas.append("títulos de eje sin abreviar: " + ", ".join(sin_abrev))
         if orto:
             notas_etiquetas.append("texto de las etiquetas con las reglas de FUENTES: " + ", ".join(orto[:4]))
         especiales += notas_etiquetas
@@ -1661,7 +1891,8 @@ def textos(z, estado):
             linea += "; " + ", ".join(cuentas)
         for tipo, ruta_formas in rels(z, ruta_graf).values():
             if tipo.endswith("/chartUserShapes"):
-                formas, unidades, otros = maquetar_formas_grafico(z.read(ruta_formas).decode("utf-8"), graf)
+                formas, unidades, otros = maquetar_formas_grafico(z.read(ruta_formas).decode("utf-8"), graf,
+                                                                   estado["idioma"])
                 formas, hechos = textos_trimestres(formas, estado["idioma"])
                 if hechos:
                     especiales.append("trimestres: " + ", ".join(hechos[:4]))
@@ -1670,7 +1901,7 @@ def textos(z, estado):
                 cambios[ruta_formas] = formas.encode("utf-8")
                 formas_vinculadas.append((z.read(ruta_formas).decode("utf-8"), formas))
                 if unidades:
-                    linea += "; unidades 7 pt: " + ", ".join(f"«{u}»" for u in unidades)
+                    linea += "; unidades y textos de debajo de las categorías 7 pt: " + ", ".join(f"«{u}»" for u in unidades)
                 if otros:
                     linea += "; textos interiores 6 pt: " + ", ".join(f"«{u}»" for u in otros)
         if minusculas:
@@ -1684,7 +1915,7 @@ def textos(z, estado):
     # Trimestres en los textos de la hoja (títulos, paneles, unidades, notas…); lo de fuera de la retícula no
     hechos = []
     for k, (tipo, _) in tipos.items():
-        if tipo != "fuera":
+        if tipo not in ("fuera", "cabecera"):
             partes[k], h = textos_trimestres(partes[k], estado["idioma"])
             hechos += h
     if hechos:
@@ -2745,6 +2976,11 @@ def entradas_leyenda(xml):
         # En las tartas cada entrada es una categoría (porción)
         return [(e, False) for k, e in enumerate(etiquetas_categorias(xml)) if str(k) not in borradas]
     tipo = {s: g.group(1) for g in GRUPOS.finditer(xml) for s in re.findall(r'<c:ser>.*?</c:ser>', g.group(0), re.S)}
+    pos = re.search(r'<c:legendPos val="(\w+)"/>', leyenda.group(0)) if leyenda else None
+    if borradas and (not pos or pos.group(1) in "lr") and leyenda_al_reves(xml):
+        # Leyenda vertical de columnas o áreas apiladas: Excel cuenta las entradas al revés (Rec_IA2025_1.1_G1)
+        n = len(orden_leyenda(xml))
+        borradas = {str(n - 1 - int(k)) for k in borradas}
     for k, ser in enumerate(orden_leyenda(xml)):
         nombre = re.search(r'<c:tx>.*?<c:v>([^<]*)</c:v>.*?</c:tx>', ser, re.S)
         if str(k) in borradas or not nombre:
@@ -2820,7 +3056,7 @@ RE_TITULO_EN_GRAFICO = re.compile(r'(?:Gr[áa]fico|Chart|Figure)\s*\d', re.I)
 
 
 RE_PARECE_UNIDAD = re.compile(r'%|=|\d|\bbase\b|\bpb\b|\bpp\b|\bmm\b|\bm\b|millones|miles|porcentaje|índice|tasa|'
-                              r'\$|€|ratio|puntos|años', re.I)
+                              r'\$|€|ratio|puntos|años|\bmill\b|\beur\b|euros|dólares', re.I)
 
 
 def bloques_categorias(xml):
@@ -2975,6 +3211,41 @@ def colocar_rotulos_eje(formas, rotulos, xml_antes, xml, dentro, W, H, medir):
         formas = formas.replace(a, nueva, 1)
         formas, _ = colocar_rel(formas, nueva, 0, yc - alto_t / 2, dentro[0] - AIRE_ROTULOS_EJE, yc + alto_t / 2, W, H, "r")
     return formas
+
+
+RE_ROTULO_DERECHA = re.compile(r'\((?:der|dcha|escala|r-h|rhs|right)\b', re.I)
+
+
+def tiene_eje_derecho(xml):
+    """Si el gráfico tiene un eje de valores a la derecha que se ve (doble escala)."""
+    return any('<c:axPos val="r"/>' in e and '<c:delete val="1"/>' not in e and '<c:tickLblPos val="none"/>' not in e
+               for e in re.findall(r'<c:valAx>.*?</c:valAx>', xml or "", re.S))
+
+
+def unidades_derecha_de(formas, xml=None):
+    """Las unidades del eje de valores de la derecha (doble escala): el texto horizontal más alto del 20 % de arriba
+    y la mitad derecha del gráfico, si hay eje derecho («Miles de millones de reales brasileños», 2.º sem. LATAM
+    Rec 4 G1; petición del usuario, 2026-12-03: si hay eje derecho, normalmente lleva sus unidades). Lista con una
+    o ninguna."""
+    if not formas or not xml or not tiene_eje_derecho(xml) or es_tarta(xml) or es_horizontal(xml):
+        return []
+    izquierda = unidades_de(formas, xml)
+    candidatas = []
+    for a in re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S):
+        tx = html.unescape(texto_forma(a)).strip()
+        if not tx or girado(a) or a in izquierda or (RE_NUMERO_SUELTO.fullmatch(tx) and "%" not in tx) \
+                or RE_TITULO_EN_GRAFICO.match(tx):
+            continue
+        # Cualquier texto (el eje derecho normalmente lleva sus unidades: «Número de operaciones», Rec 4 G3), salvo el
+        # rótulo de una serie de la escala derecha («Resto Emergentes (der)», LATAM 8)
+        if RE_ROTULO_DERECHA.search(tx):
+            continue
+        x0, y0, x1, y1 = caja_rel(a)
+        if y0 < 0.2 and (x0 + x1) / 2 > 0.5:
+            candidatas.append(a)
+    if not candidatas:
+        return []
+    return [min(candidatas, key=lambda a: (round(caja_rel(a)[1], 2), -caja_rel(a)[2]))]
 
 
 def unidades_de(formas, xml=None):
@@ -3295,13 +3566,16 @@ def filas_categorias(xml, trazado, paso_pt):
         niveles = niveles_categorias(xml) if '<c:noMultiLvlLbl val="1"/>' not in xml else 1
         alto = (SEPARACION_CATEGORIAS + largo + MARGEN_CATEGORIAS
                 + (niveles - 1) * (sz / 100 * INTERLINEA + NIVEL_CATEGORIAS))
-        return sz, "etiquetas en vertical", niveles, max(1, math.ceil((alto - LETRA_ABAJO) / paso_pt - 1e-6)), alto
+        # (el margen de debajo puede quedar en la fila de debajo del gráfico: si no, una etiqueta que pasa por poco
+        # añadía una fila entera; Rec 6 G1 de LATAM, 1.er semestre, 2026-12-04)
+        return sz, "etiquetas en vertical", niveles, max(1, math.ceil((alto - MARGEN_CATEGORIAS - LETRA_ABAJO) / paso_pt - 1e-6)), alto
     sz, nota = cuerpo_categorias(xml, trazado, sin_disposicion=True)
     lineas = 1
     etiquetas = etiquetas_categorias(xml)
-    horizontal = re.search(r'<c:catAx>.*?<c:axPos val="[bt]"/>', xml, re.S)
+    horizontal = re.search(r'<c:(?:catAx|dateAx)>(?:(?!</c:(?:catAx|dateAx)>).)*<c:axPos val="[bt]"/>', xml, re.S)
     if medir and etiquetas and horizontal:
-        hueco = trazado / len(etiquetas) - HOLGURA_PT
+        etiquetas, huecos = huecos_categorias(xml)
+        hueco = trazado / huecos - HOLGURA_PT
         lineas = max(lineas_parrafos([e], hueco, sz / 100, medir) for e in etiquetas)
     # Con varios niveles (y sin juntarlos), cada nivel de más va en otra línea debajo
     niveles = niveles_categorias(xml) if horizontal and '<c:noMultiLvlLbl val="1"/>' not in xml else 1
@@ -3429,6 +3703,51 @@ def medidas_leyenda_horizontal(xml, ancho_max, medir, con_borde=False):
     return (*medidas, borde) if con_borde else medidas
 
 
+COLUMNA_LEYENDA_DE_MAS = 1.08   # Excel mide el texto de la leyenda algo más ancho que nosotros: columnas con margen
+                                # (Rec_…_2_G1-3, «Tipo de cambio efectivo real (Escala dcha.)»: con 331 pt para dos
+                                # columnas, Excel ponía una y escondía dos entradas)
+
+
+def leyenda_en_columnas(xml, ancho, medir, de_mas=COLUMNA_LEYENDA_DE_MAS):
+    """Leyenda por columnas a lo ancho de `ancho` pt (Excel reparte las columnas y el hueco que sobra): el alto
+    mínimo (pt) con las columnas que caben, o None si solo cabe una columna (va ajustada a la izquierda)."""
+    entradas = entradas_leyenda(xml) or [("Serie", False)]
+    con_lineas = any(l for _, l in entradas)
+    muestra = MUESTRA_HORIZONTAL_LINEA if con_lineas else MUESTRA_HORIZONTAL_BARRA
+    anchos = [(muestra + medir(n, 7)) * de_mas for n, _ in entradas]
+    util = ancho - 2 * MUESTRA_DESDE_BORDE - HOLGURA_VARIAS_FILAS
+    if sum(anchos) + (len(anchos) - 1) * ENTRE_ENTRADAS_HORIZONTAL <= util:
+        return 7 * INTERLINEA + 4, len(anchos), 1
+    por_fila = int((util + ENTRE_ENTRADAS_HORIZONTAL) // (max(anchos) + ENTRE_ENTRADAS_HORIZONTAL))
+    if por_fila < 2:
+        return None
+    filas = math.ceil(len(anchos) / por_fila)
+    return filas * (7 * INTERLINEA + 2) + 4, por_fila, filas
+
+
+def leyenda_por_columnas(xml, ancho_grafico, medir):
+    """Paso 5 (usuario, 2026-12-03, recuadro 2 G1-3 de LATAM): la leyenda por columnas de leyenda_en_columnas, con
+    varias filas, Excel la rellena por filas (de izquierda a derecha y después hacia abajo). No se cambia el orden de
+    las series (decisión del usuario): solo se avisa para comprobar que el orden es el correcto. Solo la leyenda
+    debajo que llega al final del gráfico (la de la regla). Devuelve (xml, aviso o None)."""
+    leyenda = re.search(r'<c:legend>.*?</c:legend>', xml, re.S)
+    if not leyenda or es_tarta(xml) or '<c:legendPos val="b"/>' not in leyenda.group(0):
+        return xml, None
+    ml = re.search(r'<c:x val="([^"]+)"/><c:y val="[^"]+"/><c:w val="([^"]+)"/>', leyenda.group(0))
+    if not ml or float(ml.group(1)) + float(ml.group(2)) < 0.98:
+        return xml, None
+    ancho = float(ml.group(2)) * ancho_grafico
+    cols = leyenda_en_columnas(xml, ancho, medir)
+    # (si Excel la deja en una fila, medida sin el margen, no hay columnas: Rec_IA2025_3.1, 1.b)
+    justa = leyenda_en_columnas(xml, ancho, medir, de_mas=1)
+    if not cols or cols[2] < 2 or (justa and justa[2] < 2):
+        return xml, None
+    nombres_v = [n for n, _ in entradas_leyenda(xml)]
+    filas = [nombres_v[k:k + cols[1]] for k in range(0, len(nombres_v), cols[1])]
+    return xml, (f"Aviso: leyenda en {cols[1]} columnas: Excel la ordena por filas (" +
+                 " / ".join(", ".join(f"«{n}»" for n in f) for f in filas) + "); comprueba que el orden es el correcto")
+
+
 def medidas_leyenda_vertical(xml, ancho_max, medir):
     """Ancho y alto (pt) de una leyenda con las entradas una debajo de otra, en `ancho_max` pt."""
     entradas = entradas_leyenda(xml) or [("Serie", False)]
@@ -3440,6 +3759,18 @@ def medidas_leyenda_vertical(xml, ancho_max, medir):
     return min(ancho_max, ancho), alto_entradas(partidos)
 
 
+def leyenda_al_reves(xml):
+    """¿Excel pone al revés las entradas de la leyenda vertical? Solo columnas o áreas apiladas, sin otros grupos."""
+    grupos = list(GRUPOS.finditer(xml))
+    if len(grupos) != 1:
+        return False
+    g = grupos[0]
+    apilado = re.search(r'<c:grouping val="(stacked|percentStacked)"/>', g.group(0))
+    if g.group(1) == "barChart":
+        return bool(apilado) and '<c:barDir val="col"/>' in g.group(0)
+    return g.group(1) == "areaChart" and bool(apilado)
+
+
 def poner_leyenda(xml, ancho, alto, x, y, w, h, posicion):
     """La leyenda en (x, y) pt, de w × h pt, dentro del gráfico de ancho × alto pt, con la posición de Excel dada
     («b»: entradas en horizontal; «r»: una debajo de otra)."""
@@ -3449,7 +3780,16 @@ def poner_leyenda(xml, ancho, alto, x, y, w, h, posicion):
 
     def cambiar(m):
         bloque = re.sub(r'<c:layout>.*?</c:layout>|<c:layout/>', "", m.group(0), count=1, flags=re.S)
+        antes = re.search(r'<c:legendPos val="(\w+)"/>', bloque)
         bloque = re.sub(r'<c:legendPos val="\w+"/>', f'<c:legendPos val="{posicion}"/>', bloque, count=1)
+        if antes and leyenda_al_reves(xml) and (antes.group(1) in "lr") != (posicion in "lr"):
+            # Columnas o áreas apiladas: con la leyenda en vertical Excel pone las entradas al revés (como la pila) y
+            # el idx de <c:legendEntry> cuenta en ese orden; al cambiar de vertical a horizontal (o al revés) las
+            # entradas ocultas o con formato propio se renumeran (Rec_IA2025_1.1_G1: el autor ocultaba la serie sin
+            # nombre, la 4.ª en vertical; abajo, la 4.ª era «Acuerdo en negociación»)
+            n = len(orden_leyenda(xml))
+            bloque = re.sub(r'(<c:legendEntry>\s*<c:idx val=")(\d+)(")',
+                            lambda e: f"{e.group(1)}{n - 1 - int(e.group(2))}{e.group(3)}", bloque)
         entradas = list(re.finditer(r'<c:legendEntry>.*?</c:legendEntry>', bloque, re.S))
         if entradas:
             return bloque[:entradas[-1].end()] + lay + bloque[entradas[-1].end():]
@@ -3477,7 +3817,7 @@ def sin_trazado(xml):
     return re.sub(r'<c:valAx>.*?</c:valAx>', fuera, xml, flags=re.S)
 
 
-def plan_leyendas_fila(z, relaciones, partes, fila, sueltas, medir):
+def plan_leyendas_fila(z, relaciones, partes, fila, sueltas, medir, comun=True):
     """Qué se hace con la leyenda de cada panel de una fila: «suelta» (la común va en gráficos aparte, debajo),
     «comun» (la lleva el primer panel, a lo ancho de las dos columnas y centrada), «quitar» (la común ya va en
     otro), «propia» (debajo de su panel, una entrada bajo otra), «derecha» (tarta: a la derecha del anillo) o
@@ -3495,7 +3835,8 @@ def plan_leyendas_fila(z, relaciones, partes, fila, sueltas, medir):
     if not con:
         return plan
     firmas = {ig: firma_leyenda(xmls[ig]) for ig in fila}
-    if len({firmas[ig] for ig in con}) == 1:
+    # (sin leyenda común en los recuadros de LATAM: cada gráfico con la suya, como en el .ai)
+    if comun and len({firmas[ig] for ig in con}) == 1:
         # Los paneles sin leyenda: sus series, del mismo tipo y en el mismo orden (el paso 5 les da los colores por
         # orden y tipo: así son los de la leyenda común; 8.2 b)
         tipos_comun = tuple(t for _, t in firmas[con[0]])
@@ -3578,8 +3919,9 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
         # De arriba abajo y, a la misma altura (paneles del autor lado a lado que se apilan), de izquierda a derecha
         graficos.sort(key=lambda g: (round(g[0] / (10 * 36000)), caja(partes[g[1]])[0]))
         # Paneles lado a lado: por filas, cada panel en una de las dos columnas iguales de la retícula de los recuadros
-        lado = filas_segun_modo(z, ruta, dibujo, estado.get("paneles", "auto"), es_recuadro(trabajo))
-        compuesto = bool(lado) and es_compuesto(dibujo, lado, caja, z, ruta)
+        recuadro = es_recuadro(trabajo, pid)
+        lado = filas_segun_modo(z, ruta, dibujo, estado.get("paneles", "auto"), recuadro)
+        compuesto = bool(lado) and recuadro != "autor" and es_compuesto(dibujo, lado, caja, z, ruta)
         if lado and not compuesto and abs(w1 - w2) > 0.05 * w1:
             detalle.append("Aviso: los paneles van lado a lado, pero la retícula no es la de los recuadros (dos columnas "
                            "iguales): rehaz el paso 1 («Retícula, pastilla y textos») con esta versión de la app")
@@ -3591,6 +3933,16 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             # más, el ancho de la retícula repartido a partes iguales en el orden del autor, con la misma separación que
             # entre las dos columnas (LATAM 3, aranceles: 2 filas de 3; petición del usuario, 2026-11-30)
             hueco_l, x_l, ancho_l = x2 - (x1 + w1), x1, x2 + w2 - x1
+            if recuadro and not compuesto:
+                # Recuadros: el .ai publicado mide 172 mm (ANCHO_AI), al 100 %, sin escalar: los paneles llegan hasta
+                # ahí, más allá de la retícula, en dos mitades iguales con la misma separación (petición del usuario,
+                # 2026-12-03)
+                g_ret = re.search(r'<a:off x="(-?\d+)" y="-?\d+"/>\s*<a:ext cx="(\d+)"',
+                                  next(a.group(0) for a in ANCLA.finditer(dibujo) if es_reticula(a.group(0))))
+                # (desde el borde izquierdo de la retícula: ahí empiezan en el .ai los números del eje y los textos)
+                x_l, ancho_l = int(g_ret.group(1)), ANCHO_AI
+                w_m = round((ancho_l - hueco_l) / 2)
+                columnas_l = [(x_l, w_m), (x_l + w_m + hueco_l, ancho_l - w_m - hueco_l)]
             if compuesto:
                 # Gráfico compuesto: las partes se reparten la columna 1 (la leyenda común, en la columna 2)
                 hueco_l, ancho_l = SEPARACION_COMPUESTO, w1
@@ -3680,6 +4032,16 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             detalle.append(f"  pastilla y paneles {-crece / MM:.1f} mm más arriba: sin título, la pastilla acaba a la "
                            "misma distancia de «Gráfico NN» que de un título".replace(".", ","))
 
+        # Recuadros: la cabecera («Recuadro N» y su título) se queda donde la puso el autor; los gráficos empiezan
+        # debajo de ella (Rec_EconomiaLatinoamericana_1_G1: «Gráfico 1» se montaba sobre la cabecera)
+        cabecera = [i for i, (t, _) in tipos.items() if t == "cabecera"]
+        if cabecera:
+            fondo_cab = max(caja(partes[i])[1] + caja(partes[i])[3] for i in cabecera) / EMU_PT
+            if fondo_cab > fondo_pastilla + crece:
+                detalle.append(f"Cabecera del recuadro sin tocar: los gráficos empiezan debajo de ella, a "
+                               f"{fondo_cab / MM:.1f} mm".replace(".", ","))
+                fondo_pastilla, crece = fondo_cab, 0.0
+
         # Cada título de panel va con el gráfico que empieza más cerca de él (el autor a veces lo pone encima
         # del marco del gráfico, unos milímetros por debajo de su borde)
         de_panel = {}
@@ -3722,6 +4084,13 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
 
         ancho_util = x2 + w2 - x1
         ancho_graf = ancho_util
+        if recuadro and not lado:
+            # Recuadros: el gráfico llega hasta el ancho del .ai publicado (ANCHO_AI), más allá de la retícula
+            # (petición del usuario, 2026-12-03)
+            g_ret = re.search(r'<a:off x="(-?\d+)" y="-?\d+"/>\s*<a:ext cx="(\d+)"',
+                              next(a.group(0) for a in ANCLA.finditer(dibujo) if es_reticula(a.group(0))))
+            x1, ancho_util = int(g_ret.group(1)), ANCHO_AI
+            ancho_graf = ancho_util
         W = ancho_graf / EMU_PT
         fondo = None
         rid_de = {ig: rid for _, ig, rid in graficos}
@@ -3746,12 +4115,12 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 if len(maximos) > 1:
                     igualar_fila[k] = (max(m[0] for m in maximos), max(m[1] for m in maximos))
             for k, f in enumerate(filas_l):
-                plan_f = plan_leyendas_fila(z, relaciones, partes, f, sueltas_l.get(k), medir)
+                plan_f = plan_leyendas_fila(z, relaciones, partes, f, sueltas_l.get(k), medir, comun=recuadro != "autor")
                 plan_l.update(plan_f)
                 aviso_f = avisos_leyendas_fila(plan_f, f)
                 if aviso_f:
                     detalle.append(aviso_f.replace("en una fila", f"en la fila {k + 1}"))
-            completo = (x1, x2 + w2 - x1)
+            completo = (x_l, ancho_l) if recuadro and not compuesto else (x1, x2 + w2 - x1)
             if compuesto:
                 # Gráfico compuesto: una sola leyenda, la de la primera parte que la tenga, en la columna 2 (como la de
                 # un gráfico normal); las de las demás partes, fuera
@@ -3806,6 +4175,7 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             unidades = unidades_de(formas, xml)
             # En barras horizontales las unidades son las del eje de valores, debajo: arriba no hay
             unidades_arriba = [] if horizontal else unidades
+            unidades_derecha = unidades_derecha_de(formas, xml)
             # Títulos girados del eje vertical (también en barras verticales y líneas: LATAM 5, 19 b y 27 se montaban
             # sobre los números del eje)
             girados = [a for a in re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S)
@@ -3895,8 +4265,8 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 motivo = None if modo_ley in ("derecha", "derecha_compuesto") else (motivo or "lado a lado")
             if fila_k is None and ig in ley_aparte:
                 motivo = None   # su leyenda es el gráfico de al lado
-            if fila_k is None and ig in ley_aparte:
-                pass
+            if (fila_k is None and ig in ley_aparte) or (fila_k is not None and modo_ley == "propia"):
+                pass   # (con su leyenda debajo del panel: no va sin leyenda; recuadros LATAM, 2026-12-03)
             elif motivo and horizontal:
                 # Barras horizontales: el trazado se queda en la columna 1 (sus unidades acaban al final de ella)
                 detalle.append(f"Aviso: el panel {n} va sin leyenda (el autor {motivo}): barras horizontales, el "
@@ -3955,6 +4325,13 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                     if sobresale:
                         trazado -= sobresale
                         linea += f" trazado {sobresale / MM:.1f} mm más corto: la última categoría acaba en la columna;".replace(".", ",")
+                    elif (re.search(r'<c:dateAx>.*?<c:baseTimeUnit val="days"/>', xml, re.S)
+                          and not re.search(r'<c:dateAx>.*?<c:majorUnit\b', xml, re.S)):
+                        # Fechas diarias: cada fecha cae en su marca y Excel elige solo cada cuántas pone; la última
+                        # puede quedar en el borde y el marco del gráfico la corta (2.º sem. Rec 2 G2, «ago-26»).
+                        # Acortar el trazado le hace cambiar el intervalo (jun/ene/ago en vez de feb/ago): solo aviso
+                        detalle.append(f"Aviso: panel {n}: eje de fechas diarias con el intervalo automático: comprueba "
+                                       "que la última fecha no sale cortada por la derecha")
                 if horizontal and unidades:
                     # Las unidades del eje de valores, debajo de sus números
                     alto_cat += UNIDADES_BAJO_NUMEROS + ALTO_UNIDADES
@@ -4064,7 +4441,10 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                     detalle.append(f"Aviso: panel {n}: la serie «{de_autor}» (un dato o solo ceros, sin marcador) es la línea que puso "
                                    "el autor para ensanchar las muestras de la leyenda: pasa a ser la de la app, invisible "
                                    "y sin nombre en la leyenda; comprueba que no era una serie de datos")
-                anchas = None if motivo else muestras_anchas(xml)
+                # (lado a lado con su leyenda debajo, propia o común, también: es una leyenda de verdad; recuadros
+                # LATAM, petición del usuario, 2026-12-03)
+                con_leyenda = fila_k is not None and modo_ley in ("comun", "propia")
+                anchas = None if motivo and not con_leyenda else muestras_anchas(xml)
                 if anchas:
                     xml = anchas
                     detalle.append(f"Panel {n}: muestras de la leyenda anchas, como las de las líneas, para que se "
@@ -4082,9 +4462,19 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                     else:
                         # Cada panel con su leyenda: a la izquierda, empezando en su eje vertical, y las entradas de
                         # izquierda a derecha y después hacia abajo (el orden natural; petición del usuario, 2026-11-27).
-                        lw_l, lh_l, _, borde = medidas_leyenda_horizontal(xml, w1 / EMU_PT - max(0, numeros - PRIMERA_MUESTRA),
-                                                                          medir, con_borde=True)
+                        disponible_l = w1 / EMU_PT - max(0, numeros - PRIMERA_MUESTRA)
+                        lw_l, lh_l, _, borde = medidas_leyenda_horizontal(xml, disponible_l, medir, con_borde=True)
                         lx_l = max(0, numeros - borde)
+                        # Regla (usuario, 2026-12-03, recuadro 2 G1-3 de LATAM): por columnas a todo el ancho del
+                        # gráfico y con la altura mínima; con una sola columna, ajustada a la izquierda
+                        # (si cabe en una fila, con su ancho y desde el eje: a todo el ancho Excel centra las entradas;
+                        # el .ai las lleva a la izquierda, alineadas con el eje; Rec 4 G1 y G2 del 2.º semestre)
+                        ancho_cols = leyenda_en_columnas(xml, W - lx_l, medir)
+                        if ancho_cols and ancho_cols[2] >= 2:
+                            lw_l, lh_l = W - lx_l, ancho_cols[0]
+                        elif ancho_cols:
+                            # (unos pt de más: medida justa, Excel escondía la última entrada; Rec 4 G2, «Pix»)
+                            lw_l = min(W - lx_l, lw_l + HOLGURA_LEYENDA_COMUN)
                     extra_ley = LEYENDA_BAJO_PANEL + lh_l
                     H += extra_ley
                 xml = disposicion(xml, W, H, dentro, None if motivo else
@@ -4173,6 +4563,12 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                     bx0, _, bx1, _ = caja_rel(a)
                     cx = dentro[0] + ((bx0 + bx1) / 2 - viejo[0]) / viejo[2] * dentro[2]
                     mw = (bx1 - bx0) * gw0 / EMU_PT / 2
+                    # Al menos lo que mide a 7 pt (el cuadro del autor, pensado para su letra, partía «Días (b)»
+                    # letra a letra en el Rec 3 G1 de LATAM); sin salirse del gráfico
+                    lineas_a = [l_ for l_ in html.unescape(texto_forma(a)).split("\n") if l_.strip()]
+                    if medir and lineas_a:
+                        mw = max(mw, (max(medir(l_.strip(), 7) for l_ in lineas_a) + 4) / 2)
+                    cx = min(max(cx, mw), W - mw)
                     alto_a = (html.unescape(texto_forma(a)).strip().count("\n") + 1) * 7 * INTERLINEA + 2
                     formas, _ = colocar_rel(formas, a, cx - mw, y_bajo, cx + mw, y_bajo + alto_a, W, H)
                 if bajo_trazado:
@@ -4184,8 +4580,9 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 textos_rot = [texto_forma(a) for a in rotulos_de_partes(formas, xml_antes)]
                 actuales = re.findall(r'<cdr:relSizeAnchor\b.*?</cdr:relSizeAnchor>', formas, re.S)
                 rot_antes = rotulos_eje_izquierda(formas, xml_antes)
+                textos_der = {texto_forma(a) for a in unidades_derecha}
                 saltar = [a for a in actuales if girado(a) or es_unidad_grafico(a, xml_antes, formas) or a in unidades_arriba
-                          or texto_forma(a) in bajo_textos or a in rot_antes]
+                          or texto_forma(a) in bajo_textos or a in rot_antes or texto_forma(a) in textos_der]
                 formas, movidos = recolocar_formas(formas, viejo, (gw0 / EMU_PT, gh0 / EMU_PT), dentro, W, H, saltar,
                                                    centro=True, lineas=True)
                 if rot_antes:
@@ -4240,6 +4637,21 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             if unidades_arriba:
                 cambios[ruta_formas] = formas.encode("utf-8")
                 linea += f" unidades a {ini_unidades / MM:.1f} mm, en la línea del eje y 2 mm sobre el trazado;".replace(".", ",")
+            # Las del eje derecho, a la misma altura y alineadas a la derecha con su eje (el final del trazado), como en
+            # el .ai (2.º sem. LATAM Rec 4 G1)
+            if unidades_derecha and not tarta:
+                fin_eje = dentro[0] + dentro[2]
+                for u in unidades_derecha:
+                    tx_u = html.unescape(texto_forma(u)).strip()
+                    ancho_u = medir(tx_u, CUERPO_UNIDADES) + 4
+                    u2 = re.sub(r'(<a:bodyPr\b[^>]*?)\s+(?:anchor|wrap)="\w+"', r'\1', u)
+                    u2 = re.sub(r'(<a:bodyPr\b[^>]*?)\s+(?:anchor|wrap)="\w+"', r'\1', u2)
+                    u2 = re.sub(r'<a:bodyPr\b', '<a:bodyPr anchor="t" wrap="none"', u2, count=1)
+                    formas = formas.replace(u, u2, 1)
+                    formas, _ = colocar_rel(formas, u2, fin_eje - ancho_u, ini_unidades - arriba_marco, fin_eje,
+                                            ini_unidades - arriba_marco + ALTO_UNIDADES, W, H, "r")
+                    linea += f" unidades del eje derecho «{tx_u}» a la misma altura, alineadas a la derecha con su eje;"
+                cambios[ruta_formas] = formas.encode("utf-8")
             # Unidades que el autor puso en la hoja (no dentro del gráfico): igual, en la línea del eje y con la
             # línea de base 2 mm sobre el trazado
             for iu in [i for i, (t, g) in tipos.items() if t == "unidades" and g == ig]:
@@ -4380,6 +4792,12 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             if nota:
                 linea += f" — {nota}"
             detalle.append(linea)
+            if not tarta and sz and sz < 700:
+                # La regla es 7 pt: si se reduce para que quepan, se avisa (2.º sem. LATAM Rec 4 G1: 6,5 pt en 2 líneas;
+                # el .ai las lleva a 7 pt, giradas; petición del usuario, 2026-12-03)
+                detalle.append(f"Aviso: panel {n}: categorías a ⟪{sz / 100:g} pt⟫ (la regla es 7 pt) para que quepan en "
+                               f"{lineas_cat} línea{'s' if lineas_cat > 1 else ''}: comprueba si es mejor dejarlas a 7 pt "
+                               "giradas en vertical".replace(".", ","))
 
         if lado:
             # FUENTES, a lo ancho de las dos columnas, debajo de la última fila
@@ -4782,13 +5200,14 @@ ESCALA_DCHA = {"es": "(Escala dcha.)", "en": "(Right-hand scale)"}
 RE_ESCALA_DCHA = re.compile(
     r'\s*\(?\s*\b(?:escala|eje|esc\.)\s*(?:derecha|derecho|dcha\.?|dcho\.?|dch\.?|der\.?)\s*\)?'
     r'|\s*\(?\s*\b(?:right[- ]hand\s+(?:scale|axis)|right\s+(?:scale|axis)|rhs)\b\s*\)?', re.I)
-# Trimestres: «1T», «T1», «1er trim.», «I T», «Q1», «2024T1», «1T24»… → «I TR 2024» (es) / «Q1 2024» (en)
+# Trimestres: «1T», «T1», «1er trim.», «I T», «Q1», «2024T1», «1T24»… → «I TR 2024» (es) / «2024 Q1» (en: el año
+# delante, como en los .ai publicados de Economía Latinoamericana; decisión del usuario, 2026-12-04)
 RE_TRIMESTRE = re.compile(
-    r'(?<![\w/])(?:(?P<a1>(?:19|20)\d{2})\s*[-/ ]?\s*)?'
+    r'(?<![\w/])(?:(?P<a1>(?:19|20)\d{2})(?P<sep1>\s*[-/ ]?\s*))?'
     r'(?:(?P<n1>[1-4])\s*(?:er|º|o|ª)?\.?\s*(?:TR|Tr|tr|TRIM\.?|Trim\.?|trim\.?|[Tt]rimestre|TRIMESTRE|T|Q)'
     r'|(?:TR|T|Q)\s*(?P<n2>[1-4])'
     r'|(?P<r>IV|III|II|I)\s*(?P<rt>TR|Tr|TRIM\.?|Trim\.?|trim\.?|[Tt]rimestre|TRIMESTRE|T))'
-    r'(?:\s*[-/ ]?\s*(?P<a2>(?:19|20)\d{2}|\d{2})(?!\d))?(?![\w])')
+    r'(?:(?P<sep>\s*[-/ ]?\s*)(?P<a2>(?:19|20)\d{2}|\d{2})(?!\d))?(?![\w])')
 ROMANO_TRIMESTRE = {"1": "I", "2": "II", "3": "III", "4": "IV", "I": "I", "II": "II", "III": "III", "IV": "IV"}
 NUMERO_TRIMESTRE = {"I": "1", "II": "2", "III": "3", "IV": "4"}
 
@@ -4801,7 +5220,16 @@ def trimestres(texto, idioma):
         n = m.group("n1") or m.group("n2") or NUMERO_TRIMESTRE[m.group("r")]
         anio = m.group("a1") or m.group("a2")
         base = f"{ROMANO_TRIMESTRE[n]} TR" if idioma != "en" else f"Q{n}"
-        return base + (f" {anio}" if anio else "")
+        # (el salto de línea del autor entre el trimestre y el año se queda, esté el año delante o detrás:
+        # «I TR⏎2022», «2023⏎Q1», Rec_…_2_G4 en los dos idiomas)
+        sep = (m.group("sep") if m.group("a2") else m.group("sep1")) or ""
+        salto = "\r\n" if "\r\n" in sep else "\n" if "\n" in sep else None
+        if not anio:
+            return base
+        # (en inglés, el año delante si es de cuatro cifras, «2023 Q1»; con dos cifras, «Q1 20»)
+        if idioma == "en" and len(anio) == 4:
+            return anio + (salto or " ") + base
+        return base + (salto or " ") + anio
     return RE_TRIMESTRE.sub(cambiar, texto)
 
 
@@ -4905,10 +5333,12 @@ def trimestres_en_dos_niveles(z, xml, hojas):
     trimestre = r'(?:I{1,3}|IV)\s*TR|Q[1-4]'
     partes = {}
     for i, v in puntos.items():
-        m = re.fullmatch(rf'\s*({trimestre})(?:\s+((?:19|20)\d{{2}}))?\s*', v.replace("\n", " "))
+        # (el año detrás, «I TR 2022», o delante, «2022 Q1» en inglés)
+        m = (re.fullmatch(rf'\s*({trimestre})(?:\s+((?:19|20)\d{{2}}))?\s*', v.replace("\n", " "))
+             or re.fullmatch(rf'\s*(?:((?:19|20)\d{{2}})\s+)?({trimestre})\s*', v.replace("\n", " ")))
         if not m:
             return xml, None
-        partes[i] = (m.group(1), m.group(2))
+        partes[i] = (m.group(1), m.group(2)) if re.match(trimestre, m.group(1) or "") else (m.group(2), m.group(1))
     anos = [i for i, (_, a) in partes.items() if a]
     if not anos or len(anos) == len(partes):
         return xml, None
@@ -5145,7 +5575,7 @@ def poner_formato_celdas(estilos, hoja, refs, codigo):
         num_id = max([int(i) for i in re.findall(r'<numFmt numFmtId="(\d+)"', estilos)] + [163]) + 1
         nuevo = f'<numFmt numFmtId="{num_id}" formatCode="{codigo_xml}"/>'
         if "<numFmts" in estilos:
-            estilos = re.sub(r'(<numFmts\b[^>]*>)', lambda x: x.group(1) + nuevo, estilos, count=1)
+            estilos = re.sub(r'(</numFmts>)', lambda x: nuevo + x.group(1), estilos, count=1)
             estilos = re.sub(r'<numFmts count="(\d+)"', lambda x: f'<numFmts count="{int(x.group(1)) + 1}"', estilos, count=1)
         else:
             estilos = re.sub(r'(<styleSheet\b[^>]*>)', lambda x: x.group(1) + f'<numFmts count="1">{nuevo}</numFmts>', estilos, count=1)
@@ -5343,6 +5773,15 @@ def eje_con_txpr(eje):
     return f"<c:{tipo}>" + "".join(t for _, t in h) + f"</c:{tipo}>"
 
 
+# Alto de una fila de la retícula ya puesta en la hoja (pt): lo apunta el paso 1 antes de tratar los gráficos
+_paso_fila = None
+
+
+def paso_fila_plantilla():
+    """Alto de una fila de la retícula de la hoja (pt), o None si aún no se sabe."""
+    return _paso_fila
+
+
 def direccion_categorias(z, xml, trazado, hojas, medir):
     """Etiquetas del eje horizontal (guía, pág. 11): horizontales si caben (nunca en oblicuo); si no caben ni a
     6 pt, verticales de abajo arriba y, si el hueco deja, en 2 o 3 líneas (saltos en las celdas). Devuelve el
@@ -5361,7 +5800,8 @@ def direccion_categorias(z, xml, trazado, hojas, medir):
         if rot and rot.group(1) not in ("0", ROT_VERTICAL):
             return xml.replace(eje.group(0), poner_rotacion(eje.group(0), "0"), 1), "etiquetas del eje horizontal sin inclinar"
         return xml, None
-    hueco = trazado / len(etiquetas)
+    etiquetas, huecos = huecos_categorias(xml)
+    hueco = trazado / huecos
     palabras = [p for e in etiquetas for p in e.split()]
     larga = max(palabras, key=lambda p: medir(p, 6)) if palabras else ""
     # Primero en horizontal: Excel las deja enteras con unos 3 pt libres en el hueco (G_MemoriaSupervision_3.5:
@@ -5381,11 +5821,20 @@ def direccion_categorias(z, xml, trazado, hojas, medir):
     def mejor(e):
         return min(max(medir(l, sz) for l in partir_en(e, k, medir, sz)) for k in range(1, caben + 1))
     objetivo = max(mejor(e) for e in etiquetas)
+    # Hasta donde llega esa altura en filas de la retícula: una etiqueta va en menos líneas si así no hace falta otra
+    # fila («Servicios financieros» en una, como «Telecomunicaciones»; «Servicios relacionados a bienes» en 2 y no en
+    # 3: Rec 6 G1 de LATAM, 1.er semestre; petición del usuario, 2026-12-04)
+    paso = paso_fila_plantilla()
+    tope = objetivo
+    if paso:
+        # (el margen de debajo de la última línea puede ocuparse: `filas_categorias` hace lo mismo)
+        filas = math.ceil((SEPARACION_CATEGORIAS + objetivo - LETRA_ABAJO) / paso - 1e-6)
+        tope = max(objetivo, filas * paso + LETRA_ABAJO - SEPARACION_CATEGORIAS - 0.01)
 
     def partir(e):
         for k in range(1, caben + 1):
             lineas = partir_en(e.replace("\n", " "), k, medir, sz)
-            if max(medir(l, sz) for l in lineas) <= objetivo + 0.01:
+            if max(medir(l, sz) for l in lineas) <= tope + 0.01:
                 return "\n".join(lineas)
         return e
     nuevo_eje = poner_rotacion(eje.group(0), ROT_VERTICAL)
@@ -5554,7 +6003,8 @@ def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir):
             cache = re.search(r'<c:val>.*?<c:formatCode>([^<]*)</c:formatCode>', xml, re.S)
             actual = html.unescape(cache.group(1)) if cache else "General"
         codigo = formato_numeros(actual, amin, u)
-        if not codigo or codigo == actual:
+        # (enlazado, aunque ya sea el bueno: Excel para Mac estropea la copia al guardar, ver abajo)
+        if not codigo or (codigo == actual and not enlazado):
             return eje
         texto_u = cifra(u).replace(".", ",")
         # Datos en otro libro (vínculo externo, «[2]D2!…»; Indicadores Macrofinancieros): sus celdas no están aquí y
@@ -5568,22 +6018,9 @@ def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir):
                          "están en otro libro (vínculo externo, no se toca), así que el formato va en el eje y deja de "
                          "seguir al de los datos")
             return f"<c:{m.group(1)}>" + "".join(t for _, t in h) + f"</c:{m.group(1)}>"
-        if enlazado:
-            # Formato enlazado a los datos: se cambia en las celdas de las series de ese eje
-            for g in GRUPOS.finditer(xml):
-                if ide not in re.findall(r'<c:axId val="(\d+)"/>', g.group(0)):
-                    continue
-                for f in re.findall(r'<c:(?:val|yVal)>\s*<c:numRef>\s*<c:f>([^<]*)</c:f>', g.group(0)):
-                    por_hoja = {}
-                    for nombre, ref in celdas_de_rango(html.unescape(f)):
-                        por_hoja.setdefault(nombre, []).append(ref)
-                    for nombre, refs in por_hoja.items():
-                        ruta_hoja = hoja_de(z, nombre)
-                        hoja = hojas.get(ruta_hoja) or z.read(ruta_hoja).decode("utf-8")
-                        estilos, hojas[ruta_hoja] = poner_formato_celdas(estilos, hoja, refs, codigo)
-            notas.append(f"números del eje de valores {codigo} (saltos de {texto_u}; el eje toma el formato de los "
-                         "datos: cambiado en sus celdas)")
-            return eje
+        # (antes, con el formato enlazado a los datos, se cambiaba en sus celdas; pero al guardar el libro en Excel para
+        # Mac la copia del formato en el gráfico se estropea, «0.000» → «#.##00», y el eje sale «,400» y sin el 0: el
+        # formato va siempre en el eje, desenlazado; 2.º sem. LATAM Rec 3 G1, 2026-12-03)
         poner(h, ORDEN_EJE[m.group(1)], "numFmt", f'<c:numFmt formatCode="{html.escape(codigo)}" sourceLinked="0"/>')
         notas.append(f"números del eje de valores {codigo} (saltos de {texto_u}; antes {actual})")
         return f"<c:{m.group(1)}>" + "".join(t for _, t in h) + f"</c:{m.group(1)}>"
@@ -5707,20 +6144,38 @@ def decimal_irrelevante(xml, ser, h, nombre):
     return nombre.strip(), texto, d
 
 
-def decimales_etiquetas(valores, pct=False):
+def decimales_etiquetas(valores, pct=False, tope=None):
     """Decimales de las etiquetas según la guía (pág. 10): ninguno si todos son ceros, uno si los hay y dos
-    si son centésimas (si con uno alguna cifra que no es cero se quedaría en 0,0)."""
+    si son centésimas (si con uno alguna cifra que no es cero se quedaría en 0,0). Con `tope` (los decimales del
+    autor): si todas las cifras son menores que 1, los que hagan falta para que cada una conserve dos cifras
+    significativas, sin pasar del autor (2.º sem. LATAM Rec 3 G1: -0,088, 0,096 → el .ai con tres, no -0,1 y 0,1)."""
     f = 100 if pct else 1
     vs = [v * f for v in valores]
     if all(abs(v - round(v)) < 1e-9 for v in vs):
         return 0
     if any(v and round(v, 1) == 0 for v in vs):
-        return 2
+        d = 2
     # Cifras distintas que con un decimal se escribirían igual (0,84 y 0,80 → 0,8): dos, para que se distingan
     # (G_IA2025_1.17, petición del usuario, 2026-11-26: el autor lo quería así)
-    if len({round(v, 1) for v in vs}) < len({round(v, 2) for v in vs}):
-        return 2
-    return 1
+    elif len({round(v, 1) for v in vs}) < len({round(v, 2) for v in vs}):
+        d = 2
+    else:
+        d = 1
+    if tope and tope > d and all(abs(v) < 1 for v in vs):
+        def significativas(v, k):
+            t = f"{abs(round(v, k)):.{k}f}".replace(".", "").lstrip("0")
+            return len(t)
+        while d < tope and any(v and round(v, tope) != round(v, d) and significativas(v, d) < 2 for v in vs):
+            d += 1
+    return d
+
+
+def decimales_formato(codigo):
+    """Decimales de un formato de número de Excel («0.000» → 3); None si es General o no se sabe."""
+    if not codigo or codigo.lower() == "general":
+        return None
+    m = re.search(r'\.(0+)', re.sub(r'"[^"]*"|\[[^\]]*\]', "", codigo.split(";")[0]))
+    return len(m.group(1)) if m else 0
 
 
 RE_FORMA_ETIQUETA = re.compile(r'<(c|c15):spPr\b[^>]*>.*?</\1:spPr>', re.S)
@@ -5739,7 +6194,12 @@ def sin_relleno_ni_borde(sppr):
     """La misma forma (c:spPr o c15:spPr) sin relleno y sin borde, conservando lo demás (geometría, efectos).
     None si ya estaba así."""
     cuerpo = sppr[sppr.index(">") + 1:sppr.rindex("<")] if not sppr.endswith("/>") else ""
-    borde = re.search(r'<a:ln\b[^>]*/>|<a:ln\b.*?</a:ln>', cuerpo, re.S)
+    # Las extensiones (a14:hiddenFill, a14:hiddenLine) llevan su propio relleno: no se tocan y van al final. Vaciarlas
+    # deja un hiddenFill sin hijo y Excel no abre el archivo (2.º sem. LATAM Rec 3 G1, 2026-12-03)
+    ext = re.search(r'<a:extLst>.*</a:extLst>', cuerpo, re.S)
+    extlst = ext.group(0) if ext else ""
+    cuerpo = cuerpo.replace(extlst, "", 1) if ext else cuerpo
+    borde =re.search(r'<a:ln\b[^>]*/>|<a:ln\b.*?</a:ln>', cuerpo, re.S)
     sin_ln = re.sub(r'<a:ln\b[^>]*/>|<a:ln\b.*?</a:ln>', "", cuerpo, flags=re.S)
     rellenos = list(RE_RELLENO.finditer(sin_ln))
     ya_sin_relleno = "<a:noFill/>" in sin_ln and not rellenos
@@ -5752,7 +6212,53 @@ def sin_relleno_ni_borde(sppr):
     nuevo = nuevo[:corte] + '<a:noFill/><a:ln><a:noFill/></a:ln>' + nuevo[corte:]
     apertura = sppr[:sppr.index(">") + 1].replace("/>", ">")
     cierre = re.match(r'<(\w+:spPr)', sppr).group(1)
-    return f"{apertura}{nuevo}</{cierre}>"
+    return f"{apertura}{nuevo}{extlst}</{cierre}>"
+
+
+def etiquetas_centradas_en_barras(xml):
+    """Las etiquetas de una serie de línea invisible (sin línea ni marcador) puesta sobre barras verticales para
+    escribir un total o un porcentaje encima de cada barra: centradas en horizontal con su barra, sin el
+    desplazamiento a un lado que les dio el autor a mano (el de altura se respeta). Petición del usuario,
+    2026-12-03 (Rec_EconomiaLatinoamericana_1_G1 del 2.º semestre, «Renovables (a)»). Devuelve (xml, nota)."""
+    if not any(g.group(1) in TIPOS_BARRAS and valor(hijo(hijos(g.group(0)), "barDir")) != "bar"
+               for g in GRUPOS.finditer(xml)):
+        return xml, None
+    nombres = []
+    for g in GRUPOS.finditer(xml):
+        if g.group(1) != "lineChart":
+            continue
+        grupo = g.group(0)
+        nuevo_g = grupo
+        for ser in re.findall(r'<c:ser>.*?</c:ser>', grupo, re.S):
+            sppr = hijo(hijos(ser), "spPr") or ""
+            marcador = hijo(hijos(ser), "marker")
+            if not (re.search(r'<a:ln\b[^>]*>\s*<a:noFill/>', sppr) and marcador
+                    and valor(hijo(hijos(marcador), "symbol")) == "none"):
+                continue
+            dl = re.search(r'<c:dLbls>.*?</c:dLbls>', ser, re.S)
+            if not dl:
+                continue
+            # Sin el sitio puesto a mano (ni de lado ni de alto: era para la posición «Derecha») y «Encima» del punto,
+            # en el conjunto y en cada etiqueta suelta
+            def encima(etiqueta, orden, cierre):
+                if etiqueta.startswith("<c:dLbl>") and '<c:delete val="1"/>' in etiqueta:
+                    return etiqueta
+                hl = hijos(etiqueta)
+                poner(hl, orden, "layout", None)
+                poner(hl, orden, "dLblPos", '<c:dLblPos val="t"/>')
+                return f"<{cierre}>" + "".join(t for _, t in hl) + f"</{cierre}>"
+            nuevo_dl = re.sub(r'<c:dLbl>.*?</c:dLbl>', lambda m: encima(m.group(0), ORDEN_DLBL, "c:dLbl"),
+                              dl.group(0), flags=re.S)
+            nuevo_dl = encima(nuevo_dl, ORDEN_DLBLS, "c:dLbls")
+            if nuevo_dl != dl.group(0):
+                nuevo_g = nuevo_g.replace(ser, ser.replace(dl.group(0), nuevo_dl, 1), 1)
+                nombres.append(nombre_serie(ser).strip())
+        if nuevo_g != grupo:
+            xml = xml.replace(grupo, nuevo_g, 1)
+    if not nombres:
+        return xml, None
+    return xml, ("etiquetas de " + ", ".join(f"«{n}»" for n in nombres)
+                 + " centradas con su barra (el autor las había movido a un lado)")
 
 
 def etiquetas_sin_marco(xml):
@@ -6127,9 +6633,15 @@ def etiquetas_datos(xml):
             limpio = re.sub(r'\[[^\]]*\]', '', actual.lower())
             if actual.lower() == "general" or not re.search(r'"|[dmyhs@]', limpio):
                 pct = "%" in limpio
-                d = max(decimales_etiquetas(valores, pct), decimales_etiquetas(del_panel, pct) if del_panel else 0)
+                tope = decimales_formato(formato_autor)
+                d = max(decimales_etiquetas(valores, pct, tope), decimales_etiquetas(del_panel, pct) if del_panel else 0)
                 codigo = "#,##0" + ("." + "0" * d if d else "") + ("%" if pct else "")
-                if codigo != actual or not nf or nf.group(2) != "0":
+                # (también si el formato de la serie ya era el bueno pero hay etiquetas sueltas, con su posición
+                # propia, sin formato de número: Excel las escribe con el de las celdas; 34,58 en Rec_…_1_G1 del 2.º
+                # semestre de LATAM, con la serie en #,##0.0)
+                sueltas_sin = any(e[0] == "dLbl" and 'showVal val="1"' in e[1] and '<c:delete val="1"/>' not in e[1]
+                                  and "<c:tx>" not in e[1] and "<c:numFmt " not in e[1] for e in h)
+                if codigo != actual or not nf or nf.group(2) != "0" or sueltas_sin:
                     nuevo = f'<c:numFmt formatCode="{html.escape(codigo)}" sourceLinked="0"/>'
                     poner(h, ORDEN_DLBLS, "numFmt", nuevo)
                     for e in h:
@@ -6144,6 +6656,9 @@ def etiquetas_datos(xml):
                             e[1] = "<c:dLbl>" + "".join(t for _, t in hl) + "</c:dLbl>"
                     if codigo != actual:
                         cambios.append(f"{codigo} (antes {actual})")
+                    elif sueltas_sin:
+                        cambios.append(f"{codigo} también en las etiquetas movidas a mano (salían con el formato de "
+                                       "las celdas)")
         # Decimales que salen 0 en todas las cifras de la serie («130,0», «3.817,0»): fuera, con aviso (petición del
         # usuario, 2026-11-27)
         cero = decimal_cero(xml, ser, h)
@@ -6877,7 +7392,11 @@ def es_constante_base(ser, bases=(100, 50, 0), xml=None):
     vals = numeros(val.group(0)) if val else []
     if len(vals) < 2:
         return False
-    base = next((b for b in bases if all(abs(v - b) < 1e-9 for v in vals)), None)
+    # Admite un punto suelto algo distinto (hasta un 5 % de la base): «cien» del Rec 2 G2 de LATAM (1.er semestre)
+    # acaba en 101 y es la línea de «Base 100 = enero 2019» del .ai
+    base = next((b for b in bases if len(puntos_fuera_de_base(vals, b)) == 0
+                 or (b and len(puntos_fuera_de_base(vals, b)) <= max(1, len(vals) // 50)
+                     and all(abs(v - b) <= abs(b) * 0.05 for v in vals))), None)
     if base is None:
         return False
     if base == 0 and not es_linea_cero(ser):
@@ -6891,6 +7410,24 @@ def es_constante_base(ser, bases=(100, 50, 0), xml=None):
     lo, hi = min(otros), max(otros)
     margen = (hi - lo) * 0.1
     return lo - margen <= base <= hi + margen
+
+
+def puntos_fuera_de_base(vals, base):
+    """Los valores de una serie de referencia que no son exactamente `base`."""
+    return [v for v in vals if abs(v - base) >= 1e-9]
+
+
+def fuera_de_base(ser, base):
+    """Texto para el aviso: los puntos de la serie que no valen `base` (vacío si no hay)."""
+    val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
+    otros = puntos_fuera_de_base(numeros(val.group(0)) if val else [], base)
+    return (f" salvo {len(otros)} punto(s) ({', '.join(cifra(v) for v in otros)})" if otros else "")
+
+
+def todo_base(del_autor, base):
+    """Los nombres que devuelve `linea_base_del_autor` (con los puntos sueltos detrás de \\x00) y el «todo N…»."""
+    partes = [t.partition("\x00") for t in del_autor.split("», «")]
+    return "», «".join(n for n, _, _ in partes), f"todo {base}" + "".join(r for _, _, r in partes)
 
 
 def eje_horizontal_en_cero(xml):
@@ -6965,7 +7502,7 @@ def una_linea_base_del_autor(xml, base):
             if (not es_constante_base(ser, (base,), xml) or re.search(r'<c:spPr>\s*<a:ln\b[^>]*>\s*<a:noFill/>', ser)
                     or nombre_serie(ser) == f"Base {base}"):
                 continue
-            nombre = nombre_serie(ser)
+            nombre = nombre_serie(ser) + "\x00" + fuera_de_base(ser, base)
             h = hijos(ser)
             poner(h, ORDEN_SERIE["lineChart"], "tx", f'<c:tx><c:v>Base {base}</c:v></c:tx>')
             poner(h, ORDEN_SERIE["lineChart"], "spPr", f'<c:spPr>{LINEA_BASE}</c:spPr>')
@@ -6982,6 +7519,39 @@ def una_linea_base_del_autor(xml, base):
                     xml = xml.replace("<c:legend>", "<c:legend>" + entrada, 1)
             return xml, nombre
     return xml, None
+
+
+def crear_linea_base(z, xml, base, hojas):
+    """La línea base `base` en un gráfico: una columna con `base` en la hoja de datos (la primera libre, de la primera
+    fila de las series a la última con datos) y una serie de líneas con ella, gris como los ejes y oculta en la
+    leyenda. `hojas` (ruta → xml) guarda las hojas ya cambiadas. Devuelve (xml nuevo, descripción) o (None, motivo)."""
+    # (el rango puede llevar delante su extLst con el rango completo: Rec 4 G4 de LATAM, 1.er semestre)
+    refs = re.findall(r"<c:val>\s*<c:numRef>\s*(?:<c:extLst>.*?</c:extLst>\s*)?<c:f>(?:'([^']+)'|([^!<]+))!"
+                      r"\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+)</c:f>", xml, re.S)
+    if not refs:
+        return None, "no encuentro sus datos en la hoja"
+    nombre = refs[0][0] or refs[0][1]
+    if es_externa(nombre):
+        return None, "sus datos están en otro libro (vínculo externo, no se toca)"
+    refs = [r for r in refs if (r[0] or r[1]) == nombre]
+    fila1 = min(int(r[3]) for r in refs)
+    ruta_hoja = hoja_de(z, nombre)
+    hoja = hojas.get(ruta_hoja) or z.read(ruta_hoja).decode("utf-8")
+    ultimas = [ultima_fila_con_datos(hoja, r[2], int(r[3]), int(r[5])) for r in refs]
+    fila2 = max([u for u in ultimas if u] or [0])
+    if fila2 < fila1:
+        return None, "sus series no tienen datos"
+    col = columna_letras(ultima_columna(hoja) + 1)
+    puntos = fila2 - fila1 + 1
+    idx = max(int(i) for i in re.findall(r'<c:idx val="(\d+)"/>', xml)) + 1
+    ref = f"'{nombre}'!${col}${fila1}:${col}${fila2}"
+    nuevo = anadir_linea_base(xml, base, ref, puntos, idx)
+    if nuevo is None:
+        return None, "no tiene eje de valores"
+    hojas[ruta_hoja] = poner_columna(hoja, col, fila1, [base] * puntos)
+    return nuevo, (f"línea base {cifra(base)}: serie «Base {cifra(base)}» con {cifra(base)} en {nombre}!{col}{fila1}:{col}{fila2} "
+                   "(la primera columna libre, hasta la última fila con datos); gris como los ejes (matiz 5), 0,5 pt, "
+                   "remate plano y unión en ángulo; oculta en la leyenda")
 
 
 def anadir_linea_base(xml, base, ref, n, idx):
@@ -7313,6 +7883,66 @@ def series_divisorias(xml):
     return re.sub(r'<c:barChart>.*?</c:barChart>', grupo, xml, flags=re.S), hechos
 
 
+def es_escalon(ser):
+    """¿Serie de líneas en escalón: un tramo a un valor y, desde una categoría, el resto a otro muy lejos, sin
+    apenas variación dentro de cada tramo? Es el truco del autor para una línea vertical (con el eje recortando los
+    dos tramos): «Cambio de Gobierno» del Rec 2 G2 de LATAM (1.er semestre), -1000 y luego 10000."""
+    val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
+    vals = numeros(val.group(0)) if val else []
+    if len(vals) < 10:
+        return None
+    for k in range(1, len(vals)):
+        a, b = vals[:k], vals[k:]
+        if not (max(a) < min(b) or min(a) > max(b)):
+            continue
+        hueco = min(abs(min(b) - max(a)), abs(max(b) - min(a)))
+        dentro = max(max(a) - min(a), max(b) - min(b))
+        if hueco > 0 and dentro * 10 < hueco:
+            return (min(a), max(a)), (min(b), max(b))
+        return None
+    return None
+
+
+def series_escalon(xml):
+    """Series de líneas en escalón (`es_escalon`) cuyos dos tramos caen fuera de lo que muestran los datos de las
+    demás series: solo se ve el salto, una línea vertical. Como en el .ai, línea divisoria (negra, 1 pt), sin
+    marcadores, y se queda en la leyenda (petición del usuario, 2026-12-04)."""
+    hechos = []
+    otros = lambda ser: [v for t in re.findall(r'<c:ser>.*?</c:ser>', xml, re.S) if t != ser and not es_escalon(t)
+                         for v in numeros((re.search(r'<c:(?:val|yVal)>.*?</c:(?:val|yVal)>', t, re.S)
+                                           or re.match("", "")).group(0))]
+    for g in list(GRUPOS.finditer(xml)):
+        if g.group(1) not in ("lineChart", "line3DChart"):
+            continue
+        for ser in re.findall(r'<c:ser>.*?</c:ser>', g.group(0), re.S):
+            tramos = es_escalon(ser)
+            datos = otros(ser) if tramos else []
+            if not datos:
+                continue
+            lo, hi = min(datos), max(datos)
+            margen = max(hi - lo, 1e-9)
+            if not all(t[1] < lo - margen or t[0] > hi + margen for t in tramos):
+                continue
+            h = hijos(ser)
+            # Negra (o sin color): la línea divisoria sólida (Rec 2 G2 de LATAM; G_IA2025_1.32, punteada en el
+            # autor y sólida en el .ai). De otro color: su color y su trazo, a 1 pt (G_IA2025_3.1: gris punteada)
+            color = re.search(r'<a:ln\b.*?<a:srgbClr val="([0-9A-Fa-f]{6})"', hijo(h, "spPr") or "", re.S)
+            trazo = re.search(r'<a:prstDash val="([^"]+)"/>', hijo(h, "spPr") or "")
+            if color and color.group(1).upper() not in ("000000", "1D1D1B", "1A1A1A"):
+                linea = LINEA_DIVISORIA.replace("000000", color.group(1).upper())
+                if trazo and trazo.group(1) != "solid":
+                    linea = linea.replace("</a:solidFill>", f'</a:solidFill><a:prstDash val="{trazo.group(1)}"/>', 1)
+                que = f"{color.group(1).upper()}{', ' + trazo.group(1) if trazo and trazo.group(1) != 'solid' else ''} del autor, a 1 pt"
+            else:
+                linea, que = LINEA_DIVISORIA, "línea divisoria (negra, 1 pt, sólida)"
+            poner(h, ORDEN_SERIE["lineChart"], "spPr", f'<c:spPr>{linea}</c:spPr>')
+            poner(h, ORDEN_SERIE["lineChart"], "marker", '<c:marker><c:symbol val="none"/></c:marker>')
+            poner(h, ORDEN_SERIE["lineChart"], "dLbls", None)
+            xml = xml.replace(ser, "<c:ser>" + "".join(t for _, t in h) + "</c:ser>", 1)
+            hechos.append(f"«{nombre_serie(ser)}» (serie en escalón que dibuja una línea vertical): {que}")
+    return xml, hechos
+
+
 LINEAS_INTERIORES = "Líneas interiores"
 
 
@@ -7351,6 +7981,11 @@ def paso4(trabajo, pid=None):
             if divisorias:
                 cambios[ruta_graf] = xml.encode("utf-8")
                 detalle.append(f"Panel {n}: " + ", ".join(divisorias) + ": negra, 1 pt, remate plano y unión en ángulo")
+            xml, escalones = series_escalon(xml)
+            if escalones:
+                cambios[ruta_graf] = xml.encode("utf-8")
+                detalle.append(f"Aviso: panel {n}: " + "; ".join(escalones) + ", remate plano y unión en ángulo, sin "
+                               "marcadores; fuera de la secuencia de colores (la leyenda, como la dejó el autor)")
             # Líneas guía de las etiquetas que estén activadas
             xml, guias = lineas_guia(xml)
             if guias:
@@ -7381,7 +8016,8 @@ def paso4(trabajo, pid=None):
                     xml, del_autor = linea_base_del_autor(xml, b)
                     if del_autor:
                         cambios[ruta_graf] = xml.encode("utf-8")
-                        detalle.append(f"Aviso: panel {n}: la serie «⟪{del_autor}⟫» del autor (todo {b}) es una línea de "
+                        nombres_b, todo = todo_base(del_autor, b)
+                        detalle.append(f"Aviso: panel {n}: la serie «⟪{nombres_b}⟫» del autor ({todo}) es una línea de "
                                        "referencia: pasa a ser la línea base de la guía (gris como los ejes, 0,5 pt), "
                                        "fuera de la leyenda y de la secuencia de colores; las unidades no indican la base")
                         break
@@ -7399,46 +8035,19 @@ def paso4(trabajo, pid=None):
             xml, del_autor = linea_base_del_autor(xml, base)
             if del_autor:
                 cambios[ruta_graf] = xml.encode("utf-8")
-                detalle.append(f"Aviso: panel {n}: la serie «⟪{del_autor}⟫» del autor (todo {base}) es la línea de referencia "
+                nombres_b, todo = todo_base(del_autor, base)
+                detalle.append(f"Aviso: panel {n}: la serie «⟪{nombres_b}⟫» del autor ({todo}) es la línea de referencia "
                                f"de «{corto}»: pasa a ser la línea base de la guía (gris como los ejes, 0,5 pt), fuera de la "
                                "leyenda y de la secuencia de colores")
                 continue
-            # Los datos de las series: hoja, primera fila y última con datos
-            refs = re.findall(r"<c:val>\s*<c:numRef>\s*<c:f>(?:'([^']+)'|([^!<]+))!\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+)</c:f>", xml)
-            if not refs:
-                detalle.append(f"Aviso: el panel {n} indica la base {base} («{corto}»), pero no encuentro sus datos "
-                               "en la hoja: la línea base hay que ponerla a mano")
-                continue
-            nombre = refs[0][0] or refs[0][1]
-            if es_externa(nombre):
-                detalle.append(f"Aviso: el panel {n} indica la base {base} («{corto}»), pero sus datos están en otro libro "
-                               "(vínculo externo, no se toca): la línea base hay que ponerla a mano")
-                continue
-            refs = [r for r in refs if (r[0] or r[1]) == nombre]
-            fila1 = min(int(r[3]) for r in refs)
-            ruta_hoja = hoja_de(z, nombre)
-            hoja = hojas.get(ruta_hoja) or z.read(ruta_hoja).decode("utf-8")
-            ultimas = [ultima_fila_con_datos(hoja, r[2], int(r[3]), int(r[5])) for r in refs]
-            fila2 = max([u for u in ultimas if u] or [0])
-            if fila2 < fila1:
-                detalle.append(f"Aviso: el panel {n} indica la base {base} («{corto}»), pero sus series no tienen "
-                               "datos: la línea base hay que ponerla a mano")
-                continue
-            col = columna_letras(ultima_columna(hoja) + 1)
-            puntos = fila2 - fila1 + 1
-            hoja = poner_columna(hoja, col, fila1, [base] * puntos)
-            hojas[ruta_hoja] = hoja
-            idx = max(int(i) for i in re.findall(r'<c:idx val="(\d+)"/>', xml)) + 1
-            ref = f"'{nombre}'!${col}${fila1}:${col}${fila2}"
-            nuevo = anadir_linea_base(xml, base, ref, puntos, idx)
+            nuevo, texto = crear_linea_base(z, xml, base, hojas)
             if nuevo is None:
-                detalle.append(f"Aviso: el panel {n} indica la base {base}, pero no tiene eje de valores: la línea "
-                               "base hay que ponerla a mano")
+                detalle.append(f"Aviso: el panel {n} indica la base {base} («{corto}»), pero {texto}: la línea base hay "
+                               "que ponerla a mano (o con «Retoques» → «Crear la línea base»)"
+                               + marca_retoque(n, -1, "linea_base", base, f"Crear la línea base {base}"))
                 continue
             cambios[ruta_graf] = nuevo.encode("utf-8")
-            detalle.append(f"Panel {n}: «{corto}» → línea base {base}: serie «Base {base}» con {base} en "
-                           f"{nombre}!{col}{fila1}:{col}{fila2} (la primera columna libre, hasta la última fila con "
-                           "datos); gris como los ejes (matiz 5), 0,5 pt, remate plano y unión en ángulo; oculta en la leyenda")
+            detalle.append(f"Panel {n}: «{corto}» → {texto}")
         for ruta_hoja, hoja in hojas.items():
             cambios[ruta_hoja] = hoja.encode("utf-8")
         # Flechas y líneas dibujadas en la hoja, dentro de la retícula (la retícula no se toca)
@@ -7621,6 +8230,8 @@ def clase_serie(tipo, ser, solo_marcadores=False):
     simbolo = valor(hijo(hijos(hijo(h, "marker")), "symbol")) if hijo(h, "marker") else None
     if re.fullmatch(r'Base (100|50|0)', nombre_serie(ser)) or es_muestra(ser):
         return None
+    if tipo == "lineChart" and re.search(r'<a:ln w="12700" cap="flat">', sppr) and es_escalon(ser):
+        return None   # la línea vertical en escalón que pone el paso 4 (`series_escalon`)
     if tipo in ("lineChart", "scatterChart"):
         if sin_linea or (tipo == "scatterChart" and solo_marcadores and not ln):
             return None if simbolo == "none" else "marcador"
@@ -8108,6 +8719,14 @@ def es_promedio(nombre):
     return bool(re.search(r'\b(promedios?|medias?|averages?|mean|tendencias?|trends?)\b', n))
 
 
+def firma_autor(ser):
+    """(color, trazo) del autor: el de la línea en líneas y el del relleno en tramas."""
+    sppr = hijo(hijos(ser), "spPr") or ""
+    trazo = re.search(r'<a:prstDash val="(\w+)"', sppr)
+    patron = re.search(r'<a:pattFill prst="(\w+)"', sppr)
+    return (color_del_autor(ser), trazo.group(1) if trazo else (patron.group(1) if patron else None))
+
+
 def color_del_autor(ser):
     """El color con el que el autor pintó la serie: el relleno del marcador, si lo tiene; si no, el de la línea o el
     del relleno (o el primer plano de la trama). None si va en automático."""
@@ -8190,12 +8809,24 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         if clave(s["ser"]) in fijos and fijos[clave(s["ser"])] not in ocupados:
             numero[k] = fijos[clave(s["ser"])]
             ocupados.add(numero[k])
+    # Ocultas en la leyenda iguales a una visible del mismo tipo (color y trazo del autor): son la misma cosa y llevan
+    # su estilo, sin gastar color (Rec 3 G1 de LATAM, 1.er semestre: la banda de confianza de abajo, oculta, igual que
+    # la de arriba; en el .ai, las dos verdes discontinuas; petición del usuario, 2026-12-04)
+    gemela = {}
+    for k, u in enumerate(usadas):
+        if u["oculta"] and firma_autor(u["ser"])[0]:
+            j = next((j for j, v in enumerate(usadas) if not v["oculta"] and v["clase"] == u["clase"]
+                      and firma_autor(v["ser"]) == firma_autor(u["ser"])), None)
+            if j is not None:
+                gemela[k] = j
     siguiente = 0
     # Dentro del mismo gráfico también: la serie que se llama igual que otra anterior (mismo tipo) lleva su estilo
     # (LATAM 7: «Tipos de cambio» y «Bolsas» en un solo gráfico, con América Latina, Europa del Este y Asia en los dos;
     # leyenda común; petición del usuario, 2026-12-02)
     por_clave = {}
     for k, s in enumerate(usadas):
+        if k in gemela:
+            continue
         if k in numero:
             por_clave.setdefault(clave(s["ser"]), numero[k])
             continue
@@ -8210,6 +8841,10 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         ocupados.add(siguiente)
         por_clave[clave(s["ser"])] = siguiente
         siguiente += 1
+    for k, j in gemela.items():
+        numero[k] = numero[j]
+        detalle.append(f"Aviso: «{nombre_serie(usadas[k]['ser'])}», oculta en la leyenda, es igual que "
+                       f"«{nombre_serie(usadas[j]['ser'])}» en el original (mismo color y trazo): lleva su mismo estilo")
     # Sin leyenda y todas las series iguales en el original (mismo tipo, color y marcador): son una sola serie a la
     # vista, cada punto con su nombre al lado (LATAM 5: seis países, todos círculos verdes; el título del panel hace de
     # leyenda; 2026-12-01): todas con el mismo estilo, el primero que les toca
@@ -8234,7 +8869,7 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         fijos.setdefault(clave(s["ser"]), numero[k])
     con_marcador = [k for k, s in enumerate(usadas)
                     if s["clase"] == "linea" and estilos[numero[k] % len(estilos)]["linea"][2]]
-    espaciados, gemelos = [], {}
+    espaciados, gemelos, hechos_puntos = [], {}, set()
     for k, s in enumerate(usadas):
         estilo = estilos[numero[k] % len(estilos)]
         limpia, n_puntos = puntos_como_su_serie(s["ser"])
@@ -8260,6 +8895,47 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
             nueva = nueva.replace(f'<a:ln w="{ANCHO_LINEA_SERIE}"', f'<a:ln w="{ANCHO_RECTA_REFERENCIA}"', 1)
             nueva = re.sub(r'<c:marker>.*?</c:marker>', marcador(None, 0, None), nueva, count=1, flags=re.S)
         if s["clase"] == "trama":
+            grupos_c = colores_de_puntos(s["ser"])
+            # Si el autor ya les puso tramas de la paleta (G_IA2025_3.2, Rec_IA2025_3.3_G1: como en el TERMINADO),
+            # se dejan
+            # (por el color: en el 3.2 el verde del autor es punteado al 80 % y el de la paleta al 90 %)
+            paleta = {firma_trama(hijo(hijos(con_estilo(s, e)), "spPr"))[1] for e in estilos} - {None}
+            de_paleta = all(firma_trama(re.search(r'<c:spPr>.*?</c:spPr>', d, re.S).group(0))[1] in paleta
+                            for d in re.findall(r'<c:dPt>.*?</c:dPt>', s["ser"], re.S) if "<c:spPr>" in d)
+            if len(grupos_c) == 1:
+                # Todas las barras pintadas por el autor con un mismo color, distinto del de la serie (Rec 5 G3 a de
+                # LATAM, 1.er semestre: «2013» negra en la serie y azul en sus barras): la leyenda salía con la trama
+                # de la serie y las barras con el color del autor; ahora las barras, con la trama de la serie
+                # (petición del usuario, 2026-12-04)
+                nueva = puntos_con_estilos(nueva, s, grupos_c, [estilo])
+                hechos_puntos.add(nombre_serie(s["ser"]))
+                color_p = firma_trama(re.search(r'<c:spPr>.*?</c:spPr>', re.search(r'<c:dPt>.*?</c:dPt>', s["ser"],
+                                                                                    re.S).group(0), re.S).group(0))[1]
+                detalle.append(f"Aviso: «{nombre_serie(s['ser'])}»: el autor pintó todas sus barras de un mismo color "
+                               f"({color_p or 'propio'}), distinto del de la serie: llevan la trama de la serie, como su "
+                               "leyenda")
+            elif len(grupos_c) >= 2 and de_paleta:
+                hechos_puntos.add(nombre_serie(s["ser"]))
+                detalle.append(f"«{nombre_serie(s['ser'])}»: el autor ya pintó sus barras con tramas de la paleta "
+                               f"({len(grupos_c)} colores): se dejan")
+            elif len(grupos_c) >= 2:
+                # Puntos pintados por el autor con varios colores (Rec 2 G4 de LATAM, 1.er semestre: dos escenarios
+                # en azul y dos en gris; en el .ai, negro de franjas y verde punteado): cada color, por orden de
+                # aparición, con el estilo siguiente de la secuencia; el primero, el de la serie
+                nums = [numero[k]]
+                for _ in grupos_c[1:]:
+                    while siguiente in ocupados:
+                        siguiente += 1
+                    nums.append(siguiente)
+                    ocupados.add(siguiente)
+                    siguiente += 1
+                nueva = puntos_con_estilos(nueva, s, grupos_c, [estilos[x % len(estilos)] for x in nums])
+                hechos_puntos.add(nombre_serie(s["ser"]))
+                detalle.append(f"Aviso: «{nombre_serie(s['ser'])}»: el autor pintó sus barras con {len(grupos_c)} "
+                               "colores: cada color, por orden, con el estilo siguiente de la secuencia ("
+                               + "; ".join(f"barras {', '.join(str(i + 1) for i in g)}: "
+                                           f"{estilos[x % len(estilos)]['nombre'].split(' / ')[0]}"
+                                           for g, x in zip(grupos_c, nums)) + ")")
             nueva, claras = etiquetas_claras(nueva, estilo, s.get("apilado", False))
             if claras:
                 detalle.append(f"«{nombre_serie(s['ser'])}»: etiquetas en blanco, dentro de la trama (negra o verde)")
@@ -8281,7 +8957,8 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
             del_autor = tamano_del_autor(original)
             if del_autor and del_autor != tam:
                 detalle.append(f"Aviso: «{nombre_serie(s['ser'])}»: marcador de ⟪{tam} pt⟫ (el autor lo tenía de "
-                               f"{del_autor} pt)")
+                               f"{del_autor} pt)" + marca_retoque("?", nombre_serie(s["ser"]), "tamano_marcador", del_autor,
+                                                                  f"Volver a {del_autor} pt"))
         elif recta:
             descripcion = f"recta de referencia: sólida {estilo['linea'][0]}, 1 pt, sin marcadores"
         elif s["clase"] == "linea":
@@ -8295,7 +8972,8 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         if s["clase"] == "linea" and es_promedio(nombre_serie(s["ser"])):
             detalle.append(f"Aviso: «{nombre_serie(s['ser'])}» es un ⟪promedio, una media o una tendencia⟫ de otra serie: por norma va "
                            "discontinua y del color de la serie a la que se refiere; la app le ha dado el estilo que "
-                           "le toca en la secuencia: revisarla y cambiarla a mano si es el caso")
+                           "le toca en la secuencia: revisarla y cambiarla a mano si es el caso"
+                           + marca_retoque("?", nombre_serie(s["ser"]), "trazo", "sysDash", "Ponerla discontinua"))
     if espaciados:
         detalle.append("Marcadores espaciados para que no se agolpen (como mucho uno cada 4 mm): " + "; ".join(espaciados))
     for s in ocultas:
@@ -8311,12 +8989,56 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
     if len(set(numero.values())) > MAXIMO_ESTILOS:
         detalle.append(f"Aviso: {len(set(numero.values()))} series; la guía tiene {MAXIMO_ESTILOS} estilos (y recomienda 5): a partir "
                        f"de la {MAXIMO_ESTILOS + 1}.ª se repiten. Consultar con la unidad de edición y publicaciones")
-    con_puntos = [nombre_serie(s["ser"]) for s in usadas
-                  if any("<c:spPr>" in d or "<c:marker>" in d for d in re.findall(r'<c:dPt>.*?</c:dPt>', puntos_como_su_serie(s["ser"])[0], re.S))]
+    con_puntos = [nombre_serie(s["ser"]) for s in usadas if nombre_serie(s["ser"]) not in hechos_puntos
+                  and any("<c:spPr>" in d or "<c:marker>" in d for d in re.findall(r'<c:dPt>.*?</c:dPt>', puntos_como_su_serie(s["ser"])[0], re.S))]
     if con_puntos:
         detalle.append("Aviso: " + ", ".join(f"«{n}»" for n in con_puntos) + " tiene puntos con formato propio del "
                        "autor: no se han tocado, revisar a mano")
     return xml, detalle
+
+
+def relleno_de_punto(d):
+    """El relleno de un dPt (sin la línea), normalizado, o None si no tiene."""
+    sppr = re.search(r'<c:spPr>(.*?)</c:spPr>', d, re.S)
+    if not sppr:
+        return None
+    relleno = re.search(r'<a:(solidFill|pattFill|gradFill)\b.*?</a:\1>', re.sub(r'<a:ln\b.*?</a:ln>|<a:ln\b[^>]*/>', "",
+                                                                                 sppr.group(1), flags=re.S), re.S)
+    return re.sub(r'\s+', "", relleno.group(0)) if relleno else None
+
+
+def firma_trama(sppr):
+    """(dibujo de la trama, color de delante) de un relleno: para saber si es una trama de la paleta."""
+    sppr = re.sub(r'<a:ln\b.*?</a:ln>|<a:ln\b[^>]*/>', "", sppr or "", flags=re.S)
+    prst = re.search(r'<a:pattFill prst="(\w+)"', sppr)
+    color = re.search(r'<a:(?:fgClr|solidFill)>\s*<a:(?:srgbClr val|sysClr val="\w+" lastClr)="([0-9A-Fa-f]{6})"', sppr)
+    return (prst.group(1) if prst else None, color.group(1).upper() if color else None)
+
+
+def colores_de_puntos(ser):
+    """Los puntos (dPt) de una serie agrupados por su relleno, en orden de aparición: [[idx, idx…], …]. Solo si
+    todos los puntos de la serie tienen relleno propio (si no, se mezclarían con el de la serie)."""
+    val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
+    total = re.search(r'<c:ptCount val="(\d+)"', val.group(0)) if val else None
+    grupos = {}
+    for d in re.findall(r'<c:dPt>.*?</c:dPt>', ser, re.S):
+        r = relleno_de_punto(d)
+        i = re.search(r'<c:idx val="(\d+)"', d)
+        if r and i:
+            grupos.setdefault(r, []).append(int(i.group(1)))
+    if not total or sum(len(g) for g in grupos.values()) < int(total.group(1)):
+        return []
+    return sorted(grupos.values(), key=min)
+
+
+def puntos_con_estilos(nueva, s, grupos, estilos_g):
+    """Cada grupo de puntos de `nueva` (la serie ya con su estilo) con el relleno del estilo que le toca."""
+    for g, est in zip(grupos, estilos_g):
+        sppr = hijo(hijos(con_estilo(s, est)), "spPr")
+        for i in g:
+            nueva = re.sub(rf'(<c:dPt><c:idx val="{i}"/>.*?)<c:spPr>.*?</c:spPr>',
+                           lambda m: m.group(1) + sppr, nueva, count=1, flags=re.S)
+    return nueva
 
 
 def color_solido(sppr):
@@ -8427,6 +9149,10 @@ def paso5(trabajo, pid=None):
                     xml_l, _ = tramas_y_lineas(z.read(relaciones[aparte[rid]][1]).decode("utf-8"), estilos, ancho, color, fijos)
                     cambios[relaciones[aparte[rid]][1]] = xml_l.encode("utf-8")
                 xml, lineas = tramas_y_lineas(z.read(ruta_graf).decode("utf-8"), estilos, ancho, color, fijos)
+                # La leyenda por columnas va por filas: aviso para comprobar el orden
+                xml, nota_cols = leyenda_por_columnas(xml, ancho, medidor())
+                if nota_cols:
+                    lineas.append(nota_cols)
             cambios[ruta_graf] = xml.encode("utf-8")
             for t, ruta_formas in rels(z, ruta_graf).values():
                 if t.endswith("/chartUserShapes"):
@@ -8435,7 +9161,8 @@ def paso5(trabajo, pid=None):
                         cambios[ruta_formas] = formas.encode("utf-8")
                         lineas.append(", ".join(f"«{h}»" for h in hechos) + f" (sombreado dibujado): color de la "
                                       f"publicación {color}, transparencia {TRANSPARENCIA_SOMBREADO} %, sin borde")
-            detalle += [(l if l.startswith("Aviso") else f"Panel {n}: {l}") for l in lineas]
+            detalle += [(l if l.startswith("Aviso") else f"Panel {n}: {l}").replace(" ⟦retoque:?|", f" ⟦retoque:{n}|")
+                        for l in lineas]
     if estilos[0].get("relleno"):
         detalle.append(f"Estilos de la paleta {tema}: colores lisos (sin tramas), líneas continuas de "
                        f"{estilos[0].get('ancho', ANCHO_LINEA_SERIE) / 12700:g} pt; tartas y anillos en tonos claros")
@@ -8444,6 +9171,333 @@ def paso5(trabajo, pid=None):
                        "líneas de 2,25 pt; orden de la guía de gráficos, pág. 7")
     detalle += aviso_separador_ingles(estado)
     return nuevo_paso(trabajo, TRAMAS_COLORES_LINEAS, cambios, detalle)
+
+# ---------------------------------------------------------------- retoques a mano (formulario de la app)
+
+RETOQUE = "Retoque"
+FORMAS_MARCADOR = ["circle", "square", "diamond", "triangle", "dash", "x", "plus", "star", "dot", "none"]
+TRAZOS = {"solid": "sólida", "sysDash": "discontinua", "dash": "guiones", "lgDash": "guiones largos",
+          "sysDot": "punto redondo", "dot": "punto cuadrado"}
+
+
+def graficos_de_trabajo(z):
+    """Los gráficos de la retícula en orden de paneles (de arriba abajo, como los pasos): [(n, ruta del gráfico)]."""
+    ruta = dibujo_de_hoja(z, HOJA_GRAFICO)
+    dibujo = z.read(ruta).decode("utf-8")
+    relaciones = rels(z, ruta)
+    partes = list(partes_dibujo(dibujo))
+    caja = medidas_hoja(z, dibujo)
+    graficos = sorted((caja(a)[1], caja(a)[0], re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', a).group(1))
+                      for a in partes if ANCLA.fullmatch(a) and "<c:chart " in a and not fuera_de_reticula(partes, caja)(a))
+    return [(n, relaciones[rid][1]) for n, (_, _, rid) in enumerate(graficos, 1)]
+
+
+def series_en_orden(xml):
+    """[(tipo del grupo, serie)] en el orden escrito (el de la leyenda)."""
+    return [(g.group(1), s) for g in GRUPOS.finditer(xml) for s in re.findall(r'<c:ser>.*?</c:ser>', g.group(0), re.S)]
+
+
+def ficha_serie(tipo, ser, oculta):
+    h = hijos(ser)
+    sppr = hijo(h, "spPr") or ""
+    ln = re.search(r'<a:ln\b[^>]*>.*?</a:ln>|<a:ln\b[^>]*/>', sppr, re.S)
+    ln = ln.group(0) if ln else ""
+    marca = hijo(h, "marker") or ""
+    simbolo = valor(hijo(hijos(marca), "symbol")) if marca else None
+    tam = valor(hijo(hijos(marca), "size")) if marca else None
+    ancho = re.search(r'\bw="(\d+)"', ln)
+    trazo = re.search(r'<a:prstDash val="(\w+)"', ln)
+    clase = "tarta" if tipo in ("pieChart", "doughnutChart") else clase_serie(tipo, ser, True) or "otra"
+    color = None
+    if clase == "linea":
+        m = re.search(r'<a:srgbClr val="([0-9A-Fa-f]{6})"', ln)
+        color = m.group(1) if m else None
+    if not color:
+        color = color_del_autor(ser)
+    return {"nombre": nombre_serie(ser), "tipo": tipo, "clase": clase, "oculta": oculta,
+            "color": (color or "").upper() or None,
+            "marcador": simbolo if simbolo else None, "tamano": int(tam) if tam else None,
+            "ancho": round(int(ancho.group(1)) / 12700, 2) if ancho and "<a:noFill/>" not in ln else None,
+            "trazo": trazo.group(1) if trazo else ("solid" if ln and "<a:noFill/>" not in ln else None),
+            "decimales": decimales_serie(ser)}
+
+
+def series(trabajo, pid=None, n_version=None):
+    """Para el formulario de retoques: paneles con sus series (en el orden de la leyenda) y los estilos de la paleta
+    de la publicación, de la versión `n_version` (la actual si no se da). No crea versión."""
+    estado = leer_estado(trabajo)
+    _, pasos = nombres(trabajo)
+    n_v = int(n_version) if n_version not in (None, "") else estado["actual"]
+    if not 0 <= n_v < len(estado["pasos"]):
+        n_v = estado["actual"]
+    base = pasos / estado["pasos"][n_v]["archivo"]
+    tema = publicacion(pid).get("tema") if pid else "BdE_2026"
+    estilos = ESTILOS_SERIES.get(tema) or []
+    paneles = []
+    with zipfile.ZipFile(base) as z:
+        for n, ruta_graf in graficos_de_trabajo(z):
+            xml = z.read(ruta_graf).decode("utf-8")
+            borradas = {int(i) for i in re.findall(r'<c:legendEntry><c:idx val="(\d+)"/><c:delete val="1"/>', xml)}
+            lista = [{"k": k, **ficha_serie(t, s, k in borradas)} for k, (t, s) in enumerate(series_en_orden(xml))]
+            paneles.append({"n": n, "series": lista})
+    return {"version_series": n_v, "paneles_series": paneles,
+            "estilos": [{"n": i, "nombre": e["nombre"], "color": e["linea"][0],
+                         "relleno": (e.get("relleno") or e["trama"][1]) if (e.get("relleno") or e.get("trama")) else None}
+                        for i, e in enumerate(estilos)]}
+
+
+def cambiar_color_serie(ser, tipo, clase, color):
+    h = hijos(ser)
+    orden = ORDEN_SERIE.get(tipo, ORDEN_SERIE["lineChart"])
+    sppr = hijo(h, "spPr") or ""
+    if clase == "linea":
+        sppr = re.sub(r'(<a:ln\b[^>]*>\s*<a:solidFill>\s*)<a:(?:srgbClr|schemeClr|sysClr)\b.*?(</a:solidFill>)',
+                      rf'\1<a:srgbClr val="{color}"/>\2', sppr, count=1, flags=re.S)
+    elif clase == "trama":
+        if "<a:pattFill" in sppr:
+            sppr = re.sub(r'(<a:fgClr>).*?(</a:fgClr>)', rf'\1<a:srgbClr val="{color}"/>\2', sppr, count=1, flags=re.S)
+        else:
+            ln = re.search(r'<a:ln\b.*?</a:ln>|<a:ln\b[^>]*/>', sppr, re.S)
+            ln = ln.group(0) if ln else ""
+            sppr = f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>{ln or SIN_LINEA}</c:spPr>'
+    if sppr:
+        poner(h, orden, "spPr", sppr)
+    marca = hijo(h, "marker")
+    if marca and "marker" in orden and valor(hijo(hijos(marca), "symbol")) not in (None, "none"):
+        hm = hijos(marca)
+        poner(hm, ORDEN_MARCADOR, "spPr", f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>{SIN_LINEA}</c:spPr>')
+        poner(h, orden, "marker", "<c:marker>" + "".join(t for _, t in hm) + "</c:marker>")
+    return "<c:ser>" + "".join(t for _, t in h) + "</c:ser>"
+
+
+def decimales_de_formato(codigo):
+    """Decimales de un formato de número («#,##0.0» → 1; «General» → None)."""
+    if not codigo or codigo == "General":
+        return None
+    seccion = re.sub(r'"[^"]*"|\[[^\]]*\]', "", html.unescape(codigo)).split(";")[0]
+    d = re.search(r'\.([0#]+)', seccion)
+    return len(d.group(1)) if d else 0
+
+
+def formato_con_decimales(codigo, n):
+    """El formato con n decimales, conservando lo demás (el %, los millares); sin formato, «#,##0.0…»."""
+    base = html.unescape(codigo) if codigo and codigo != "General" else "#,##0"
+    dec = "." + "0" * n if n else ""
+
+    def seccion(t):
+        if re.search(r'[0#]\.[0#]+', t):
+            return re.sub(r'([0#])\.[0#]+', lambda m: m.group(1) + dec, t, count=1)
+        return re.sub(r'([0#])(?![0#,.])', lambda m: m.group(1) + dec, t, count=1)
+    return ";".join(seccion(t) for t in base.split(";"))
+
+
+def decimales_serie(ser):
+    """Decimales que enseñan las etiquetas de datos de la serie (None si no tiene o salen del dato)."""
+    dl = re.search(r'<c:dLbls>.*?</c:dLbls>', ser, re.S)
+    if not dl:
+        return None
+    nf = re.findall(r'<c:numFmt formatCode="([^"]*)"', dl.group(0))
+    return decimales_de_formato(nf[-1]) if nf else None
+
+
+def retocar_serie(ser, tipo, cambio, v, estilos):
+    """Devuelve (serie nueva, texto del cambio) o (None, motivo por el que no se puede)."""
+    if cambio == "decimales":
+        # Decimales de las etiquetas de datos (petición del usuario, 2026-12-04: quitarlos en el Rec 6 G1 de LATAM):
+        # «0»…«4», o «+1» / «-1» sobre los que tiene
+        dl = re.search(r'<c:dLbls>.*?</c:dLbls>', ser, re.S)
+        if not dl or not re.search(r'<c:showVal val="1"/>', dl.group(0)):
+            return None, "no tiene etiquetas de datos con el valor"
+        antes = decimales_serie(ser)
+        t = str(v).strip()
+        n = (antes or 0) + int(t) if t[:1] in "+-" else int(t)
+        n = max(0, min(4, n))
+        if antes == n:
+            return None, f"ya tiene {n} decimal{'es' if n != 1 else ''}"
+
+        def con_formato(bloque):
+            """El numFmt del bloque (etiqueta suelta o conjunto) con n decimales; si no tiene, se pone."""
+            nf = re.search(r'<c:numFmt formatCode="([^"]*)"[^>]*/>', bloque)
+            return (f'<c:numFmt formatCode="{html.escape(formato_con_decimales(nf.group(1) if nf else None, n))}" '
+                    'sourceLinked="0"/>'), nf
+        bloque = dl.group(0)
+        # Cada etiqueta suelta que tiene su propio formato, y el conjunto
+        bloque = re.sub(r'<c:dLbl>.*?</c:dLbl>',
+                        lambda m: m.group(0).replace(con_formato(m.group(0))[1].group(0), con_formato(m.group(0))[0], 1)
+                        if "<c:numFmt" in m.group(0) else m.group(0), bloque, flags=re.S)
+        nuevo, nf = con_formato(re.sub(r'<c:dLbl>.*?</c:dLbl>', "", bloque, flags=re.S))
+        if nf:
+            bloque = bloque.replace(nf.group(0), nuevo, 1)
+        else:
+            # Tras las etiquetas sueltas (el orden del esquema: dLbl*, numFmt, spPr…)
+            fin = max([m.end() for m in re.finditer(r'<c:dLbl>.*?</c:dLbl>', bloque, re.S)] or [len("<c:dLbls>")])
+            bloque = bloque[:fin] + nuevo + bloque[fin:]
+        nombre_n = "sin decimales" if n == 0 else f"con {n} decimal{'es' if n > 1 else ''}"
+        return ser.replace(dl.group(0), bloque, 1), (f"etiquetas {nombre_n} (antes "
+                                                     f"{antes if antes is not None else 'los del dato'})")
+    ficha = ficha_serie(tipo, ser, False)
+    clase = ficha["clase"]
+    if clase in ("tarta", "otra"):
+        return None, "no se puede retocar aquí (" + ("tarta o anillo" if clase == "tarta" else "serie sin estilo") + ")"
+    h = hijos(ser)
+    orden = ORDEN_SERIE.get(tipo, ORDEN_SERIE["lineChart"])
+    if cambio == "estilo":
+        e = estilos[int(v)]
+        nueva = con_estilo({"tipo": tipo, "ser": ser, "clase": clase}, e)
+        if clase == "linea" and ficha["ancho"]:   # el grosor que tenía (p. ej. las de 1 pt)
+            nueva = re.sub(r'(<c:spPr><a:ln w=")\d+"', rf'\g<1>{round(ficha["ancho"] * 12700)}"', nueva, count=1)
+        return nueva, f"estilo {int(v) + 1} de la paleta ({e['nombre']})"
+    if cambio == "color":
+        color = str(v).lstrip("#").upper()
+        if not re.fullmatch(r"[0-9A-F]{6}", color):
+            return None, f"color «{v}» no válido"
+        return cambiar_color_serie(ser, tipo, clase, color), f"color {ficha['color'] or 'automático'} → {color}"
+    if cambio in ("tamano_marcador", "forma_marcador"):
+        if "marker" not in orden:
+            return None, "no tiene marcadores (es una trama)"
+        marca = hijo(h, "marker") or "<c:marker></c:marker>"
+        hm = hijos(marca)
+        simbolo = valor(hijo(hm, "symbol"))
+        if cambio == "tamano_marcador":
+            if not simbolo or simbolo == "none":
+                return None, "no tiene marcador"
+            tam = max(2, min(72, round(float(v))))
+            poner(hm, ORDEN_MARCADOR, "size", f'<c:size val="{tam}"/>')
+            texto = f"marcador de {ficha['tamano'] or 'automático'} a {tam} pt"
+        else:
+            forma = str(v)
+            if forma not in FORMAS_MARCADOR:
+                return None, f"forma «{forma}» no válida"
+            if forma == "none":
+                hm = [["symbol", '<c:symbol val="none"/>']]
+            else:
+                poner(hm, ORDEN_MARCADOR, "symbol", f'<c:symbol val="{forma}"/>')
+                if not hijo(hm, "size"):
+                    poner(hm, ORDEN_MARCADOR, "size", f'<c:size val="{tamano_marcador(forma)}"/>')
+                if not hijo(hm, "spPr"):
+                    poner(hm, ORDEN_MARCADOR, "spPr", f'<c:spPr><a:solidFill><a:srgbClr val="{ficha["color"] or "000000"}"/>'
+                                                      f'</a:solidFill>{SIN_LINEA}</c:spPr>')
+            antes = "sin marcador" if simbolo == "none" else NOMBRES_MARCADOR.get(simbolo, simbolo or "automático")
+            texto = (f"marcador {antes} → "
+                     f"{'sin marcador' if forma == 'none' else NOMBRES_MARCADOR.get(forma, forma)}")
+        poner(h, orden, "marker", "<c:marker>" + "".join(t for _, t in hm) + "</c:marker>")
+        return "<c:ser>" + "".join(t for _, t in h) + "</c:ser>", texto
+    if cambio in ("ancho_linea", "trazo"):
+        if clase != "linea":
+            return None, "no es una línea"
+        sppr = hijo(h, "spPr") or ""
+        if cambio == "ancho_linea":
+            w = max(1, round(float(v) * 12700))
+            sppr = re.sub(r'(<a:ln\b[^>]*?\bw=")\d+"', rf'\g<1>{w}"', sppr, count=1) if re.search(r'<a:ln\b[^>]*\bw="', sppr) \
+                else sppr.replace("<a:ln", f'<a:ln w="{w}"', 1)
+            pt = lambda x: f"{x:g}".replace(".", ",")
+            texto = f"línea de {pt(ficha['ancho']) if ficha['ancho'] else '?'} a {pt(w / 12700)} pt"
+        else:
+            trazo = str(v)
+            if trazo not in TRAZOS:
+                return None, f"trazo «{trazo}» no válido"
+            if "<a:prstDash" in sppr:
+                sppr = re.sub(r'<a:prstDash val="\w+"/>', f'<a:prstDash val="{trazo}"/>', sppr, count=1)
+            else:
+                sppr = re.sub(r'(</a:solidFill>)(?=(?:(?!</a:ln>).)*</a:ln>)', rf'\1<a:prstDash val="{trazo}"/>', sppr, count=1, flags=re.S)
+            # Punto redondo con remate redondo (como en los estilos de la paleta); los demás, plano
+            sppr = re.sub(r'(<a:ln\b[^>]*?)\scap="\w+"', r'\1', sppr, count=1)
+            sppr = sppr.replace("<a:ln", f'<a:ln cap="{"rnd" if trazo == "sysDot" else "flat"}"', 1)
+            texto = f"trazo {TRAZOS.get(ficha['trazo'], ficha['trazo'] or '?')} → {TRAZOS[trazo]}"
+        poner(h, orden, "spPr", sppr)
+        return "<c:ser>" + "".join(t for _, t in h) + "</c:ser>", texto
+    return None, f"cambio «{cambio}» desconocido"
+
+
+def mover_serie(xml, k, paso):
+    """Sube (paso -1) o baja (+1) la serie k (orden de la leyenda) dentro de su grupo: cambia su sitio y su «order»
+    con la vecina, y las entradas borradas de la leyenda las siguen. Devuelve (xml, texto) o (None, motivo)."""
+    lista = series_en_orden(xml)
+    j = k + paso
+    if not 0 <= j < len(lista):
+        return None, "ya es la " + ("primera" if paso < 0 else "última")
+    grupos = [n_g for n_g, g in enumerate(GRUPOS.finditer(xml)) for _ in re.findall(r'<c:ser>.*?</c:ser>', g.group(0), re.S)]
+    if grupos[k] != grupos[j]:
+        return None, "la vecina es de otro tipo de gráfico (Excel ordena por tipos): no se puede"
+    a, b = lista[k][1], lista[j][1]
+    oa, ob = valor(hijo(hijos(a), "order")), valor(hijo(hijos(b), "order"))
+    a2 = re.sub(r'<c:order val="\d+"/>', f'<c:order val="{ob}"/>', a, count=1)
+    b2 = re.sub(r'<c:order val="\d+"/>', f'<c:order val="{oa}"/>', b, count=1)
+    marca_a, marca_b = "\x00SERIE_A\x00", "\x00SERIE_B\x00"
+    xml = xml.replace(a, marca_a, 1).replace(b, marca_b, 1)
+    xml = xml.replace(marca_a, b2, 1).replace(marca_b, a2, 1)
+    # Entradas de la leyenda (por posición): se intercambian las de k y j
+    xml = re.sub(r'(<c:legendEntry><c:idx val=")(\d+)(")',
+                 lambda m: m.group(1) + (str(j) if m.group(2) == str(k) else str(k) if m.group(2) == str(j) else m.group(2)) + m.group(3), xml)
+    return xml, f"{'sube' if paso < 0 else 'baja'} un puesto (cambia con «{nombre_serie(b)}»)"
+
+
+def retocar(trabajo, pid, datos):
+    """Retoque a mano desde el formulario de la app (petición del usuario, 2026-12-04): `datos` = JSON
+    {"panel": n, "serie": k o -1 (todas las del panel), "cambio": estilo|color|tamano_marcador|forma_marcador|
+    ancho_linea|trazo|decimales|subir|bajar|linea_base, "valor": …}. Deja una versión nueva."""
+    d = json.loads(datos)
+    estado = leer_estado(trabajo)
+    _, pasos = nombres(trabajo)
+    base = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    tema = publicacion(pid).get("tema") if pid and pid != "-" else "BdE_2026"
+    estilos = ESTILOS_SERIES.get(tema) or []
+    cambio, v = d["cambio"], d.get("valor")
+    with zipfile.ZipFile(base) as z:
+        graficos = dict(graficos_de_trabajo(z))
+        if int(d["panel"]) not in graficos:
+            raise Fallo(f"No hay panel {d['panel']}")
+        ruta_graf = graficos[int(d["panel"])]
+        xml = z.read(ruta_graf).decode("utf-8")
+    lista = series_en_orden(xml)
+    k = d.get("serie", -1)
+    if isinstance(k, str) and not re.fullmatch(r'-?\d+', k.strip()):
+        # Por su nombre (las marcas de los avisos)
+        k = next((i for i, (_, ser) in enumerate(lista) if nombre_serie(ser) == k.replace("¦", "|")), None)
+        if k is None:
+            raise Fallo(f"No encuentro la serie «{d['serie']}» en el panel {d['panel']}")
+    k = int(k)
+    hechos, fallos = [], []
+    if cambio == "linea_base":
+        try:
+            vb = float(str(v).replace(",", "."))
+        except (TypeError, ValueError):
+            raise Fallo(f"Valor de la línea base «{v}» no válido")
+        vb = int(vb) if vb == int(vb) else vb
+        if re.search(rf'<c:v>Base {re.escape(cifra(vb))}</c:v>', xml):
+            raise Fallo(f"El panel {d['panel']} ya tiene la línea base {cifra(vb)}")
+        hojas = {}
+        with zipfile.ZipFile(base) as z:
+            nuevo, texto = crear_linea_base(z, xml, vb, hojas)
+        if nuevo is None:
+            raise Fallo(f"No puedo poner la línea base en el panel {d['panel']}: {texto}")
+        cambios = {ruta_graf: nuevo.encode("utf-8"), **{r: h.encode("utf-8") for r, h in hojas.items()}}
+        return nuevo_paso(trabajo, f"{RETOQUE} panel {d['panel']}", cambios, [f"Panel {d['panel']}: {texto}"])
+    if cambio in ("subir", "bajar"):
+        if k < 0 or k >= len(lista):
+            raise Fallo("Para cambiar el orden, elige una serie")
+        nombre = nombre_serie(lista[k][1])
+        nuevo, texto = mover_serie(xml, k, -1 if cambio == "subir" else 1)
+        if nuevo is None:
+            raise Fallo(f"«{nombre}»: {texto}")
+        xml = nuevo
+        hechos.append(f"«{nombre}»: {texto}")
+    else:
+        elegidas = range(len(lista)) if k < 0 else [k]
+        for i in elegidas:
+            tipo, ser = series_en_orden(xml)[i]
+            nueva, texto = retocar_serie(ser, tipo, cambio, v, estilos)
+            if nueva is None:
+                fallos.append(f"«{nombre_serie(ser)}»: {texto}")
+                continue
+            xml = xml.replace(ser, nueva, 1)
+            hechos.append(f"«{nombre_serie(ser)}»: {texto}")
+    if not hechos:
+        raise Fallo("No se ha cambiado nada: " + "; ".join(fallos))
+    detalle = [f"Panel {d['panel']}: " + h for h in hechos] + [f"Panel {d['panel']}: sin cambiar {f}" for f in fallos]
+    titulo = f"{RETOQUE} panel {d['panel']}"
+    return nuevo_paso(trabajo, titulo, {ruta_graf: xml.encode("utf-8")}, detalle)
+
 
 # ---------------------------------------------------------------- herramienta: sin eje vertical
 
@@ -9481,6 +10535,30 @@ def etiquetas_categorias(xml):
     return etiquetas
 
 
+def huecos_categorias(xml):
+    """(etiquetas que se ven, cuántos huecos se reparten el trazado) para medir si caben: solo las categorías dentro
+    del mínimo y el máximo del eje, y con texto solo cada N filas (datos mensuales con la etiqueta trimestral:
+    Rec_EconomiaLatinoamericana_2_G4, 77 filas desde la 25 y un trimestre cada 3), cada etiqueta tiene el hueco de
+    las N categorías (o el salto de etiquetas que fijó el autor)."""
+    etiquetas = etiquetas_categorias(xml)
+    if not etiquetas:
+        return [], 0
+    eje = next((e.group(0) for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', xml, re.S)
+                if re.search(r'<c:axPos val="[bt]"/>', e.group(0))), "")
+    mn = re.search(r'<c:min val="([^"]+)"/>', eje)
+    mx = re.search(r'<c:max val="([^"]+)"/>', eje)
+    lo = max(0, int(float(mn.group(1))) - 1) if mn and float(mn.group(1)) <= len(etiquetas) else 0
+    hi = min(len(etiquetas), int(float(mx.group(1)))) if mx and float(mx.group(1)) >= lo + 1 else len(etiquetas)
+    vistas = etiquetas[lo:hi] or etiquetas
+    con_texto = [i for i, e in enumerate(vistas) if e.strip()]
+    salto = 1
+    if 1 < len(con_texto) < len(vistas):
+        salto = min(b_ - a_ for a_, b_ in zip(con_texto, con_texto[1:]))
+    skip = re.search(r'<c:tickLblSkip val="(\d+)"/>', eje)
+    salto = max(salto, int(skip.group(1)) if skip else 1)
+    return [vistas[i] for i in con_texto] or vistas, max(1, len(vistas) / salto)
+
+
 def cuerpo_categorias(xml, ancho_pt, sin_disposicion=False):
     """7 pt; si alguna palabra no cabe en el hueco de su categoría (Excel la corta o gira las etiquetas),
     6,5 pt, y si tampoco, 6 pt."""
@@ -9490,7 +10568,8 @@ def cuerpo_categorias(xml, ancho_pt, sin_disposicion=False):
         return 700, None if etiquetas else None
     lay = re.search(r'<c:plotArea>\s*<c:layout>\s*<c:manualLayout>(.*?)</c:manualLayout>', xml, re.S)
     w = lay and re.search(r'<c:w val="([^"]+)"', lay.group(1))
-    hueco = (ancho_pt if sin_disposicion else ancho_pt * (float(w.group(1)) if w else 0.8)) / len(etiquetas) - HOLGURA_PT
+    etiquetas, huecos = huecos_categorias(xml)
+    hueco = (ancho_pt if sin_disposicion else ancho_pt * (float(w.group(1)) if w else 0.8)) / huecos - HOLGURA_PT
     palabras = [p for e in etiquetas for p in e.split()]
     if not palabras:
         return 700, None
@@ -9506,23 +10585,151 @@ def cuerpo_categorias(xml, ancho_pt, sin_disposicion=False):
     return sz, nota + ("" if w or sin_disposicion else "; hueco aproximado")
 
 
-def maquetar_formas_grafico(xml, graf=None):
+RE_MILL = re.compile(r'\b([Mm])ill\b\.?\s*(?:de\s+)?([A-Za-zÁÉÍÓÚáéíóúÑñ]+)')
+MONEDAS = {"eur": "euros", "euro": "euros"}
+
+
+def unidades_sin_abreviar(ancla):
+    """Las unidades sin abreviar, en castellano: «mill. Euros» → «Millones de euros» (Rec 5 G3 de LATAM, 1.er
+    semestre), «mill eur» → «Millones de euros» (Rec 5 G4 b); regla para todos los gráficos, petición del usuario,
+    2026-12-04. Devuelve (ancla, «antes → después»)."""
+    antes = html.unescape(texto_forma(ancla)).strip()
+    if not RE_MILL.search(antes):
+        return ancla, None
+    primero = [True]
+
+    def run(m):
+        t = RE_MILL.sub(lambda x: "millones de " + MONEDAS.get(x.group(2).lower(), x.group(2).lower()), m.group(2))
+        if primero[0] and t.strip():
+            t = re.sub(r'^(\s*)(\w)', lambda x: x.group(1) + x.group(2).upper(), t, count=1)
+            primero[0] = False
+        return m.group(1) + t + m.group(3)
+    ancla = re.sub(r'(<a:t>)([^<]*)(</a:t>)', run, ancla)
+    return ancla, f"«{antes}» → «{html.unescape(texto_forma(ancla)).strip()}»"
+
+
+def texto_sin_abreviar(t, primero=True):
+    """«mill eur» → «millones de euros» en un texto; con `primero`, mayúscula inicial."""
+    t = RE_MILL.sub(lambda x: "millones de " + MONEDAS.get(x.group(2).lower(), x.group(2).lower()), t)
+    return re.sub(r'^(\s*)(\w)', lambda x: x.group(1) + x.group(2).upper(), t, count=1) if primero else t
+
+
+def titulos_eje_sin_abreviar(z, xml, hojas):
+    """`unidades_sin_abreviar` en los títulos de los ejes («mill eur», título del eje horizontal del Rec 5 G5 de
+    LATAM, 1.er semestre, vinculado a Datos!C3; petición del usuario, 2026-12-04): el texto escrito o, si sale de
+    una celda, su caché y la celda (Excel lo repone de ella). Devuelve (xml, cambios)."""
+    hechos = []
+
+    def titulo(m):
+        tit = m.group(0)
+        ref = re.search(r'<c:tx>\s*<c:strRef>\s*<c:f>([^<]*)</c:f>', tit)
+        if ref:
+            def v(mv):
+                antes = html.unescape(mv.group(2))
+                nuevo = texto_sin_abreviar(antes)
+                if nuevo == antes:
+                    return mv.group(0)
+                hechos.append(f"«{antes.strip()}» → «{nuevo.strip()}»")
+                celdas = list(celdas_de_rango(html.unescape(ref.group(1))))
+                if celdas and not es_externa(celdas[0][0]):
+                    try:
+                        ruta_hoja = hoja_de(z, celdas[0][0])
+                        hoja = hojas.get(ruta_hoja) or z.read(ruta_hoja).decode("utf-8")
+                        c = celda(hoja, celdas[0][1])
+                        if c and texto_de_celda(c, textos_compartidos(z)) == antes:
+                            hojas[ruta_hoja] = poner_texto_celda(hoja, c, nuevo)
+                            hechos[-1] += f" (y en su celda {celdas[0][0]}!{celdas[0][1]})"
+                    except Fallo:
+                        pass
+                return mv.group(1) + html.escape(nuevo, quote=False) + mv.group(3)
+            return re.sub(r'(<c:strCache>.*?<c:v>)([^<]*)(</c:v>)', v, tit, count=1, flags=re.S)
+        antes = html.unescape("".join(re.findall(r'<a:t>([^<]*)</a:t>', tit)))
+        if not RE_MILL.search(antes):
+            return tit
+        primero = [True]
+
+        def run(mr):
+            t = texto_sin_abreviar(mr.group(2), primero[0] and bool(mr.group(2).strip()))
+            if mr.group(2).strip():
+                primero[0] = False
+            return mr.group(1) + t + mr.group(3)
+        tit = re.sub(r'(<a:t>)([^<]*)(</a:t>)', run, tit)
+        hechos.append(f"«{antes.strip()}» → «{html.unescape(''.join(re.findall(r'<a:t>([^<]*)</a:t>', tit))).strip()}»")
+        return tit
+
+    def eje(m):
+        return re.sub(r'<c:title>.*?</c:title>', titulo, m.group(0), count=1, flags=re.S)
+    xml = re.sub(r'<c:(valAx|catAx|dateAx|serAx)>.*?</c:\1>', eje, xml, flags=re.S)
+    return xml, hechos
+
+
+def maquetar_formas_grafico(xml, graf=None, idioma=None):
     """Cuadros de texto dentro del gráfico: las unidades y el título girado del eje vertical (7 pt); el resto,
-    interior (6 pt)."""
+    interior (6 pt). En castellano, las unidades sin abreviar (`unidades_sin_abreviar`)."""
     unidades, otros = [], []
+    derecha = unidades_derecha_de(xml, graf)
+    # Lo de debajo del trazado (debajo de las categorías: «Colombia», «Brasil» y «Días (b)» del Rec 3 G1 de LATAM,
+    # 1.er semestre) va al cuerpo de las categorías, 7 pt (petición del usuario, 2026-12-04)
+    t = trazado_rel(graf) if graf and '<c:barDir val="bar"/>' not in graf and not es_tarta(graf) else None
+    medir = medidor()
 
     def cambiar(m):
         a = m.group(0)
         texto = texto_forma(a).strip()
         if not texto:
             return a
-        if es_unidad_grafico(a, graf, xml) or girado(a):
-            unidades.append(texto[:40])
+        if es_unidad_grafico(a, graf, xml) or girado(a) or a in derecha:
+            if idioma == "es":
+                a, hecho = unidades_sin_abreviar(a)
+                if hecho:
+                    texto = hecho
+            unidades.append(texto[:60])
             return fijar_letra(a, 700, ROBOTO)
-        otros.append(texto[:40])
-        return fijar_letra(a, 600, ROBOTO)
+        if t and "<cdr:from>" in a and (caja_rel(a)[1] + caja_rel(a)[3]) / 2 >= t[1] + t[3]:
+            unidades.append(texto[:40] + " (debajo de las categorías)")
+            return fijar_letra(a, 700, ROBOTO)
+        a = fijar_letra(a, 600, ROBOTO)
+        if varias_lineas(a, html.unescape(texto), medir, 6):
+            # Más de una línea: centrado en horizontal (como en el .ai del Rec 3 G1: «Aumento del CDS soberano»;
+            # petición del usuario, 2026-12-04)
+            a = centrar_parrafos(a)
+            otros.append(texto[:40] + " (centrado)")
+        else:
+            otros.append(texto[:40])
+        return a
     xml = re.sub(r'<cdr:(relSizeAnchor|absSizeAnchor)\b.*?</cdr:\1>', cambiar, xml, flags=re.S)
     return xml, unidades, otros
+
+
+def varias_lineas(ancla, texto, medir, pt):
+    """¿El cuadro de texto ocupa más de una línea: varios párrafos o, con ajuste, más largo que el ancho del cuadro?"""
+    if len([p_ for p_ in texto.split("\n") if p_.strip()]) > 1:
+        return True
+    if 'wrap="none"' in ancla or not medir:
+        return False
+    ext = re.search(r'<a:ext cx="(\d+)"', ancla)
+    if not ext:
+        return False
+    body = re.search(r'<a:bodyPr\b[^>]*>', ancla)
+    body = body.group(0) if body else ""
+
+    def ins(k):   # márgenes interiores (por defecto, 0,1 pulgadas a izquierda y derecha)
+        m = re.search(rf'\b{k}Ins="(-?\d+)"', body)
+        return int(m.group(1)) if m else 91440
+    ancho = (int(ext.group(1)) - ins("l") - ins("r")) / EMU_PT
+    return medir(texto.strip(), pt) > ancho + 0.5
+
+
+def centrar_parrafos(ancla):
+    """Todos los párrafos del cuadro de texto centrados en horizontal."""
+    def par(m):
+        p_ = m.group(0)
+        if re.search(r'<a:pPr\b[^>]*\balgn="', p_):
+            return re.sub(r'(<a:pPr\b[^>]*\balgn=")\w+"', r'\1ctr"', p_, count=1)
+        if "<a:pPr" in p_:
+            return p_.replace("<a:pPr", '<a:pPr algn="ctr"', 1)
+        return re.sub(r'^(<a:p\b[^>]*>)', r'\1<a:pPr algn="ctr"/>', p_, count=1)
+    return re.sub(r'<a:p(?:\s[^>]*)?>.*?</a:p>', par, ancla, flags=re.S)
 
 
 def medidas_reticula():
@@ -9877,10 +11084,17 @@ def series_por_bloque(xml):
     return bloques
 
 
-def igualar_series(xml, xml_m, n, detalle):
+def datos_de_serie(ser):
+    """Los números de la serie (su caché de valores), redondeados: lo que la identifica en los dos idiomas."""
+    val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
+    return tuple(round(x, 6) for x in numeros(val.group(0))) if val else ()
+
+
+def igualar_series(xml, xml_m, n, detalle, traduccion=False):
     """Colores, líneas y marcadores de cada serie como los de la serie que le corresponde en el modelo (por posición si
     tienen las mismas; si no, por el nombre sin países). No en tartas y anillos: cada sector es de un tipo de banco
-    distinto en cada país."""
+    distinto en cada país. En una traducción, por sus datos, que son los mismos en los dos idiomas (G3 del recuadro 4
+    de Economía Latinoamericana: el autor inglés puso México antes que Honduras y le tocaban sus colores)."""
     mios, suyos = series_por_bloque(xml), series_por_bloque(xml_m)
     copiadas, sin_pareja = 0, []
     for k, (tipo, sers) in enumerate(mios):
@@ -9894,7 +11108,25 @@ def igualar_series(xml, xml_m, n, detalle):
         # serie «RATING» de las etiquetas del 3 va oculta en el modelo)
         propia = lambda s: not re.match(r'\s*Base (100|50|0)\s*$', nombre_serie(s))
         sers, otro = [s for s in sers if propia(s)], [s for s in otro if propia(s)]
-        if len(otro) == len(sers):
+        por_datos = None
+        if traduccion:
+            # (cada serie con la del otro idioma que tiene sus mismos datos, si todas la tienen y solo una)
+            datos_m = [datos_de_serie(p) for p in otro]
+            por_datos = []
+            for s in sers:
+                d = datos_de_serie(s)
+                if not d or datos_m.count(d) != 1:
+                    por_datos = None
+                    break
+                por_datos.append((s, otro[datos_m.index(d)]))
+            if por_datos and len({id(p) for _, p in por_datos}) != len(por_datos):
+                por_datos = None
+            if por_datos and any(otro.index(p) != k for k, (_, p) in enumerate(por_datos)):
+                detalle.append(f"Panel {n}: series en otro orden que en el otro idioma: cada una con los colores de la "
+                               "de sus mismos datos")
+        if por_datos:
+            parejas = por_datos
+        elif len(otro) == len(sers):
             parejas = list(zip(sers, otro))
         else:
             por_nombre = {texto_comparable(nombre_serie(s)): s for s in otro}
@@ -10059,9 +11291,17 @@ def ancho_leyenda_traduccion(xml, xml_m, ancho_pt, alto_pt, n, detalle):
     anchos = lambda x_: [medir(html.unescape(t), pt) * TEXTO_EXCEL_MAS_ANCHO for t, _ in entradas_leyenda(x_) if t.strip()]
     mios, suyos = anchos(xml), anchos(xml_m)
     falta = max(mios, default=0) - max(suyos, default=0)
+    x, y, w, h = (float(caja_l.group(k)) for k in (1, 2, 3, 4))
+    # Leyenda de una sola fila (su alto no da para dos líneas) con las mismas entradas: lo que cuenta es la suma de
+    # los textos, con lo que ocupa cada muestra en el otro idioma (G1 del recuadro 1 de Economía Latinoamericana en
+    # inglés: «Hydroelectric» frente a «Hidro»; Excel escondía «Non-renewables (b)» sin decir nada)
+    if suyos and len(mios) == len(suyos) and h * alto_pt < 2 * pt * 1.25:
+        # (la muestra y el hueco de cada entrada; no el aire que sobra en la caja del otro idioma, hasta 30 pt)
+        por_entrada = min(30, max(0, (w * ancho_pt - sum(suyos)) / len(suyos)))
+        # (en una fila no cuenta el texto más largo, sino lo que ocupan todas juntas)
+        falta = sum(mios) + por_entrada * len(mios) - w * ancho_pt
     if falta <= 0.5:
         return xml
-    x, y, w, h = (float(caja_l.group(k)) for k in (1, 2, 3, 4))
     nuevo = min(w + falta / ancho_pt, 0.997 - x)
     cambios = {}
     if nuevo > w + 0.001:
@@ -10260,7 +11500,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 xml = g["xml"]
             else:
                 xml = igualar_disposicion(g["xml"], m["xml"], n, detalle)
-                xml = igualar_series(xml, m["xml"], n, detalle)
+                xml = igualar_series(xml, m["xml"], n, detalle, traduccion)
                 if traduccion:
                     xml = igualar_letra_leyenda(xml, m["xml"], n, detalle)
                     xml = igualar_escala_traduccion(xml, m["xml"], n, detalle)
@@ -10289,6 +11529,29 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                     detalle.append(f"Aviso: «{recortar(mios[a_]['texto'])}» está en el sitio del «{rb.group(1)}» del "
                                    f"otro idioma: ¿número de panel equivocado del autor?")
         destino = {a: suyos[b]["caja"] for a, b in pares_t}
+        # «Recuadro N» y el título en una sola caja en el modelo y en dos aquí (G4 del recuadro 4 de Economía
+        # Latinoamericana: «Box 4» se quedaba en su sitio y el título, en el de la caja del modelo, encima): «Box N»
+        # en la primera línea del modelo y el título una línea más abajo
+        if traduccion:
+            emparejados = {a for a, _ in pares_t}
+            for a, b in list(pares_t):
+                cab_m = RE_CABECERA_RECUADRO.match(html.unescape(suyos[b]["texto"]))
+                if (not cab_m or not suyos[b]["texto"][cab_m.end():].strip() or mios[a]["donde"] != "hoja"
+                        or RE_CABECERA_RECUADRO.match(html.unescape(mios[a]["texto"]))):
+                    continue
+                c = next((c for c, t in enumerate(mios) if c not in emparejados and t["donde"] == "hoja"
+                          and re.fullmatch(r'\s*(?:Recuadro|Box)\s+\d+(?:\.\d+)?\.?\s*', html.unescape(t["texto"]), re.I)), None)
+                if c is None:
+                    continue
+                sz = re.search(r'<a:(?:rPr|defRPr)\b[^>]*\bsz="(\d+)"', el["partes"][suyos[b]["i"]])
+                linea = round((int(sz.group(1)) / 100 if sz else 8) * 1.2 * EMU_PT)
+                x, y, w, h = destino[a]
+                destino[c] = (x, y, w, mios[c]["caja"][3])
+                destino[a] = (x, y + linea, w, h)
+                pares_t.append((c, b))
+                emparejados.add(c)
+                detalle.append(f"«{recortar(mios[c]['texto'])}» y el título, en la caja de «{recortar(suyos[b]['texto'])}» del "
+                               "otro idioma: el título, una línea más abajo")
         movidos, crecen = 0, []
         # Lo que se desplaza cada panel (para los textos sin pareja: se mueven con su panel)
         desplaza = {k: (el["graficos"][b]["caja"][0] - gs[k]["caja"][0], el["graficos"][b]["caja"][1] - gs[k]["caja"][1])
@@ -10328,6 +11591,13 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 x, y, w, h = destino[a]
                 sobre_marco = any(g["caja"][1] <= y + h / 2 <= g["caja"][1] + g["caja"][3] for g in el["graficos"])
                 suyo = suyos[next(b for a2, b in pares_t if a2 == a)]
+                if t["donde"] == "hoja" and suyo["donde"] == "hoja":
+                    # El texto, no el cuadro, en el sitio del modelo: con otros márgenes internos, el cuadro se corre lo
+                    # que difieren (G4 de Economía Latinoamericana en inglés: el autor, margen izquierdo 0; el español,
+                    # el de Excel, 2,54 mm, y el cuadro a −2,54 mm: el título en inglés salía cortado por la izquierda)
+                    li, ti, ri, _ = margenes(partes[t["i"]])
+                    lm, tm, rm, _ = margenes(el["partes"][suyo["i"]])
+                    x, y, w = x + lm - li, y + tm - ti, w - (lm - li) - (rm - ri)
                 # (con el mismo texto, el alto del modelo: el cuadro de México era más alto con la misma nota)
                 if (t["donde"] == "hoja" and suyo["donde"] == "hoja" and not sobre_marco
                         and texto_comparable(t["texto"]) != texto_comparable(suyo["texto"])
@@ -10513,15 +11783,15 @@ def igualar_traduccion(trabajo, pid=None, ruta_modelo=None):
 
 
 def main(args):
-    ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t), **latam_de(leer_estado(t))}, "ir": ir, "paneles": paneles, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "igualar_modelo": igualar_modelo, "igualar_traduccion": igualar_traduccion, "sin_eje_vertical": sin_eje_vertical, "lineas_de_1_pt": lineas_de_1_pt, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
-               "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas}
+    ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t), **latam_de(leer_estado(t))}, "ir": ir, "paneles": paneles, "recuadro": recuadro, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "igualar_modelo": igualar_modelo, "igualar_traduccion": igualar_traduccion, "sin_eje_vertical": sin_eje_vertical, "lineas_de_1_pt": lineas_de_1_pt, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
+               "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas, "series": series, "retocar": retocar}
     if not args or args[0] not in ordenes:
         print(__doc__, file=sys.stderr)
         return 2
     try:
         res = ordenes[args[0]](*args[1:])
         res["publicaciones"] = CONFIG["publicaciones"]
-        if args[0] in ("empezar", "estado", "ir", "reiniciar", "paneles") or args[0].startswith("paso"):
+        if args[0] in ("empezar", "estado", "ir", "reiniciar", "paneles", "recuadro") or args[0].startswith("paso"):
             res["reticula_pt"] = medidas_reticula()
         # El modelo del gráfico (mismo número de otro país, ya terminado), para que la app avise de igualarlo
         if "pasos" in res and res.get("origen"):
