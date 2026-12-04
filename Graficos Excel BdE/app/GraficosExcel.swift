@@ -31,6 +31,37 @@ struct Paso: Decodable, Identifiable {
     var id: Int { n }
 }
 
+/// Una serie de un panel, para el formulario de retoques (motor `series`)
+struct SerieFicha: Decodable, Identifiable, Hashable {
+    let k: Int
+    let nombre: String
+    let tipo: String
+    let clase: String
+    let oculta: Bool
+    let color: String?
+    let marcador: String?
+    let tamano: Int?
+    let ancho: Double?
+    let trazo: String?
+    let decimales: Int?
+    var id: Int { k }
+}
+
+struct PanelSeries: Decodable, Identifiable {
+    let n: Int
+    let series: [SerieFicha]
+    var id: Int { n }
+}
+
+/// Un estilo de la paleta de la publicación (número desde 0)
+struct EstiloPaleta: Decodable, Identifiable, Hashable {
+    let n: Int
+    let nombre: String
+    let color: String
+    let relleno: String?
+    var id: Int { n }
+}
+
 /// Un Excel abierto en la app (historial; petición del usuario, 2026-11-30)
 struct Reciente: Codable, Identifiable, Hashable {
     var ruta: String
@@ -115,11 +146,42 @@ func conResaltes(_ linea: String) -> AttributedString {
 
 /// Una línea del detalle de un paso o de la comparación: viñeta (⚠ en los avisos), texto con resaltes en rojo y,
 /// si tiene marca, diana: al pulsarla Excel selecciona lo que dice.
+/// La marca de retoque de un aviso («⟦retoque:panel|serie|cambio|valor|botón⟧»: lo arregla el formulario) y la
+/// línea sin ella
+func partirRetoque(_ linea: String) -> (texto: String, retoque: [String]?) {
+    guard let r = linea.range(of: " ⟦retoque:"), let fin = linea[r.upperBound...].range(of: "⟧") else { return (linea, nil) }
+    let partes = linea[r.upperBound..<fin.lowerBound].split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+    let resto = String(linea[..<r.lowerBound]) + String(linea[fin.upperBound...])
+    return (resto, partes.count == 5 ? partes : nil)
+}
+
 struct FilaDetalle: View {
     @ObservedObject var taller: Taller
     let entera: String
     var color: Color = .accentColor
     var body: some View {
+        let (sinRetoque, retoque) = partirRetoque(entera)
+        VStack(alignment: .leading, spacing: 3) {
+            filaConMarca(sinRetoque)
+            if let retoque, let panel = Int(retoque[0]) {
+                // Aviso que se arregla con el formulario de retoques: el botón lo aplica (deja una versión nueva;
+                // petición del usuario, 2026-12-04)
+                Button {
+                    let serie: Any = Int(retoque[1]) ?? retoque[1].replacingOccurrences(of: "¦", with: "|")
+                    taller.retocar(panel: panel, serie: serie, cambio: retoque[2], valor: retoque[3])
+                } label: {
+                    Label(retoque[4].replacingOccurrences(of: "¦", with: "|"), systemImage: "wand.and.stars")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .controlSize(.small)
+                .disabled(taller.enCurso != nil)
+                .padding(.leading, 16)
+                .help("Lo arregla con «Retoques» (panel \(panel)) y deja una versión nueva")
+            }
+        }
+    }
+
+    @ViewBuilder func filaConMarca(_ entera: String) -> some View {
         let (linea, marca) = partirMarca(entera)
         let aviso = linea.hasPrefix("Aviso")
         let cambio = linea.hasPrefix("Cambio")
@@ -177,12 +239,18 @@ struct Respuesta: Decodable {
     let borrados: [String]?
     let a_mano: Bool?
     let paneles: String?
+    let recuadro: String?
+    let recuadro_auto: Bool?
+    let motivo_recuadro: String?
     let comprobacion: [String]?
     let latam: FichaLatam?
     let modelo: String?
     let traduccion: String?
     let traduccion_ruta: String?
     let modelo_usado: String?
+    let paneles_series: [PanelSeries]?
+    let estilos: [EstiloPaleta]?
+    let version_series: Int?
 }
 
 /// Los pasos de maquetación que la app sabe hacer, en orden
@@ -209,6 +277,10 @@ let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico 
 let herramientaLineas1pt = PasoMaquetacion(id: 0, titulo: "Líneas de las series de 1 pt",
     detalle: "Cambia todas las líneas de las series de los gráficos de 2,25 pt a 1 pt (la leyenda las sigue). No toca ejes, líneas de división, línea base ni marcadores. Después de «Tramas, colores y líneas».",
     icono: "line.diagonal", orden: "lineas_de_1_pt")
+
+/// Retoque a mano desde el formulario «Retoques» (petición del usuario, 2026-12-04): un cambio concreto en una serie
+/// (o en todas las de un panel); cada uno deja una versión nueva
+let herramientaRetoque = PasoMaquetacion(id: 0, titulo: "Retoque", detalle: "", icono: "slider.horizontal.3", orden: "retocar")
 
 /// Herramienta: el mismo gráfico de otro país ya terminado (LATAM Indicadores Macrofinancieros; el modelo, Argentina),
 /// copiado en este (petición del usuario, 2026-12-02, como en Cuadros Excel BdE)
@@ -417,8 +489,14 @@ let colorVersiones = Color(red: 0.16, green: 0.47, blue: 0.96)
 final class Taller: ObservableObject {
     @Published var trabajo: URL?
     @Published var idioma = "es"
-    @Published var actual = 0
+    @Published var actual = 0 {
+        didSet { if actual != oldValue { recargarSeries() } }
+    }
     @Published var pasos: [Paso] = []
+    /// Series de cada panel y estilos de la paleta de la versión elegida (para «Retoques»)
+    @Published var seriesPaneles: [PanelSeries] = []
+    @Published var estilosPaleta: [EstiloPaleta] = []
+    private var pedidoSeries = 0
     @Published var publicaciones: [Publicacion] = []
     @Published var muestrario: [Muestra] = []
     @Published var publicacion = UserDefaults.standard.string(forKey: "publicacion") ?? "documentos" {
@@ -502,6 +580,11 @@ final class Taller: ObservableObject {
     /// Control «Paneles»: «auto» (lo que detecte la app), «lado» (lado a lado) o «apilados» (petición del usuario,
     /// 2026-11-27: otras publicaciones tendrán paneles lado a lado y habrá apilados que pasar a lado a lado por espacio)
     @Published var paneles = "auto"
+    /// Control «Recuadro»: «auto» (lo que detecte el motor: nombre del archivo o de su carpeta, o la cabecera
+    /// «Recuadro N» del Excel), «si» o «no» (petición del usuario, 2026-12-03: el nombre no siempre lleva «Rec»)
+    @Published var recuadro = "auto"
+    @Published var recuadroAuto = false
+    @Published var motivoRecuadro = ""
     private let arranque = Date()
     private var ultimaRevision = Date.distantPast
 
@@ -630,12 +713,45 @@ final class Taller: ObservableObject {
 
     private func aplicar(_ r: Respuesta) {
         if let t = r.trabajo { trabajo = URL(fileURLWithPath: t) }
-        if r.pasos != nil { paneles = r.paneles ?? "auto"; modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta }
+        if r.pasos != nil { paneles = r.paneles ?? "auto"; recuadro = r.recuadro ?? "auto"; recuadroAuto = r.recuadro_auto ?? false; motivoRecuadro = r.motivo_recuadro ?? ""; modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta }
         idioma = r.idioma ?? idioma
         actual = r.actual ?? actual
         pasos = r.pasos ?? pasos
         comparacion = []
         if let m = r.reticula_pt, m.count == 2 { reticula = (m[0], m[1]) }
+        if r.pasos != nil { recargarSeries() }
+    }
+
+    /// Las series de la versión elegida, para el formulario de retoques (sin anotar nada en la actividad)
+    func recargarSeries() {
+        pedidoSeries += 1
+        let pedido = pedidoSeries
+        guard let trabajo, !pasos.isEmpty else { seriesPaneles = []; return }
+        let script = motor.appendingPathComponent("maquetar_excel.py").path
+        let n = actual
+        let pub = publicacion
+        Task { @MainActor in
+            let r = await ejecutar("/usr/bin/python3", ["-I", script, "series", trabajo.path, pub, String(n)], espera: 60)
+            guard pedido == self.pedidoSeries else { return }   // ya hay otro pedido más nuevo
+            if let d = r.texto.data(using: .utf8), let resp = try? JSONDecoder().decode(Respuesta.self, from: d), resp.ok {
+                self.seriesPaneles = resp.paneles_series ?? []
+                self.estilosPaleta = resp.estilos ?? []
+            } else {
+                self.seriesPaneles = []
+            }
+        }
+    }
+
+    /// Un retoque del formulario: `serie` −1 = todas las del panel
+    /// `serie`: su número en el panel, -1 (todas) o su nombre (los botones de los avisos)
+    func retocar(panel: Int, serie: Any, cambio: String, valor: String?) {
+        var datos: [String: Any] = ["panel": panel, "serie": serie, "cambio": cambio]
+        if let valor {
+            datos["valor"] = Double(valor.replacingOccurrences(of: ",", with: ".")).map { $0 as Any } ?? valor
+            if ["estilo", "forma_marcador", "trazo", "color", "decimales"].contains(cambio) { datos["valor"] = valor }
+        }
+        guard let json = try? JSONSerialization.data(withJSONObject: datos), let texto = String(data: json, encoding: .utf8) else { return }
+        hacer(herramientaRetoque, extra: [texto])
     }
 
     // MARK: Archivo
@@ -706,6 +822,37 @@ final class Taller: ObservableObject {
         }
     }
 
+    func cambiarRecuadro(_ modo: String) {
+        guard let trabajo, modo != recuadro else { return }
+        let nombres = ["auto": "automático", "si": "sí", "no": "no"]
+        let hechos = pasos.filter { $0.n > 0 && $0.n <= actual }.count
+        let lanzar = {
+            self.tarea("Recuadro: \(nombres[modo] ?? modo)") { id in
+                guard let r = await self.llamarMotor(["recuadro", trabajo.path, modo, self.publicacion], registro: id) else { return false }
+                self.aplicar(r)
+                self.anotar(id, "Recuadro \(nombres[modo] ?? modo): de vuelta a la copia exacta y rehechos los pasos de maquetación (\(self.actual))")
+                if let p = self.pasoActual, self.actual > 0 { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
+                return await self.mostrar(id)
+            }
+        }
+        if hechos > 0 {
+            pregunta = Pregunta(titulo: "¿Rehacer con recuadro: \(nombres[modo] ?? modo)?",
+                                texto: "La maqueta de recuadro se pone desde el paso 1: la app vuelve a la copia exacta del original y rehace los pasos de maquetación que ya estaban hechos. Se pierden las versiones de las herramientas y los cambios a mano en Excel.",
+                                boton: "Rehacer", hacer: lanzar)
+        } else {
+            lanzar()
+        }
+    }
+
+    /// Lo que se ve bajo el control «Recuadro»: qué maqueta se aplica y por qué
+    var textoRecuadro: String {
+        switch recuadro {
+        case "si": return "Recuadro, marcado a mano"
+        case "no": return "Gráfico normal, marcado a mano"
+        default: return recuadroAuto ? "Es un recuadro (\(motivoRecuadro))" : "Gráfico normal: no veo «Rec» en el nombre ni la cabecera «Recuadro N»"
+        }
+    }
+
     /// «Igualar al modelo» e «Igualar traducción con otro EXCEL…», con «Elegir otro…» o sin pareja: el EXCEL elegido a mano (retocado fuera de la
     /// app o guardado con otro nombre o en otro sitio; como en Cuadros Excel BdE, petición del usuario, 2026-12-02)
     func igualarAOtro(_ paso: PasoMaquetacion) {
@@ -763,10 +910,20 @@ final class Taller: ObservableObject {
 
     func hacer(_ paso: PasoMaquetacion, extra: [String] = []) {
         guard let trabajo else { return }
+        // Repetir uno de los 5 pasos ya hecho: se parte de la versión de antes de ese paso y se descartan las
+        // posteriores, para que los pasos siguientes queden sin hacer y el gráfico sea el de verdad (antes se aplicaba
+        // encima de la versión actual y los siguientes seguían marcados; petición del usuario, 2026-12-04)
+        let repetido = paso.id > 0 ? pasos.last(where: { $0.titulo == paso.titulo && $0.n <= actual })?.n : nil
+        let desde = repetido.map { max(0, $0 - 1) }
         let lanzar = {
             self.tarea(paso.id > 0 ? "\(paso.id). \(paso.titulo)" : paso.titulo) { id in
                 // Lo retocado a mano en Excel no se pierde: se guarda y pasa a ser la versión de la que parte el paso
                 guard await self.recogerAMano(id, trabajo) else { return false }
+                if let desde {
+                    guard let r0 = await self.llamarMotor(["ir", trabajo.path, String(desde)], registro: id) else { return false }
+                    self.aplicar(r0)
+                    self.anotar(id, "Desde la versión \(desde) (\(self.pasos[desde].titulo)): se descartan las posteriores")
+                }
                 guard let r = await self.llamarMotor([paso.orden, trabajo.path, self.publicacion] + extra, registro: id) else { return false }
                 self.aplicar(r)
                 if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
@@ -799,7 +956,12 @@ final class Taller: ObservableObject {
                 return true
             }
         }
-        if actual + 1 < pasos.count {
+        if let desde {
+            let perdidas = pasos.filter { $0.n > desde }.map { "«\($0.titulo)»" }
+            pregunta = Pregunta(titulo: "¿Repetir «\(paso.titulo)»?",
+                                texto: "Se vuelve a la versión \(desde) y se descartan las posteriores (\(perdidas.joined(separator: ", "))): los pasos siguientes quedarán sin hacer.",
+                                boton: "Repetir", hacer: lanzar)
+        } else if actual + 1 < pasos.count {
             pregunta = Pregunta(titulo: "Hay versiones por delante",
                                 texto: "Si haces «\(paso.titulo)» desde la versión \(actual), se descartan las posteriores.",
                                 boton: "Hacerlo", hacer: lanzar)
@@ -977,6 +1139,8 @@ final class Taller: ObservableObject {
                 guard let r = await self.llamarMotor(["reiniciar", trabajo.path], registro: id) else { return false }
                 self.aplicar(r)
                 self.anotar(id, "Versiones borradas; de nuevo la copia exacta del original")
+                // El original del autor (y lo demás) que abrió la comparación, fuera de Excel
+                await self.cerrarAbiertosParaComparar(id)
                 return await self.mostrar(id)
             }
         }
@@ -1085,11 +1249,6 @@ final class Taller: ObservableObject {
 
     /// Compara la copia de trabajo (lo guardado: la más reciente de las dos) con el Excel del autor: textos y
     /// cifras, no la colocación. Avisa de lo que falta y de lo que ha cambiado. No crea versión.
-    func comparar() {
-        guard let trabajo else { return }
-        tarea("Comparar con el original") { id in await self.compararConOriginal(id, trabajo) }
-    }
-
     /// Comparación con el original del autor: en la tarjeta «Terminar» solo lo que sale de comparar (los avisos de
     /// los pasos ya están en su versión). Después, en Excel, la copia de trabajo encima del original, en el mismo
     /// sitio y con el mismo zoom, para pasar de uno a otro (petición del usuario, 2026-11-27: antes lo hacía «Guardar
@@ -1109,6 +1268,8 @@ final class Taller: ObservableObject {
             let abierta = await osascript(Taller.guionCualAbierta, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
             let copia = abierta.texto == "2" ? Taller.copiaB(trabajo) : trabajo
             let hecho = await abrirParaComparar(copia, original)
+            // Apuntado para cerrarlo al reiniciar o al cerrar el trabajo (se quedaba abierto; usuario, 2026-12-03)
+            if hecho, !abiertosParaComparar.contains(original) { abiertosParaComparar.append(original) }
             anotar(id, hecho ? "En Excel: la copia de trabajo encima del original del autor (\(original.lastPathComponent)), en el mismo sitio y con el mismo zoom"
                              : "⚠ No he podido poner en Excel la copia de trabajo encima del original")
         }
@@ -1891,9 +2052,14 @@ struct Ventana: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 14)
-                        TarjetaTerminar(taller: taller)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 18)
+                        // Terminar a la derecha de Retoques (petición del usuario, 2026-12-04)
+                        HStack(alignment: .top, spacing: 14) {
+                            TarjetaRetoques(taller: taller)
+                            TarjetaTerminar(taller: taller)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 18)
                     }
                 }
                 Divider()
@@ -2253,6 +2419,22 @@ struct TarjetaMaquetar: View {
             .labelsHidden()
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
             .help("Automático: la app ve si los paneles van lado a lado (dos gráficos a la misma altura, en mitades distintas). Apilados: uno debajo de otro, como siempre. Lado a lado: también los que el autor apiló, en filas de dos (para los que no caben al publicar).")
+            // Recuadro (petición del usuario, 2026-12-03): el nombre del archivo no siempre lleva «Rec»
+            Rotulo("Recuadro (antes del paso 1)")
+            Picker("Recuadro", selection: Binding(get: { taller.recuadro }, set: { taller.cambiarRecuadro($0) })) {
+                Text("Automático").tag("auto")
+                Text("Sí").tag("si")
+                Text("No").tag("no")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
+            .help("Automático: es recuadro si el nombre del archivo o de su carpeta lo dice («Rec_…», «…_rec2.4_1», «Recuadro1_…») o si el Excel trae la cabecera «Recuadro N» / «Box N». Sí o No: a mano, para los que no lo dicen por ningún lado. Recuadro de LATAM: cada gráfico donde lo puso el autor, con su leyenda; de las demás publicaciones: de dos en dos.")
+            if taller.trabajo != nil {
+                Text(taller.textoRecuadro)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(pasosMaquetacion) { p in
                     let hecho = taller.pasos.contains { $0.titulo == p.titulo && $0.n <= taller.actual }
@@ -2302,6 +2484,200 @@ struct TarjetaMaquetar: View {
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramas)
             Label("Siguientes pasos: los iremos añadiendo", systemImage: "ellipsis")
                 .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+/// Retoques a mano (petición del usuario, 2026-12-04): cambios concretos en las series sin ir a Excel, con un
+/// formulario guiado (panel, serie, qué cambiar y el valor). Cada retoque deja una versión nueva.
+struct TarjetaRetoques: View {
+    @ObservedObject var taller: Taller
+    @State private var panel = 1
+    @State private var serie = -1
+    @State private var cambio = "estilo"
+    @State private var estilo = 0
+    @State private var color = ""
+    @State private var forma = "circle"
+    @State private var tamano = "7"
+    @State private var grosor = "1"
+    @State private var trazo = "solid"
+    @State private var lineaBase = "100"
+    @State private var decimales = "0"
+
+    static let cambios: [(String, String)] = [
+        ("estilo", "Estilo de la paleta"), ("color", "Color"), ("forma_marcador", "Forma del marcador"),
+        ("tamano_marcador", "Tamaño del marcador"), ("ancho_linea", "Grosor de la línea"), ("trazo", "Trazo de la línea"),
+        ("decimales", "Decimales de las etiquetas"),
+        ("subir", "Subir en el orden"), ("bajar", "Bajar en el orden"), ("linea_base", "Crear la línea base")]
+    static let formas: [(String, String)] = [
+        ("circle", "Círculo"), ("square", "Cuadrado"), ("diamond", "Rombo"), ("triangle", "Triángulo"), ("dash", "Raya"),
+        ("x", "Aspa"), ("plus", "Cruz"), ("star", "Asterisco"), ("dot", "Punto"), ("none", "Sin marcador")]
+    static let trazos: [(String, String)] = [
+        ("solid", "Sólida"), ("sysDash", "Discontinua"), ("dash", "Guiones"), ("lgDash", "Guiones largos"),
+        ("sysDot", "Punto redondo"), ("dot", "Punto cuadrado")]
+
+    var seriesDelPanel: [SerieFicha] { taller.seriesPaneles.first { $0.n == panel }?.series ?? [] }
+    var elegida: SerieFicha? { seriesDelPanel.first { $0.k == serie } }
+
+    func describir(_ s: SerieFicha) -> String {
+        var partes: [String] = [s.clase == "linea" ? "línea" : s.clase == "trama" ? "trama" : s.clase == "marcador" ? "marcadores" : s.clase]
+        if let c = s.color { partes.append(c) }
+        if s.clase == "linea", let a = s.ancho {
+            partes.append(String(format: "%g pt", a).replacingOccurrences(of: ".", with: ","))
+            partes.append(Self.trazos.first { $0.0 == s.trazo }?.1.lowercased() ?? (s.trazo ?? ""))
+        }
+        if let m = s.marcador, m != "none" {
+            partes.append("marcador " + (Self.formas.first { $0.0 == m }?.1.lowercased() ?? m) + (s.tamano.map { " de \($0) pt" } ?? ""))
+        } else if s.clase != "trama" {
+            partes.append("sin marcador")
+        }
+        if let d = s.decimales { partes.append(d == 0 ? "etiquetas sin decimales" : "etiquetas con \(d) decimal\(d == 1 ? "" : "es")") }
+        return partes.joined(separator: " · ")
+    }
+
+    var valor: String? {
+        switch cambio {
+        case "estilo": return String(estilo)
+        case "color": return color
+        case "forma_marcador": return forma
+        case "tamano_marcador": return tamano
+        case "ancho_linea": return grosor
+        case "trazo": return trazo
+        case "linea_base": return lineaBase
+        case "decimales": return decimales
+        default: return nil
+        }
+    }
+
+    var puedeAplicar: Bool {
+        guard taller.trabajo != nil, taller.enCurso == nil, !seriesDelPanel.isEmpty else { return false }
+        if (cambio == "subir" || cambio == "bajar") && serie < 0 { return false }
+        if cambio == "linea_base" { return Double(lineaBase.replacingOccurrences(of: ",", with: ".")) != nil }
+        if cambio == "color" { return color.range(of: "^#?[0-9A-Fa-f]{6}$", options: .regularExpression) != nil }
+        return true
+    }
+
+    var body: some View {
+        Tarjeta(numero: "RETOQUES", titulo: "Cambios en el gráfico",
+                lema: "Cambios concretos en las series de la versión elegida, sin ir a Excel; cada uno deja una versión nueva",
+                icono: "slider.horizontal.3", color: .purple) {
+            if taller.seriesPaneles.isEmpty {
+                Text(taller.trabajo == nil ? "Abre un Excel para retocarlo" : "Leyendo las series…")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        Text("Panel").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Picker("Panel", selection: $panel) {
+                            ForEach(taller.seriesPaneles) { p in Text("Panel \(p.n)").tag(p.n) }
+                        }
+                        .labelsHidden().frame(maxWidth: 200)
+                    }
+                    GridRow {
+                        Text("Serie").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Picker("Serie", selection: $serie) {
+                            Text("Todas las del panel").tag(-1)
+                            ForEach(seriesDelPanel) { s in
+                                Text("\(s.k + 1). \(s.nombre)" + (s.oculta ? " (oculta en la leyenda)" : "")).tag(s.k)
+                            }
+                        }
+                        .labelsHidden().frame(maxWidth: 420)
+                    }
+                    if let s = elegida {
+                        GridRow {
+                            Text("Ahora").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                if let c = s.color { RoundedRectangle(cornerRadius: 3).fill(colorHex(c)).frame(width: 14, height: 14) }
+                                Text(describir(s)).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    GridRow {
+                        Text("Cambiar").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Picker("Cambiar", selection: $cambio) {
+                            ForEach(Self.cambios, id: \.0) { c in Text(c.1).tag(c.0) }
+                        }
+                        .labelsHidden().frame(maxWidth: 260)
+                    }
+                    GridRow {
+                        Text("Valor").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        valorVista
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button {
+                        taller.retocar(panel: panel, serie: serie, cambio: cambio, valor: valor)
+                    } label: { Label("Aplicar", systemImage: "checkmark") }
+                    .buttonStyle(.borderedProminent).tint(.purple)
+                    .disabled(!puedeAplicar)
+                }
+            }
+        }
+        .onChange(of: taller.seriesPaneles.map(\.n)) { _, ns in
+            if !ns.contains(panel), let primero = ns.first { panel = primero }
+        }
+        .onChange(of: panel) { _, _ in serie = -1 }
+    }
+
+    @ViewBuilder var valorVista: some View {
+        switch cambio {
+        case "estilo":
+            Picker("Estilo", selection: $estilo) {
+                ForEach(taller.estilosPaleta) { e in Text("\(e.n + 1). \(e.nombre)").tag(e.n) }
+            }
+            .labelsHidden().frame(maxWidth: 420)
+        case "color":
+            HStack(spacing: 6) {
+                ForEach(Array(Set(taller.estilosPaleta.map(\.color))).sorted(), id: \.self) { c in
+                    Button { color = c } label: {
+                        RoundedRectangle(cornerRadius: 4).fill(colorHex(c)).frame(width: 20, height: 20)
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color.uppercased() == c ? Color.primary : Color.primary.opacity(0.2),
+                                                                                lineWidth: color.uppercased() == c ? 2 : 1))
+                    }
+                    .buttonStyle(.plain).help(c)
+                }
+                TextField("RRGGBB", text: $color).frame(width: 80)
+            }
+        case "forma_marcador":
+            Picker("Forma", selection: $forma) {
+                ForEach(Self.formas, id: \.0) { f in Text(f.1).tag(f.0) }
+            }
+            .labelsHidden().frame(maxWidth: 200)
+        case "tamano_marcador":
+            HStack { TextField("pt", text: $tamano).frame(width: 60); Text("pt").foregroundStyle(.secondary) }
+        case "ancho_linea":
+            HStack {
+                TextField("pt", text: $grosor).frame(width: 60); Text("pt").foregroundStyle(.secondary)
+                ForEach(["0,5", "1", "1,5", "2,25"], id: \.self) { g in Button(g) { grosor = g }.controlSize(.small) }
+            }
+        case "trazo":
+            Picker("Trazo", selection: $trazo) {
+                ForEach(Self.trazos, id: \.0) { t in Text(t.1).tag(t.0) }
+            }
+            .labelsHidden().frame(maxWidth: 200)
+        case "decimales":
+            Picker("Decimales", selection: $decimales) {
+                Text("Quitar decimales").tag("0")
+                Text("1 decimal").tag("1")
+                Text("2 decimales").tag("2")
+                Text("3 decimales").tag("3")
+                Text("Uno más").tag("+1")
+                Text("Uno menos").tag("-1")
+            }
+            .labelsHidden().frame(maxWidth: 200)
+        case "linea_base":
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    TextField("100", text: $lineaBase).frame(width: 60)
+                    ForEach(["100", "50"], id: \.self) { b in Button(b) { lineaBase = b }.controlSize(.small) }
+                }
+                Text("Para el panel entero (la serie no importa): columna con el valor en la hoja de datos y línea gris como los ejes, fuera de la leyenda")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        default:
+            Text(serie < 0 ? "Elige una serie" : "Cambia el sitio con la vecina (la leyenda la sigue)")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 }
@@ -2386,13 +2762,11 @@ struct TarjetaTerminar: View {
         Tarjeta(numero: "FINAL", titulo: "Terminar", lema: "Comprueba que no falte nada del original y guarda el resultado",
                 icono: "checkmark.seal", color: color, trabajando: taller.enCurso != nil) {
             HStack(alignment: .top, spacing: 14) {
-                Accion(icono: "doc.text.magnifyingglass", titulo: "Comparar con el original",
-                       detalle: "Textos, cifras y datos de todas las hojas frente al Excel del autor (no la colocación): avisa de lo que falte y de los cambios de cifras, fechas, trimestres, mayúsculas… y pone en Excel la copia encima del original, con el mismo zoom. Se hace sola al terminar el paso 5. No crea versión",
-                       color: color, principal: taller.comparacion.isEmpty) { taller.comparar() }
+                // (sin «Comparar con el original»: lo hace sola la app al terminar el paso 5; usuario, 2026-12-04)
                 Accion(icono: "checkmark.circle", titulo: "Guardar como EXCEL",
                        detalle: taller.trabajo == nil ? "Guarda el resultado junto al original y borra las copias y las versiones"
                            : "Guarda «\(taller.nombreTerminado)» junto al original y borra las copias de trabajo y la carpeta de versiones",
-                       color: color, principal: !taller.comparacion.isEmpty) { taller.terminar() }
+                       color: color, principal: true) { taller.terminar() }
             }
             .disabled(taller.trabajo == nil || taller.pasos.isEmpty || taller.enCurso != nil)
             if !taller.comparacion.isEmpty {
@@ -2595,7 +2969,7 @@ struct Consola: View {
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(Array(e.texto.components(separatedBy: "\n").enumerated()), id: \.offset) { _, entera in
                                 // Las líneas con marca se pulsan: Excel selecciona la forma a la que se refieren
-                                let (linea, marca) = partirMarca(entera)
+                                let (linea, marca) = partirMarca(partirRetoque(entera).texto)
                                 let texto = Text(linea.isEmpty ? AttributedString(" ") : conResaltes(linea))
                                     .font(.system(size: 11.5, weight: linea.hasPrefix("• Aviso") ? .bold : .regular, design: .monospaced))
                                     .foregroundStyle(color(linea))
