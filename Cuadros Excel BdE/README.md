@@ -607,3 +607,29 @@ todo el ancho del cuadro salvo las separaciones, en una versión nueva («Línea
    las formas frente al Excel del autor; avisa en rojo de lo que falte y lista los cambios —sangrías, viñetas,
    «TOTAL», puntos, comillas—) y «Guardar como EXCEL» («ORIGINALES» → «EXCEL», junto al original; lo deja abierto en Excel y borra
    copias y versiones).
+
+## Cuadros de los recuadros (2026-12-09)
+
+Material en «Graficos Excel BdE/Recuadros Informe Anual», «Recuadros LATAM» y «Recuadros Memoria Supervision»
+(`Español`/`Ingles` → `Graficos AUTOR`; el .ai de `Graficos ILUSTRATOR` es la referencia). Como en Gráficos:
+
+- **Recuadro o no**: por el nombre («Rec_…», «RecIng_…», «Recuadro», «Box»…), por un cuadro de texto «Recuadro N» o
+  por una celda. La app lo enseña antes del paso 1 (Automático / Sí / No; `recuadro <trabajo> <auto|si|no>` rehace
+  los pasos hechos).
+- **Maqueta**: la pastilla, en blanco (las posiciones dependen de ella); el título en Roboto Regular 8,5 y negro; la
+  cabecera del recuadro («Recuadro N» y el texto en mayúsculas de debajo) no se toca y «Cuadro N», el título y el
+  cuadro van 6 mm por debajo. Ancho, el de la plantilla (165 mm; decisión del usuario).
+- **Tablas apiladas** («1.a», «1.b», IA 2.3_C1 y C2): cada tabla con los pasos 2-4 y los anchos de la primera; los
+  subtítulos, rehechos como el .ai («1.a  texto», Roboto Regular 8 pt), 6 mm bajo la tabla de encima y 2 mm sobre la
+  suya; FUENTES bajo la última. Los avisos que se repiten igual en la segunda tabla no se repiten.
+- **Tablas lado a lado** (Memoria 3.2_C1, «Provincia | Cuota | Provincia | Cuota»): si la cabecera repite sus textos
+  en dos mitades, las dos del mismo ancho, el hueco de en medio visible (12 pt) y la primera columna de la segunda
+  mitad con el formato de la primera.
+- **Lista de una sola columna** (IA 1.4_C3, el .ai la pone en dos): aviso para hacerla a mano (decisión del usuario).
+- Avisos nuevos: apartados en una columna estrecha (se pasan a la siguiente), nota «Este recuadro continúa…» fuera
+  del cuadro, cabecera repetida dentro del cuadro (fila oculta), unidades repetidas más abajo (se borran), línea
+  dibujada por el autor, título que no está.
+- **Traducción**: «RecIng_…» es inglés y su pareja es «Rec_… EXCEL» en la carpeta del otro idioma (`Español` ↔
+  `Ingles`, solo los EXCEL). Al igualar, cada tabla se empareja por sus cifras aunque el autor la haya movido unas
+  filas (RecIng 2.3_C1: la segunda, una más arriba); la copia celda a celda se hace con el 85 % de las cifras en su
+  sitio (RecIng 2.3_C2: dos filas cambiadas de orden, con aviso).

@@ -113,6 +113,9 @@ struct Respuesta: Decodable {
     let modelo_usado: String?
     let traduccion: String?
     let traduccion_ruta: String?
+    let recuadro: String?
+    let recuadro_auto: Bool?
+    let motivo_recuadro: String?
     let a_mano: Bool?
     let comprobacion: [String]?
 }
@@ -550,6 +553,11 @@ final class Taller: ObservableObject {
     /// El Excel del autor del trabajo abierto: al terminar se abre debajo del EXCEL, para compararlos
     var origenTrabajo: URL?
     @Published var actual = 0
+    /// Control «Recuadro» (como en Gráficos Excel BdE): «auto» (lo que detecte el motor: nombre del archivo o de su
+    /// carpeta, o la cabecera «Recuadro N» del Excel), «si» o «no»
+    @Published var recuadro = "auto"
+    @Published var recuadroAuto = false
+    @Published var motivoRecuadro = ""
     @Published var pasos: [Paso] = []
     /// El EXCEL terminado que sirve de modelo a este cuadro, para avisar de que hay que igualarlo (petición del
     /// usuario, 2026-11-24: «para que no se nos pase ese punto»)
@@ -669,6 +677,37 @@ final class Taller: ObservableObject {
     var ejecucionEnCurso: Ejecucion? { ejecuciones.first { $0.id == enCurso } }
     var pasoActual: Paso? { pasos.indices.contains(actual) ? pasos[actual] : nil }
 
+    func cambiarRecuadro(_ modo: String) {
+        guard let trabajo, modo != recuadro else { return }
+        let nombres = ["auto": "automático", "si": "sí", "no": "no"]
+        let hechos = pasos.filter { $0.n > 0 && $0.n <= actual }.count
+        let lanzar = {
+            self.tarea("Recuadro: \(nombres[modo] ?? modo)") { id in
+                guard let r = await self.llamarMotor(["recuadro", trabajo.path, modo, self.publicacion], registro: id) else { return false }
+                self.aplicar(r)
+                self.anotar(id, "Recuadro \(nombres[modo] ?? modo): de vuelta a la copia exacta y rehechos los pasos de maquetación (\(self.actual))")
+                if let p = self.pasoActual, self.actual > 0 { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
+                return await self.mostrar(id)
+            }
+        }
+        if hechos > 0 {
+            pregunta = Pregunta(titulo: "¿Rehacer con recuadro: \(nombres[modo] ?? modo)?",
+                                texto: "La maqueta de recuadro se pone desde el paso 1: la app vuelve a la copia exacta del original y rehace los pasos de maquetación que ya estaban hechos. Se pierden las versiones de las herramientas y los cambios a mano en Excel.",
+                                boton: "Rehacer", hacer: lanzar)
+        } else {
+            lanzar()
+        }
+    }
+
+    /// Lo que se ve bajo el control «Recuadro»: qué maqueta se aplica y por qué
+    var textoRecuadro: String {
+        switch recuadro {
+        case "si": return "Recuadro, marcado a mano"
+        case "no": return "Cuadro normal, marcado a mano"
+        default: return recuadroAuto ? "Es un recuadro (\(motivoRecuadro))" : "Cuadro normal: no veo «Rec» en el nombre ni la cabecera «Recuadro N»"
+        }
+    }
+
     init() {
         // «--abrir <xlsx>»: abre ese trabajo al arrancar (para probar la app sin el diálogo)
         if let i = CommandLine.arguments.firstIndex(of: "--abrir"), i + 1 < CommandLine.arguments.count {
@@ -779,7 +818,10 @@ final class Taller: ObservableObject {
         idioma = r.idioma ?? idioma
         hoja = r.hoja ?? hoja
         actual = r.actual ?? actual
-        if r.pasos != nil { modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta }
+        if r.pasos != nil {
+            modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta
+            recuadro = r.recuadro ?? "auto"; recuadroAuto = r.recuadro_auto ?? false; motivoRecuadro = r.motivo_recuadro ?? ""
+        }
         pasos = r.pasos ?? pasos
         comparacion = []
         if let m = r.reticula_pt, m.count == 2 { reticula = (m[0], m[1]) }
@@ -2251,6 +2293,22 @@ struct TarjetaMaquetar: View {
     var body: some View {
         Tarjeta(numero: "PASOS", titulo: "Maquetar", lema: "Cada paso trabaja sobre la versión elegida y deja una versión nueva",
                 icono: "wand.and.stars", color: colorApp, trabajando: taller.enCurso != nil) {
+            // Recuadro (como en Gráficos): sin pastilla, título en Regular y la cabecera «Recuadro N» del autor sin tocar
+            Rotulo("Recuadro (antes del paso 1)")
+            Picker("Recuadro", selection: Binding(get: { taller.recuadro }, set: { taller.cambiarRecuadro($0) })) {
+                Text("Automático").tag("auto")
+                Text("Sí").tag("si")
+                Text("No").tag("no")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
+            .help("Automático: es recuadro si el nombre del archivo o de su carpeta lo dice («Rec_…», «Recuadro1_…») o si el Excel trae la cabecera «Recuadro N» / «Box N». Sí o No: a mano, para los que no lo dicen por ningún lado. Recuadro: sin pastilla y título en Regular, como en el .ai; la cabecera del autor se deja y el cuadro va debajo.")
+            if taller.trabajo != nil {
+                Text(taller.textoRecuadro)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(pasosMaquetacion) { p in
                     let hecho = taller.pasos.contains { $0.titulo == p.titulo && $0.n <= taller.actual }

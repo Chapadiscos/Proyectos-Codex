@@ -10,6 +10,7 @@ Uso (la salida es siempre JSON):
   maquetar_cuadros.py estado  <trabajo.xlsx>
   maquetar_cuadros.py ir      <trabajo.xlsx> <n>
   maquetar_cuadros.py reiniciar <trabajo.xlsx>
+  maquetar_cuadros.py recuadro <trabajo.xlsx> auto|si|no [<id_publicacion>]
   maquetar_cuadros.py paso1..paso4 <trabajo.xlsx> <id_publicacion>
   maquetar_cuadros.py aplicar <trabajo.xlsx> <id_publicacion> <paso:propuesta>
   maquetar_cuadros.py a_mano  <trabajo.xlsx> [<id_publicacion>]
@@ -34,6 +35,7 @@ import shutil
 import struct
 import sys
 import time
+import unicodedata
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -75,8 +77,9 @@ def guardar_estado(trabajo, estado):
 
 
 def idioma(nombre):
-    # «Ing» suelto («C_Ing_…», «… Ing») o pegado a la letra del tipo de figura («CIng_…»)
-    return "en" if re.search(r'(^|[ _\-.])[A-Z]?Ing([ _\-.]|$)', Path(nombre).stem) else "es"
+    # «Ing» suelto («C_Ing_…», «… Ing») o pegado a la letra del tipo de figura («CIng_…») o a «Rec» («RecIng_IA2025_…»,
+    # cuadros de los recuadros en inglés)
+    return "en" if re.search(r'(^|[ _\-.])(?:Rec|[A-Z])?Ing([ _\-.]|$)', Path(nombre).stem) else "es"
 
 
 RE_TABLE = re.compile(r'\s*Table\s+\S+\s*$')
@@ -122,9 +125,76 @@ def empezar(origen):
     estado = {"origen": str(origen), "idioma": lengua, "motivo_idioma": motivo, "hoja": hoja,
               "motivo_hoja": motivo_hoja, "actual": 0,
               "pasos": [{"n": 0, "titulo": "Copia exacta del original", "archivo": v0.name, "detalle": []}]}
+    estado["recuadro"] = "auto"
+    estado["recuadro_auto"], estado["motivo_recuadro"] = recuadro_detectado(origen)
     estado["modelo"] = modelo_de(trabajo, estado)
     guardar_estado(trabajo, estado)
     return {"trabajo": str(trabajo), **estado}
+
+
+# ---------------------------------------------------------------- recuadros
+
+# Como en «Gráficos Excel BdE» (2026-12-03): el nombre no siempre lo dice, así que en automático manda
+# recuadro_detectado y la app tiene el control «Recuadro» (Automático / Sí / No).
+MODOS_RECUADRO = ("auto", "si", "no")
+# «Rec_…», «RecIng_…», «C_IA_rec2.7_2», «Recuadro1_…», «Box 3»… (la palabra suelta: ni «precios» ni «crecimiento»)
+RE_NOMBRE_RECUADRO = re.compile(r'(?<![^\W\d_])(?:rec(?:uadro)?s?|box(?:es)?)(?=$|[\d_\s.\-]|ing_)', re.I)
+RE_CELDA_RECUADRO = re.compile(r'<t[^>]*>\s*(?:Recuadro|Box)\s+\d', re.I)
+RE_CABECERA_RECUADRO = re.compile(r'\s*(?:Recuadro|Box)\s+(?:\d+(?:\.\d+)?|[XN])\b', re.I)
+
+
+def recuadro_detectado(origen):
+    """(True, motivo) si el Excel es de un recuadro: por el nombre del archivo o de su carpeta, o por un cuadro de texto
+    o una celda que empieza por «Recuadro N» / «Box N» (la cabecera del autor o del traductor)."""
+    origen = Path(str(origen))
+    for nombre in (origen.stem, origen.parent.name):
+        nombre = unicodedata.normalize("NFC", nombre)
+        if RE_NOMBRE_RECUADRO.search(nombre):
+            return True, f"por el nombre «{nombre}»"
+    try:
+        with zipfile.ZipFile(origen) as z:
+            for n in z.namelist():
+                if re.fullmatch(r'xl/drawings/drawing\d+\.xml', n):
+                    for a in partes_dibujo(z.read(n).decode("utf-8", "replace")):
+                        if (ANCLA.fullmatch(a) and "<xdr:txBody>" in a
+                                and RE_CABECERA_RECUADRO.match(html.unescape(texto_forma(a)))):
+                            return True, "por la cabecera «Recuadro N» del Excel"
+                elif n == "xl/sharedStrings.xml" and RE_CELDA_RECUADRO.search(z.read(n).decode("utf-8", "replace")):
+                    return True, "por «Recuadro N» en una celda del Excel"
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False, ""
+
+
+def es_recuadro(estado):
+    """¿Se maqueta como recuadro? Lo dice el control «Recuadro» («si», «no») y, en «auto», lo detectado al empezar
+    (los trabajos empezados antes, lo detecta ahora)."""
+    modo = estado.get("recuadro", "auto")
+    if modo in ("si", "no"):
+        return modo == "si"
+    auto = estado.get("recuadro_auto")
+    if auto is None:
+        auto = recuadro_detectado(estado.get("origen", ""))[0]
+    return bool(auto)
+
+
+def recuadro(trabajo, modo, pid=None):
+    """Control «Recuadro» de la app: «auto», «si» o «no». Cambia la maqueta del paso 1, así que se vuelve a la copia
+    exacta y se rehacen los pasos de maquetación que ya estaban hechos (como «Paneles» en Gráficos)."""
+    if modo not in MODOS_RECUADRO:
+        raise Fallo(f"Modo de recuadro desconocido: «{modo}»")
+    estado = leer_estado(trabajo)
+    hechos = [p["titulo"] for p in estado["pasos"][1:estado["actual"] + 1]]
+    estado["recuadro"] = modo
+    if estado.get("recuadro_auto") is None:
+        estado["recuadro_auto"], estado["motivo_recuadro"] = recuadro_detectado(estado.get("origen", ""))
+    guardar_estado(trabajo, estado)
+    res = ir(trabajo, 0)
+    for titulo, orden in ((RETICULA_Y_TEXTOS, paso1), (CELDAS, paso2), (CABECERAS, paso3), (LINEAS_Y_FONDOS, paso4)):
+        if titulo not in hechos:
+            break
+        res = orden(trabajo, pid)
+    return res
 
 
 def modelo_de(trabajo, estado):
@@ -1211,7 +1281,7 @@ def paso1(trabajo, pid):
     previo = io.BytesIO()
     reescribir_zip(base, previo, cambios_normal)
     with zipfile.ZipFile(previo) as z:
-        cambios, detalle = reticula_y_pastilla(z, hoja, pub)
+        cambios, detalle = reticula_y_pastilla(z, hoja, pub, es_recuadro(estado))
     cambios = {**cambios_normal, **cambios}
     detalle = detalle_normal + detalle
     intermedio = io.BytesIO()
@@ -1272,7 +1342,12 @@ def letra_normal_roboto(z):
                      "(los anchos que ya había, recalculados: en Mac no cambian)"]
 
 
-def reticula_y_pastilla(z, hoja, pub):
+# Recuadros: sin pastilla, como en los .ai publicados (y en Gráficos). Se deja en blanco en vez de quitarla: «Cuadro N», el
+# título y el cuadro se colocan respecto a ella, y así quedan como en el .ai (rótulo y título arriba, cuadro 4 mm debajo)
+COLOR_PASTILLA_RECUADRO = "FFFFFF"
+
+
+def reticula_y_pastilla(z, hoja, pub, recuadro_=False):
     """Retícula y pastilla de la hoja «Cuadro» del archivo de retículas, al fondo y en A1, con la pastilla en el
     matiz 1 del color de la publicación; se borran las del autor (la retícula, también si la apartó)."""
     pl = plantilla()
@@ -1291,20 +1366,24 @@ def reticula_y_pastilla(z, hoja, pub):
             quitar.append(m.span())
             detalle.append(f"Borrada la pastilla del autor «{nombre_forma(a)}» (color {color_de(a)})")
     if not any("retícula" in d for d in detalle):
-        detalle.append("Aviso: el autor no tenía retícula")
-    if not any("pastilla" in d for d in detalle):
-        detalle.append("Aviso: el autor no tenía pastilla")
+        detalle.append("El autor no tenía retícula")
+    if not any("pastilla" in d for d in detalle) and not recuadro_:
+        detalle.append("El autor no tenía pastilla")
     for ini, fin in reversed(quitar):
         dibujo = dibujo[:ini] + dibujo[fin:]
     sig = max([int(i) for i in re.findall(r'<xdr:cNvPr\s+id="(\d+)"', dibujo)] or [0]) + 1
     cx, cy = tamano(pl["grupo"], escala_grupo=True)
     nueva_ret, sig = renumerar(anclar_arriba_izquierda(pl["grupo"], cx, cy), sig, "Retícula")
-    color = matiz(pub["color"], TINTES["matiz1"])
+    color = COLOR_PASTILLA_RECUADRO if recuadro_ else matiz(pub["color"], TINTES["matiz1"])
     px, py = tamano(pl["pastilla_modelo"])
     nueva_pas, sig = renumerar(anclar_arriba_izquierda(color_relleno(pl["pastilla_modelo"], color), px, py), sig, "Pastilla")
     detalle.append(f"Retícula de la hoja «Cuadro» en A1, al fondo ({cx / 360000:.2f} × {cy / 360000:.2f} cm)")
-    detalle.append(f"Pastilla de {pub['nombre']} en A1, encima de la retícula: matiz 1 de #{pub['color']} = #{color} "
-                   f"({px / 360000:.2f} × {py / 360000:.2f} cm)")
+    if recuadro_:
+        detalle.append(f"Recuadro: sin pastilla, como en el .ai (en A1 queda una en blanco, #{color}, para colocar el rótulo, "
+                       f"el título y el cuadro; {px / 360000:.2f} × {py / 360000:.2f} cm)")
+    else:
+        detalle.append(f"Pastilla de {pub['nombre']} en A1, encima de la retícula: matiz 1 de #{pub['color']} = #{color} "
+                       f"({px / 360000:.2f} × {py / 360000:.2f} cm)")
     m = re.search(r'<xdr:wsDr\b[^>]*>', dibujo)
     dibujo = dibujo[:m.end()] + nueva_ret + nueva_pas + dibujo[m.end():]
     return {ruta: dibujo.encode("utf-8")}, detalle
@@ -1426,20 +1505,26 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
     sig = max([int(i) for i in re.findall(r'<xdr:cNvPr\s+id="(\d+)"', dibujo)] or [0]) + 1
     partes, separado = separar_cuadro_y_titulo(list(partes_dibujo(dibujo)), sig)
     if separado:
-        detalle.append(f"Aviso: «{separado}» iba en el mismo cuadro que el título: separado en su propio cuadro")
+        detalle.append(f"«{separado}» iba en el mismo cuadro que el título: separado en su propio cuadro")
 
     # Qué es cada texto, por su contenido y su sitio
-    tipos = {}
+    recuadro_ = es_recuadro(estado)
+    tipos = cabecera_recuadro(partes, caja) if recuadro_ else {}
+    # (lo de debajo de la cabecera del recuadro se mira como si ella no estuviera: «Cuadro N» y el título van debajo)
+    fondo_cab = max((caja(partes[k])[1] + caja(partes[k])[3] for k in tipos), default=0)
     for k, a in enumerate(partes):
-        if not ANCLA.fullmatch(a) or sin_texto(a) or "<xdr:grpSp>" in a[:1500]:
+        if not ANCLA.fullmatch(a) or sin_texto(a) or "<xdr:grpSp>" in a[:1500] or k in tipos:
             continue
         x, y, w, h = caja(a)
+        y_real, y = y, max(0, y - fondo_cab) if y >= fondo_cab - 2 * EMU_MM else y
         primera = html.unescape(texto_forma(a)).strip().split("\n")[0]
-        if x >= ancho_ret or y >= alto_ret:
+        if x >= ancho_ret or y_real >= alto_ret:
             # A la derecha o por debajo de la retícula (DO26XX_03: una FUENTES vieja a 256 mm)
             tipos[k] = "fuera"
         elif RE_CUADRO_LINEA.match(primera) and y < alto_pastilla:
             tipos[k] = "cuadro"
+        elif RE_SUBTITULO_TABLA.match(primera):
+            tipos[k] = "subtitulo"   # («1.a  …» de una tabla: lo coloca el paso «Celdas», encima de su tabla)
         elif ROTULO.match(primera):
             tipos[k] = "fuentes"
         elif y < alto_pastilla * 0.75 and "titulo" not in tipos.values():
@@ -1468,8 +1553,10 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
         altos, defecto = filas
         pasadas = []
         todas_c = celdas_hoja(hoja_xml, compartidos)
-        # Solo por encima del cuadro: antes de la primera fila con dos o más textos en columnas visibles
-        por_fila = Counter(f for (c, f), x in todas_c.items() if x["texto"].strip() and ancho_col(c) > 0)
+        # Solo por encima del cuadro: antes de la primera fila con dos o más textos en columnas visibles (dentro de la
+        # retícula: el autor deja comentarios para el editor a la derecha, Memoria 3.2 C1 del recuadro: G1, G2)
+        x_col = lambda c: sum(round(round(ancho_col(k) * mdw) * EMU_PT) for k in range(1, c))
+        por_fila = Counter(f for (c, f), x in todas_c.items() if x["texto"].strip() and ancho_col(c) > 0 and x_col(c) < ancho_ret)
         inicio_tabla = min([f for f, n in por_fila.items() if n >= 2] or [10 ** 6])
         for (c, f), x in sorted(todas_c.items(), key=lambda kv: (kv[0][1], kv[0][0])):
             t = x["texto"].strip()
@@ -1485,6 +1572,25 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
             cx = sum(round(round(ancho_col(k) * mdw) * EMU_PT) for k in range(1, c))
             cy = sum(altos.get(r, defecto) for r in range(f - 1))
             if cx >= ancho_ret or cy >= alto_pastilla + 12 * EMU_MM:
+                continue
+            # «Recuadro 32. Cuadro 1⏎Cuota de mercado…» en una celda (Memoria 3.2 C1 del recuadro): «Cuadro 1» y el
+            # título, cada uno a su cuadro de texto; «Recuadro 32.» (la referencia del recuadro) no se pasa
+            lineas_t = [l.strip() for l in t.split("\n") if l.strip()]
+            cab_rec = re.match(r'\s*(?:Recuadro|Box)\s+[\d.]*\d\.?\s*', lineas_t[0], re.I) if lineas_t else None
+            rotulo_t = lineas_t[0][cab_rec.end():] if cab_rec else lineas_t[0] if lineas_t else ""
+            if len(lineas_t) > 1 and RE_CUADRO_LINEA.match(rotulo_t) and "cuadro" not in tipos.values() \
+                    and "titulo" not in tipos.values():
+                for tipo, texto_n, marco in (("cuadro", rotulo_t, pl["marco_cuadro"]), ("titulo", " ".join(lineas_t[1:]), pl["marco_titulo"])):
+                    linea = next((l for l in lineas_de(marco) if texto_de(l).strip()), [("<a:rPr lang=\"es-ES\"/>", "")])
+                    nueva = con_parrafos(marco, [[(linea[0][0], texto_n)]])
+                    r_, desp = celda_de(filas, cy)
+                    nueva, sig = renumerar(anclar_celda(nueva, 0, cx, r_, desp, *tamano(marco)), sig,
+                                           "Cuadro" if tipo == "cuadro" else "Título")
+                    partes.insert(len(partes) - 1, nueva)
+                    tipos[partes.index(nueva)] = tipo
+                hoja_xml = re.sub(rf'<c r="{ref(c, f)}"([^>]*?)(?:/>|>.*?</c>)',
+                                  lambda m: "<c r=\"" + ref(c, f) + "\"" + re.sub(r'\st="\w+"', "", m.group(1)) + "/>", hoja_xml, count=1, flags=re.S)
+                pasadas.append(f"{ref(c, f)} «{rotulo_t}» y el título" + (f" (sin «{cab_rec.group(0).strip()}», la referencia del recuadro)" if cab_rec else ""))
                 continue
             if RE_CUADRO_LINEA.match(t) and "cuadro" not in tipos.values():
                 tipo, marco = "cuadro", pl["marco_cuadro"]
@@ -1562,7 +1668,9 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                            "en los demás cuadros) y vaciadas sus celdas: " + ", ".join(ref(c, f) for c, f in tomadas)
                            + marca(forma="FUENTES"))
 
-    medir_medium = medidor("Roboto-Medium.ttf")
+    # (recuadros: título en Roboto Regular, como en el .ai y en Gráficos)
+    letra_titulo = "Roboto-Regular.ttf" if recuadro_ else "Roboto-Medium.ttf"
+    medir_medium = medidor(letra_titulo)
     medir_light = medidor("Roboto-Light.ttf")
     titulo_k = None
     for k, tipo in tipos.items():
@@ -1570,6 +1678,12 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
         corto = html.unescape(texto_forma(a)).replace("\n", " / ")[:70]
         if tipo == "fuera":
             detalle.append(f"Aviso: sin tocar, fuera de la retícula: «{corto}»" + marca(forma=nombre_forma(a)))
+            continue
+        if tipo == "cabecera":
+            detalle.append(f"Cabecera del recuadro, sin tocar (referencia, como en Gráficos): «{corto}»")
+            continue
+        if tipo == "subtitulo":
+            detalle.append(f"Subtítulo de tabla «{corto[:50]}»: lo coloca el paso «Celdas», encima de su tabla")
             continue
         if tipo == "copia_fuentes":
             detalle.append(f"Aviso: hay otro cuadro de FUENTES del autor, con menos texto: sin tocar (¿una copia vieja?): «{corto}»"
@@ -1601,8 +1715,11 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                     detalle.append(f"Aviso: el título decía «{antes.group(1)}» y el archivo es de {pais}: «{pais}: …», como el PDF")
                     corto = pais + todo[antes.end(1):antes.end(1) + 40]
             a, finales = con_marco(a, pl["marco_titulo"], filas, final_regular=FINAL_TITULO)
+            if recuadro_:
+                a = fijar_letra(a, None, ROBOTO)
             titulo_k = k
-            detalle.append(f"Título «{corto}»: Roboto Medium 8,5 pt, marco y posición de la plantilla")
+            detalle.append(f"Título «{corto}»: Roboto {'Regular' if recuadro_ else 'Medium'} 8,5 pt, marco y posición de la plantilla"
+                           + (" (recuadro: en Regular, como en el .ai)" if recuadro_ else ""))
             for f in finales:
                 detalle.append(f"  «{f}» al final del párrafo, en Roboto Regular")
             titulo_mayus = mayusculas(corto)
@@ -1629,6 +1746,17 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
             a = fijar_letra(a, 600, ROBOTO_LIGHT)
             detalle.append(f"Unidades «{corto}»: Roboto Light 6 pt, donde las dejó el autor")
         else:
+            normal = lambda x: " ".join(html.unescape(texto_forma(x)).split()).lower()
+            if any(t_ == "unidades" and normal(partes[j]) == normal(a) for j, t_ in tipos.items() if j != k):
+                # (1.7_C1: el autor repite las unidades sobre la cabecera repetida; el .ai lleva solo las de arriba)
+                detalle.append(f"Aviso: unidades repetidas por el autor más abajo, borradas (como el .ai, solo las de "
+                               f"arriba): «{corto}»")
+                partes[k] = ""
+                continue
+            if "<xdr:cxnSp" in a or 'prst="line"' in a:
+                detalle.append(f"Aviso: línea dibujada por el autor (forma «{nombre_forma(a)}»), sin tocar: bórrala si "
+                               f"sobra" + marca(forma=nombre_forma(a)))
+                continue
             detalle.append(f"Aviso: sin tocar (no sé qué texto es): «{corto}»" + marca(forma=nombre_forma(a)))
             continue
         if tipo != "cuadro":
@@ -1637,7 +1765,7 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                 detalle.append("Aviso (corrección ortotipográfica), revísalas: " + "; ".join(hechos_c[:6]) + marca(forma=nombre_forma(a)))
         # «Cuadro N» y título en el color de la publicación si lo pide (Documentos Ocasionales: naranja F06800,
         # como sus publicados; Informe Anual y Memoria, en negro)
-        en_color = tipo in ("cuadro", "titulo") and (pub or {}).get("rotulo_y_titulo_en_color")
+        en_color = tipo in ("cuadro", "titulo") and (pub or {}).get("rotulo_y_titulo_en_color") and not recuadro_
         a, _ = textos_en_negro(a, pub["color"].upper() if en_color else None)
         if en_color:
             rotulo = re.sub(r'(\s*/\s*)+$', '', corto)[:40]
@@ -1671,14 +1799,15 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
     if "cuadro" not in tipos.values():
         detalle.append("Aviso: no encuentro el rótulo «Cuadro N»")
     if titulo_k is None:
-        detalle.append("Aviso: no encuentro el título del cuadro")
+        detalle.append("Aviso: no encuentro el título del cuadro (el autor no lo puso, o no en un cuadro de texto encima): "
+                       "escríbelo a mano debajo de «Cuadro N»")
     elif medir_medium:
         # Título de varias líneas: el marco del título, la pastilla y las unidades bajan un interlineado por línea de más
         l, _, r, _ = margenes(partes[titulo_k])
         ancho = (tamano(pl["marco_titulo"])[0] - l - r) / EMU_PT
         n = min(3, max(1, lineas_parrafos(textos_lineas(partes[titulo_k]), ancho, 8.5, medir_medium)))
         if n > 1:
-            extra = round((n - 1) * interlineado(partes[titulo_k], 8.5, "Roboto-Medium.ttf") * EMU_PT)
+            extra = round((n - 1) * interlineado(partes[titulo_k], 8.5, letra_titulo) * EMU_PT)
             partes[titulo_k] = crecer(partes[titulo_k], extra)
             for k, a in enumerate(partes):
                 if ANCLA.fullmatch(a) and nombre_forma(a) == "Pastilla":
@@ -1691,7 +1820,46 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                            "unidades más abajo (un interlineado del título por línea de más)".replace(".", ",", 1))
         else:
             detalle.append("Título de 1 línea")
+    if fondo_cab:
+        # Recuadros: la cabecera se queda como la puso el autor; la pastilla (en blanco), «Cuadro N», el título y las
+        # unidades bajan para que «Cuadro N» quede DEBAJO_CABECERA mm por debajo de ella (como «Gráfico N» en Gráficos)
+        rotulo_k = next((k for k, t in tipos.items() if t == "cuadro"), None)
+        arriba = caja(partes[rotulo_k])[1] if rotulo_k is not None else 0
+        baja = fondo_cab + round(DEBAJO_CABECERA * EMU_MM) - arriba
+        if baja > 0:
+            for k, a in enumerate(partes):
+                if ANCLA.fullmatch(a) and (tipos.get(k) in ("cuadro", "titulo", "unidades") or nombre_forma(a) == "Pastilla"):
+                    x, y, w, h = caja(a)
+                    partes[k] = anclar_en(a, x, y + baja, w, h, caja)
+            detalle.append(f"Cabecera del recuadro sin tocar: «Cuadro N», el título y el cuadro, {baja / EMU_MM:.1f} mm más "
+                           f"abajo, debajo de ella".replace(".", ",", 1))
     return {ruta: "".join(partes).encode("utf-8"), **cambios_hoja}, detalle
+
+
+DEBAJO_CABECERA = 6     # mm de la cabecera del recuadro a «Cuadro N» (como en Gráficos)
+
+
+def cabecera_recuadro(partes, caja):
+    """La cabecera de un recuadro: «Recuadro N» (o «Box N») y el título del recuadro, en el mismo cuadro de texto o en
+    el de justo debajo en mayúsculas («XXX» del autor, 3.4), arriba de todo. No se maqueta: es la referencia de con qué
+    recuadro se trabaja y se deja como la puso el autor (como en Gráficos, decisión del usuario, 2026-12-03)."""
+    tipos = {}
+    for k, a in enumerate(partes):
+        if (ANCLA.fullmatch(a) and "<xdr:txBody>" in a and caja(a)[1] < 30 * EMU_MM
+                and RE_CABECERA_RECUADRO.match(html.unescape(texto_forma(a)))):
+            tipos[k] = "cabecera"
+    if not tipos:
+        return tipos
+    fondo = max(caja(partes[k])[1] + caja(partes[k])[3] for k in tipos)
+    for k, a in enumerate(partes):
+        if k in tipos or not ANCLA.fullmatch(a) or "<xdr:txBody>" not in a:
+            continue
+        texto = html.unescape(texto_forma(a)).strip()
+        y = caja(a)[1]
+        if (texto and texto == texto.upper() and re.search(r'[^\W\d_]{3}', texto) and y <= fondo + 3 * EMU_MM
+                and not RE_CUADRO_LINEA.match(texto)):
+            tipos[k] = "cabecera"
+    return tipos
 
 # ---------------------------------------------------------------- paso 2: celdas
 
@@ -2427,7 +2595,7 @@ def colocar_y(ancla, y):
         '<xdr:twoCellAnchor editAs="oneCell">', f'<xdr:twoCellAnchor editAs="oneCell" y_nueva="{y}">', 1)
 
 
-def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2):
+def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2, mover_hueco=True):
     """Alto de la fila de encima del cuadro para que la cabecera empiece donde toca (4 mm bajo las unidades o 5 mm
     bajo la pastilla) y FUENTES 5 mm bajo el cuadro. Devuelve (dibujo, notas, alto de esa fila en pt o None)."""
     altos_emu, defecto = filas_viejas
@@ -2446,6 +2614,8 @@ def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2):
             continue
         tamanos = set(re.findall(r'<a:rPr\b[^>]*\bsz="(\d+)"', a))
         y = caja(a)[1]
+        if RE_SUBTITULO_TABLA.match(html.unescape(texto_forma(a)).strip().split("\n")[0]):
+            continue   # (subtítulo de una tabla apilada: lo coloca colocar_subtitulos)
         if tamanos == {"600"} and fondo_pastilla - 3 * EMU_MM <= y < inicio_viejo + 2 * EMU_MM:
             unidades.append(k)
     if unidades:
@@ -2466,17 +2636,21 @@ def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2):
     else:
         objetivo = fondo_pastilla + round(CABECERA_BAJO_PASTILLA * EMU_PT)
         motivo = "4 mm bajo la pastilla"
+    if not mover_hueco:
+        # (tabla apilada: el hueco de encima lo pone el subtítulo, después)
+        objetivo = sum(alto_viejo(f) for f in range(1, f1))
     # Altos nuevos de las filas de encima del cuadro: las de arriba se quedan como están y la de justo encima toma el
     # hueco; si las de arriba ya ocupan más, se encogen todas por igual (dejando 1 pt a la de encima)
     encima = sum(alto_viejo(f) for f in range(1, f1 - 1))
     altos_encima = {f: alto_viejo(f) for f in range(1, f1 - 1)}
-    if objetivo - encima < EMU_PT and encima > 0:
+    if mover_hueco and objetivo - encima < EMU_PT and encima > 0:
         escala = (objetivo - EMU_PT) / encima
         altos_encima = {f: v * escala for f, v in altos_encima.items()}
         notas.append(f"Filas 1-{f1 - 2} encogidas para que el cuadro quede {motivo}")
     altos_encima = {f: round(v / EMU_PT * 4) / 4 for f, v in altos_encima.items()}
     alto_hueco = max(1.0, round((objetivo / EMU_PT - sum(altos_encima.values())) * 4) / 4)
-    notas.append(f"Cuadro {motivo}: la fila {f1 - 1} pasa a {alto_hueco:g} pt".replace(".", ","))
+    if mover_hueco:
+        notas.append(f"Cuadro {motivo}: la fila {f1 - 1} pasa a {alto_hueco:g} pt".replace(".", ","))
 
     def alto_nuevo(f):
         if f in altos_nuevos:
@@ -2514,7 +2688,7 @@ def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2):
     alto_ret = tamano(plantilla()["grupo"], escala_grupo=True)[1]
     candidatas = [k for k, a in enumerate(partes) if ANCLA.fullmatch(a) and not sin_texto(a)
                   and ROTULO.match(html.unescape(texto_forma(a)).strip().split("\n")[0])
-                  and inicio_viejo <= caja(a)[1] < alto_ret]
+                  and (inicio_viejo <= caja(a)[1] or not mover_hueco) and caja(a)[1] < alto_ret]
     buena = max(candidatas, key=lambda k: len(html.unescape(texto_forma(partes[k])).strip()), default=None)
     for k, a in enumerate(partes):
         if not ANCLA.fullmatch(a) or sin_texto(a):
@@ -2674,14 +2848,301 @@ def paso2(trabajo, pid=None):
                                                                        z.read("xl/styles.xml").decode("utf-8")):
                 CUERPO_CELDA = float(pub_de(pid)["cuerpo_mapa_calor"])
             propuestas = []
-            cambios, detalle, cuadro = celdas(z, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
-                                              col_reticula_autor(trabajo, estado))
+        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
+                                                col_reticula_autor(trabajo, estado))
     finally:
         CUERPO_CELDA = anterior
     return nuevo_paso(trabajo, CELDAS, cambios, detalle, cuadro, propuestas=propuestas)
 
 
-def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=None):
+# ---------------------------------------------------------------- tablas apiladas (recuadro IA 2.3 C1 y C2, 2026-12-09)
+
+# Subtítulo de una tabla del cuadro: «Cuadro 1.a.  Evolución…», «2.a  Motivos…» (número del cuadro, punto y letra)
+RE_SUBTITULO_TABLA = re.compile(r'\s*(?:(?:Cuadro|Table)\s+)?(\d+(?:\.\d+)*)\.([a-z])\b\.?\s*(.*)$', re.I | re.S)
+SUBTITULO_CUERPO = 8                 # pt, Roboto Regular (como los títulos de panel de Gráficos)
+SUBTITULO_INTERLINEA = 9.6           # pt por línea (el de los títulos de panel de Gráficos)
+ENTRE_TABLAS = 6 * MM                # del final de una tabla al subtítulo de la siguiente (.ai IA 2.3 C1)
+SUBTITULO_A_TABLA = 2 * MM           # del subtítulo a la cabecera de su tabla (.ai IA 2.3 C1)
+
+
+def subtitulos_tablas_autor(dibujo):
+    """Los subtítulos de tabla («1.a», «1.b»…) de los cuadros de texto del dibujo, sin repetir: {(número, letra)}."""
+    vistos = set()
+    for m in ANCLA.finditer(dibujo or ""):
+        t = html.unescape(texto_forma(m.group(0))).strip()
+        s_ = RE_SUBTITULO_TABLA.match(t.split("\n")[0]) if t else None
+        if s_:
+            vistos.add((s_.group(1), s_.group(2).lower()))
+    return vistos
+
+
+def celdas_todas(base, hoja, idioma="es", propuestas=None, pub=None, fin_autor=None):
+    """El paso «Celdas» de todas las tablas del cuadro: la primera como siempre y, si hay tablas apiladas debajo con sus
+    subtítulos, cada una con los anchos de la primera; después, los subtítulos encima de cada tabla. Devuelve (cambios,
+    detalle, cuadro); con varias tablas, el cuadro va de la primera a la última y lleva «tablas»."""
+    with zipfile.ZipFile(base) as z:
+        todo, detalle, cuadro = celdas(z, hoja, idioma, propuestas, pub, fin_autor)
+    todo = dict(todo)
+    tablas = [cuadro]
+    while tablas[-1].get("siguiente") and len(tablas) < 6:
+        buf = io.BytesIO()
+        reescribir_zip(base, buf, todo)
+        with zipfile.ZipFile(buf) as z:
+            cambios, det, otra = celdas(z, hoja, idioma, propuestas, pub, fin_autor, desde_fila=tablas[-1]["siguiente"],
+                                        anchos_dados=tablas[0]["anchos"])
+        todo.update(cambios)
+        detalle.append(f"Tabla {len(tablas) + 1} (filas {otra['f1']}-{otra['f2']}):")
+        vistos = {re.sub(r'\s*⟦.*?⟧', "", l) for l in detalle}
+        detalle += ["  " + l if not l.startswith("Aviso") else l for l in det
+                    if not (l.startswith("Aviso") and re.sub(r'\s*⟦.*?⟧', "", l) in vistos)]
+        tablas.append(otra)
+    if len(tablas) == 1:
+        buf = io.BytesIO()
+        reescribir_zip(base, buf, todo)
+        with zipfile.ZipFile(buf) as z:
+            mitades = mitades_de(z, hoja, cuadro)
+            if mitades:
+                cambios, det = aplicar_mitades(z, hoja, cuadro, mitades, anchos=True)
+                todo.update(cambios)
+                fuera = ("Primera columna a un tercio", "Columnas de separación entre columnas sueltas", "Anchos de columna en múltiplos")
+                detalle = [l for l in detalle if not l.startswith(fuera)] + det
+                cuadro = {**cuadro, "mitades": mitades}
+        return todo, detalle, cuadro
+    buf = io.BytesIO()
+    reescribir_zip(base, buf, todo)
+    with zipfile.ZipFile(buf) as z:
+        cambios, det = colocar_subtitulos(z, hoja, tablas)
+    todo.update(cambios)
+    detalle += det
+    return todo, detalle, {**tablas[0], "f2": tablas[-1]["f2"], "siguiente": None, "tablas": tablas}
+
+
+def colocar_subtitulos(z, hoja, tablas):
+    """Cada subtítulo («1.a  Evolución…») encima de su tabla, en Roboto Regular 8 pt y negro, a lo ancho: la primera,
+    donde empezaba la tabla (4 mm bajo la pastilla o las unidades); las demás, ENTRE_TABLAS bajo la tabla de encima (de
+    las filas vacías de en medio queda una, las otras se ocultan). Cada tabla, SUBTITULO_A_TABLA bajo su subtítulo."""
+    ruta = dibujo_de_hoja(z, hoja)
+    ruta_h = hoja_de(z, hoja)
+    hoja_xml = z.read(ruta_h).decode("utf-8")
+    dibujo = z.read(ruta).decode("utf-8") if ruta else ""
+    caja = medidas_hoja(z, hoja, dibujo)
+    altos_emu, defecto = altos_filas(z, hoja)
+    partes = list(partes_dibujo(dibujo))
+    pl = plantilla()
+    ancho_ret = tamano(pl["grupo"], escala_grupo=True)[0]
+    detalle, cambiados, borrados = [], [], []
+    subs = []
+    for k, a in enumerate(partes):
+        if not ANCLA.fullmatch(a) or sin_texto(a):
+            continue
+        t = html.unescape(texto_forma(a)).strip()
+        m = RE_SUBTITULO_TABLA.match(t.split("\n")[0])
+        if m:
+            subs.append((caja(a)[1], k, m, t))
+    elegidos = {}
+    for y, k, m, t in sorted(subs, key=lambda x: (x[0] if caja(partes[x[1]])[3] > 0 else 10 ** 12)):
+        clave = (m.group(1), m.group(2).lower())
+        if clave in elegidos:
+            borrados.append(k)
+        else:
+            elegidos[clave] = (k, m, t)
+    orden = sorted(elegidos.items(), key=lambda kv: (kv[0][0], kv[0][1]))
+    sig = max([int(i) for i in re.findall(r'<xdr:cNvPr\s+id="(\d+)"', dibujo)] or [0]) + 1
+    nuevos_altos, ocultar = {}, set()
+    for i, tabla in enumerate(tablas):
+        f1 = tabla["f1"]
+        if i == 0:
+            fila = f1 - 1
+            arriba = altos_emu.get(fila - 1, defecto) / EMU_PT
+        else:
+            hueco = [f for f in range(tablas[i - 1]["f2"] + 1, f1)]
+            if not hueco:
+                detalle.append(f"Aviso: la tabla {i + 1} va pegada a la de encima: sin sitio para su subtítulo")
+                continue
+            fila = hueco[-1]
+            ocultar |= set(hueco[:-1])
+            arriba = ENTRE_TABLAS
+        if i >= len(orden):
+            detalle.append(f"Aviso: la tabla {i + 1} (fila {f1}) no tiene subtítulo")
+            nuevos_altos[fila] = round(arriba * 4) / 4
+            continue
+        (num, letra), (k, m, t) = orden[i]
+        resto = " ".join(" ".join([m.group(3)] + t.split("\n")[1:]).split())
+        resto = re.sub(r'^[\s.]+', "", resto)
+        texto = f"{num}.{letra.lower()}  {resto}"
+        marco = pl["marco_titulo"]
+        linea = next((l for l in lineas_de(marco) if texto_de(l).strip()), [("<a:rPr lang=\"es-ES\"/>", "")])
+        nueva = con_parrafos(marco, [[(linea[0][0], texto)]])
+        nueva = fijar_letra(nueva, SUBTITULO_CUERPO * 100, ROBOTO)
+        nueva, _ = textos_en_negro(nueva)
+        l_, t_, r_, b_ = margenes(nueva)
+        medir = medidor("Roboto-Regular.ttf")
+        n = max(1, lineas_parrafos([texto], (ancho_ret - l_ - r_) / EMU_PT, SUBTITULO_CUERPO, medir)) if medir else 1
+        alto_texto = n * SUBTITULO_INTERLINEA
+        nueva = anclar_celda(nueva, 0, 0, fila - 1, max(0, round(arriba * EMU_PT) - t_), ancho_ret,
+                             t_ + b_ + round(alto_texto * EMU_PT))
+        nueva, sig = renumerar(nueva, sig, f"Subtítulo {num}.{letra.lower()}")
+        partes[k] = nueva
+        nuevos_altos[fila] = round((arriba + alto_texto + SUBTITULO_A_TABLA) * 4) / 4
+        cambiados.append(f"«{t.split(chr(10))[0].strip()[:50]}» → «{texto[:50]}»" if texto != t.replace("\n", " ").strip() else f"«{texto[:90]}»")
+    for k in sorted(borrados, reverse=True):
+        detalle.append(f"Aviso: subtítulo repetido del autor, borrado: «{html.unescape(texto_forma(partes[k])).strip()[:50]}»")
+        partes[k] = ""
+    detalle.insert(0, "Subtítulos de las tablas, encima de cada una (Roboto Regular 8 pt, como el .ai): " + "; ".join(cambiados))
+    if any("→" in c for c in cambiados):
+        detalle.insert(1, "Aviso: subtítulos como el .ai («Cuadro 1.a.  …» → «1.a  …»): " + "; ".join(c for c in cambiados if "→" in c))
+    if ocultar:
+        detalle.append("Filas vacías entre las tablas, ocultas (queda una para el subtítulo): " + ", ".join(map(str, sorted(ocultar))))
+    hoja_xml = asegurar_filas(hoja_xml, sorted(set(nuevos_altos) | ocultar))
+
+    def fila_nueva(mm):
+        fila = mm.group(0)
+        f = int(re.search(r'\br="(\d+)"', fila).group(1))
+        if f in nuevos_altos:
+            fila = re.sub(r'\s(ht|customHeight|hidden)="[^"]*"', "", fila)
+            return fila[:-1].rstrip("/") + f' ht="{nuevos_altos[f]:g}" customHeight="1"' + ("/>" if fila.endswith("/>") else ">")
+        if f in ocultar and 'hidden="1"' not in fila:
+            return fila[:-1].rstrip("/") + ' hidden="1"' + ("/>" if fila.endswith("/>") else ">")
+        return fila
+    hoja_xml = re.sub(r'<row\b[^>]*?/?>', fila_nueva, hoja_xml)
+    return {ruta: "".join(partes).encode("utf-8"), ruta_h: hoja_xml.encode("utf-8")}, detalle
+
+
+def por_tablas(base, previos, hoja, cuadro, paso, *args):
+    """Un paso (cabeceras, líneas y fondos) en cada tabla del cuadro, una detrás de otra."""
+    tablas = cuadro.get("tablas") or [cuadro]
+    todo, detalle = {}, []
+    for i, tabla in enumerate(tablas):
+        buf = io.BytesIO()
+        reescribir_zip(base, buf, {**previos, **todo})
+        otras = [[t["f1"], t["f2"]] for j, t in enumerate(tablas) if j != i]
+        with zipfile.ZipFile(buf) as z:
+            cambios, det = paso(z, hoja, {**tabla, "otras_tablas": otras}, *args)
+        todo.update(cambios)
+        if len(tablas) > 1:
+            detalle.append(f"Tabla {i + 1} (filas {tabla['f1']}-{tabla['f2']}):")
+            det = ["  " + l if not l.startswith("Aviso") else l for l in det]
+        detalle += det
+    if cuadro.get("mitades"):
+        buf = io.BytesIO()
+        reescribir_zip(base, buf, {**previos, **todo})
+        with zipfile.ZipFile(buf) as z:
+            cambios, _ = aplicar_mitades(z, hoja, cuadro, cuadro["mitades"])
+        todo.update(cambios)
+        detalle.append("Primera columna y cabecera de la segunda mitad, como las de la primera; el hueco de en medio, "
+                       "sin líneas ni fondo")
+    return todo, detalle
+
+
+# ---------------------------------------------------------------- tablas lado a lado (recuadro Memoria 3.2 C1, 2026-12-09)
+# «Provincia | Cuota | (hueco) | Provincia | Cuota»: una lista larga partida en dos mitades iguales. Como el .ai: las dos
+# mitades del mismo ancho, el hueco de en medio visible y la primera columna de la segunda mitad como la primera (a la
+# izquierda y con su fondo).
+
+def celda_xml(hoja_xml, r):
+    return re.search(rf'<c\b[^>]*?\sr="{r}"[^>]*?(?:/>|>.*?</c>)', hoja_xml, re.S)
+
+
+def texto_celda_xml(hoja_xml, r, compartidos):
+    m = celda_xml(hoja_xml, r)
+    if not m:
+        return ""
+    x = m.group(0)
+    abre = x.split(">", 1)[0]
+    t = re.search(r'\st="(\w+)"', abre)
+    v = re.search(r'<v>(.*?)</v>', x, re.S)
+    if t and t.group(1) == "s" and v:
+        return texto_si(compartidos[int(v.group(1))])
+    if t and t.group(1) == "inlineStr":
+        return texto_si(x)
+    return html.unescape(v.group(1)) if v else ""
+
+
+def mitades_de(z, hoja, cuadro):
+    """{"pares": [[columna de la primera mitad, la de la segunda]…], "hueco": [columnas de en medio]} si la última fila
+    de la cabecera repite sus textos en dos mitades (Provincia, Cuota, Provincia, Cuota); si no, None."""
+    if not cuadro or cuadro.get("tablas") or not cuadro.get("fin_cabecera"):
+        return None
+    hoja_xml = z.read(hoja_de(z, hoja)).decode("utf-8")
+    _, compartidos = leer_compartidos(z)
+    fc, c1, c2 = cuadro["fin_cabecera"], cuadro["c1"], cuadro["c2"]
+    cab = [(c, " ".join(texto_celda_xml(hoja_xml, ref(c, fc), compartidos).split()).lower()) for c in range(c1, c2 + 1)]
+    cab = [(c, t) for c, t in cab if t]
+    n = len(cab)
+    if n < 4 or n % 2 or cab[0][0] != cuadro.get("primera", c1):
+        return None
+    uno, dos = cab[:n // 2], cab[n // 2:]
+    if [t for _, t in uno] != [t for _, t in dos]:
+        return None
+    if [b - a for (a, _), (b, _) in zip(uno, uno[1:])] != [b - a for (a, _), (b, _) in zip(dos, dos[1:])]:
+        return None
+    hueco = list(range(uno[-1][0] + 1, dos[0][0]))
+    if not hueco:
+        return None
+    return {"pares": [[a, b] for (a, _), (b, _) in zip(uno, dos)], "hueco": hueco}
+
+
+def aplicar_mitades(z, hoja, cuadro, mitades, anchos=False):
+    """La primera columna de la segunda mitad con el formato de la primera (toda) y la cabecera de la segunda mitad con
+    el de la primera; el hueco, sin formato. Con `anchos`, las dos mitades del mismo ancho y el hueco visible."""
+    ruta_h = hoja_de(z, hoja)
+    hoja_xml = z.read(ruta_h).decode("utf-8")
+    f1, f2, fc = cuadro["f1"], cuadro["f2"], cuadro["fin_cabecera"]
+    pares, hueco = mitades["pares"], mitades["hueco"]
+    detalle = []
+
+    def estilo(r):
+        m = celda_xml(hoja_xml, r)
+        e = re.search(r'\ss="(\d+)"', m.group(0).split(">", 1)[0]) if m else None
+        return e.group(1) if e else None
+
+    def poner(r, s_):
+        nonlocal hoja_xml
+        m = celda_xml(hoja_xml, r)
+        if not m:
+            return
+        x = m.group(0)
+        abre, resto = (x.split(">", 1) + [""])[:2]
+        cerrada = abre.endswith("/")
+        abre = re.sub(r'\ss="\d+"', "", abre.rstrip("/").rstrip())
+        abre = abre + (f' s="{s_}"' if s_ is not None else "") + ("/" if cerrada else "")
+        hoja_xml = hoja_xml[:m.start()] + abre + ">" + resto + hoja_xml[m.end():]
+
+    for f in range(f1, f2 + 1):
+        for k, (a, b) in enumerate(pares):
+            if k == 0 or f <= fc:
+                poner(ref(b, f), estilo(ref(a, f)))
+        for c in hueco:
+            poner(ref(c, f), None)
+    if anchos:
+        estilos_xml = z.read("xl/styles.xml").decode("utf-8")
+        mdw, mdw_win = digito_maximo(estilos_xml), digito_windows(estilos_xml)
+        total = int(tamano(plantilla()["grupo"], escala_grupo=True)[0] / EMU_PT / MULTIPLO_PT) * MULTIPLO_PT
+        ancho_hueco = HUECO_TABLITAS_PT
+        mitad = (total - ancho_hueco * len(hueco)) / 2
+        datos = len(pares) - 1
+        w = int(mitad * 0.49 / datos / MULTIPLO_PT) * MULTIPLO_PT
+        primera = round(mitad - datos * w)
+        nuevos = {}
+        for k, (a, b) in enumerate(pares):
+            nuevos[a] = nuevos[b] = ancho_comun(primera if k == 0 else w, mdw, mdw_win)
+        for c in hueco:
+            nuevos[c] = ancho_comun(ancho_hueco, mdw, mdw_win)
+        hoja_xml = poner_anchos(hoja_xml, nuevos)
+        letras = lambda cs: ", ".join(ref(c, 1)[:-1] for c in cs)
+        detalle.append(f"Dos mitades lado a lado (la cabecera se repite: {letras([a for a, _ in pares])} y "
+                       f"{letras([b for _, b in pares])}), como el .ai: del mismo ancho (primera columna {primera} pt y "
+                       f"datos de {w} pt), con un hueco de {ancho_hueco} pt en {letras(hueco)}; la primera columna de la "
+                       f"segunda mitad ({letras([pares[0][1]])}), como la primera")
+    return {ruta_h: hoja_xml.encode("utf-8")}, detalle
+
+
+RE_NOTA_CONTINUA = re.compile(r'\bcontin[úu]a\b|\bcontinues\b|\bcontinued\b', re.I)
+
+
+def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=None, desde_fila=None, anchos_dados=None):
+    """Una tabla del cuadro. Con `desde_fila` (tablas apiladas, recuadro IA 2.3 C1: «1.a» y «1.b»), la que empieza en esa fila
+    o más abajo, con los anchos de columna de la primera (`anchos_dados`) y sin mover el hueco de encima."""
     ruta_hoja = hoja_de(z, hoja)
     hoja_xml = z.read(ruta_hoja).decode("utf-8")
     comp_xml, compartidos = leer_compartidos(z)
@@ -2705,7 +3166,8 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     todas = celdas_hoja(hoja_xml, compartidos)
     rangos = combinadas(hoja_xml)
     ancho_col = anchos_columnas(hoja_xml)
-    c1, f1, c2, f2 = buscar_tabla(todas, rangos, ancho_col, unidades_a_emu, ancho_ret, estilos)
+    c1, f1, c2, f2 = buscar_tabla(todas if desde_fila is None else {k: v for k, v in todas.items() if k[1] >= desde_fila},
+                                  rangos, ancho_col, unidades_a_emu, ancho_ret, estilos)
     # Cabecera abajo (LATAM/Economía Latinoamericana, publicado 05: «Promedio⏎2007-2024» y «2025», combinadas por el
     # autor de la fila de los grupos a la de abajo pasando por filas ocultas, van solo en la fila de abajo, con «2026»,
     # «2027» y los trimestres): se descombinan y el texto baja. Solo si la combinada pasa por filas ocultas (en el 04,
@@ -2881,7 +3343,26 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             while f2 > f1 and not any(todas.get((c, f2), {}).get("texto", "").strip() for c in range(c1, c2 + 1)):
                 f2 -= 1
             break
+    # Nota del autor en la última fila («Este recuadro continúa en la hoja…», recuadro LATAM 2 C1): no es del cuadro
+    ult = [t for t in (todas.get((c, f2), {}).get("texto", "").strip() for c in range(c1, c2 + 1)) if t]
+    nota_fuera = set()
+    if f2 > f1 + 1 and len(ult) == 1 and RE_NOTA_CONTINUA.search(ult[0]):
+        detalle.append(f"Aviso: nota del autor en la última fila, fuera del cuadro y sin tocar: «{ult[0][:60]}»"
+                       + marca([ref(c, f2) for c in range(c1, c2 + 1) if todas.get((c, f2), {}).get("texto", "").strip()]))
+        nota_fuera = {(c, f2) for c in range(c1, c2 + 1)}
+        f2 -= 1
+        while f2 > f1 and not any(todas.get((c, f2), {}).get("texto", "").strip() for c in range(c1, c2 + 1)):
+            f2 -= 1
     detalle.insert(0, f"Cuadro en {ref(c1, f1)}:{ref(c2, f2)} ({f2 - f1 + 1} filas, {c2 - c1 + 1} columnas)")
+    if c1 == c2 and desde_fila is None and not any(todas.get((c1, f), {}).get("numero") for f in range(f1, f2 + 1)):
+        # (1.4_C3: una lista de textos en una columna, con los países en negrita; el .ai la lleva en dos columnas,
+        # país | medidas. Decisión del usuario, 2026-12-09: a mano, con aviso)
+        encima = [f for f in range(max(1, f1 - 8), f1) if todas.get((c1, f), {}).get("texto", "").strip()]
+        detalle.insert(1, "Aviso: cuadro de una sola columna, todo textos (una lista): no lo puedo maquetar como tabla; "
+                       "pásalo a mano a dos columnas (los apartados en la primera, combinada, y sus textos en la "
+                       "segunda), como el .ai" + (f". Revisa también las filas de encima: {ref(c1, encima[0])}:"
+                       f"{ref(c1, encima[-1])} se han quedado fuera del cuadro" if encima else "")
+                       + marca([ref(c1, f1)]))
     if encima_cab:
         detalle.insert(1, "Aviso: texto encima de la cabecera, separado por filas ocultas, unido a ella: " + ", ".join(
             f"{ref(*k)} «{todas[k]['texto'].strip()[:35]}»" for k in encima_cab) + marca([ref(*k) for k in encima_cab]))
@@ -2903,12 +3384,22 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
              and (x_col.get(c, ancho_ret) < ancho_ret or (f1 <= f <= f2 and c2 < c <= c2 + 3
                   and sum(1 for (cc, ff), y in todas.items() if cc == c and f1 <= ff <= f2 and y["texto"].strip()) == 1))
              and not (f > f2 and ROTULO.match(x["texto"]))
-             and not (bloque and f in bloque["filas"])]
+             and not (bloque and f in bloque["filas"]) and (c, f) not in nota_fuera]
     # Otra tabla del autor debajo del cuadro (Economía Latinoamericana 01: la mensual en A43:G59, que el publicado
     # borró): sus filas se ocultan, sin borrar nada, para que no se vean dentro de la retícula
+    if desde_fila is not None:   # (lo de las tablas de encima ya está maquetado)
+        fuera = [(c, f) for c, f in fuera if f >= desde_fila]
     abajo = [(c, f) for c, f in fuera if f > f2 + 1]
     filas_otra = set()
-    if len({f for _, f in abajo}) >= 3 and len({c for c, _ in abajo}) >= 3:
+    siguiente = None
+    if len({f for _, f in abajo}) >= 3 and len({c for c, _ in abajo}) >= 3 and \
+            len({t for t in subtitulos_tablas_autor(dibujo)}) >= 2 + (0 if desde_fila is None else 1):
+        # Otra tabla debajo con los subtítulos «1.a …», «1.b …» del autor: tablas apiladas, se maquetan todas
+        siguiente = min(f for _, f in abajo)
+        detalle.append(f"Otra tabla debajo (desde la fila {siguiente}), con su subtítulo: tablas apiladas, se maqueta "
+                       "a continuación, con los mismos anchos de columna")
+        fuera = [k for k in fuera if k not in abajo]
+    elif len({f for _, f in abajo}) >= 3 and len({c for c, _ in abajo}) >= 3:
         filas_otra = set(range(min(f for _, f in abajo), max(f for _, f in abajo) + 1))
         detalle.append(f"Aviso: otra tabla del autor debajo del cuadro (filas {min(filas_otra)}-{max(filas_otra)}): filas ocultas, "
                        "sin borrar nada (el publicado la quitó)" + marca([ref(c, f) for c, f in abajo]))
@@ -2928,6 +3419,35 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
 
     def d(c, f):
         return todas.get((c, f), {"xml": None, "s": 0, "texto": "", "numero": False, "tipo": "n"})
+
+    # Apartados en una columna estrecha (recuadro IA 1.4 C1: «Cambio en el poder adquisitivo…» en A, de 1,5, desbordando,
+    # y las filas en B): la A no es la de los conceptos. Los apartados pasan a la B y las filas de B bajan un nivel de
+    # sangría, como en el .ai (y en el TERMINADO, a mano); la A se oculta (queda vacía)
+    apartados_movidos, col_apartados = [], None
+    con_txt = lambda c, f: d(c, f)["texto"].strip() and (c, f) not in tapadas
+    ca = next((c for c in range(c1, c2) if ancho_col(c) > 0 and any(con_txt(c, f) for f in range(f1, f2 + 1))), None)
+    if ca is not None and ancho_col(ca) < COLUMNA_ESTRECHA and ancho_col(ca + 1) >= COLUMNA_ESTRECHA:
+        filas_a = [f for f in range(f1, f2 + 1) if con_txt(ca, f)]
+        filas_b = [f for f in range(f1, f2 + 1) if con_txt(ca + 1, f) and not d(ca + 1, f)["numero"]]
+        solos = all(not any(con_txt(c, f) for c in range(ca + 1, c2 + 1)) for f in filas_a)
+        if filas_a and len(filas_b) >= 2 and solos and (ca + 1, filas_a[0]) in todas \
+                and all((ca + 1, f) in todas and indice_rico(todas[(ca, f)], compartidos) is None for f in filas_a) \
+                and all(indice_rico(todas[(ca + 1, f)], compartidos) is None for f in filas_b):
+            for f in filas_b:
+                todas[(ca + 1, f)] = {**todas[(ca + 1, f)], "texto": " " * SANGRIA + todas[(ca + 1, f)]["texto"]}
+                apartados_movidos.append((ca + 1, f))
+            for f in filas_a:
+                todas[(ca + 1, f)] = {**todas[(ca + 1, f)], "texto": todas[(ca, f)]["texto"],
+                                      "s": todas[(ca, f)]["s"]}
+                todas[(ca, f)] = {**todas[(ca, f)], "texto": "", "borrar": True}
+                apartados_movidos.append((ca + 1, f))
+            col_apartados = ca
+            ancho_apartados = ancho_col
+            ancho_col = lambda c, _v=ancho_apartados: 0 if c == ca else _v(c)
+            detalle.append(f"Aviso: apartados en la columna {ref(ca, 1)[:-1]}, estrecha, y los conceptos en la "
+                           f"{ref(ca + 1, 1)[:-1]}: los apartados pasan a la {ref(ca + 1, 1)[:-1]} y los conceptos, un nivel "
+                           f"más de sangría (como el .ai); la {ref(ca, 1)[:-1]}, vacía, oculta: "
+                           + ", ".join(ref(ca, f) for f in filas_a[:6]) + marca([ref(ca + 1, f) for f in filas_a]))
 
     # Columnas con datos: la primera columna con texto es la de los conceptos
     primera = next((c for c in range(c1, c2 + 1) if ancho_col(c) > 0 and any(d(c, f)["texto"].strip() for f in range(f1, f2 + 1))), c1)
@@ -3593,9 +4113,15 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         nuevos_anchos[c] = w_tablitas if c in separa_tablitas else w_sep
     for c in pegada:
         nuevos_anchos[c] = 0
+    if col_apartados is not None:
+        nuevos_anchos[col_apartados] = 0
     for c in otras:
         nuevos_anchos[c] = ancho_comun(otros_pt[c], mdw, mdw_win)
     nuevos_anchos.update(ensanchadas)
+    if anchos_dados:
+        # Tabla apilada: las columnas, como las de la primera tabla
+        nuevos_anchos = {int(k): v for k, v in anchos_dados.items()}
+        detalle.append("Anchos de columna, los de la primera tabla (tablas apiladas)")
     ancho_col_viejo = ancho_col
     ancho_col = lambda c, _v=ancho_col_viejo: nuevos_anchos.get(c, _v(c))
     total_pt = sum(round(ancho_col(c) * mdw) for c in range(1, c2 + 1))
@@ -3611,8 +4137,10 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     # Textos nuevos (sangrías, viñetas, TOTAL) y líneas de cada celda
     nuevos_textos, lineas, cambios_txt, porcentajes, correcciones, saltos, sangrados, propuestas = {}, {}, [], [], [], [], [], []
     juntadas = []
-    sangrar_ricos, ricos_sin_tocar, asteriscos, decimales = {}, [], [], []
+    sangrar_ricos, ricos_sin_tocar, asteriscos, decimales, ejemplos_dec = {}, [], [], [], []
     cambios_pub, cursivas, sin_p, rayas = [], {}, [], []
+    for k in apartados_movidos:     # (apartados pasados de la columna estrecha: se escriben aunque nada más los cambie)
+        nuevos_textos[k] = d(*k)["texto"]
 
     def textos_es(t):
         """Reglas de texto del idioma del cuadro. En castellano, «3%(± 1 pp)» → «3 % (± 1 pp)» y las sustituciones de
@@ -3666,10 +4194,18 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 # Decimales escritos como texto con punto y sin el cero: «(.0002)» → «(0,0002)» (publicado DO26XX_02);
                 # solo los que no pueden ser millares (sin cifra delante, o con «0.» delante)
                 if idioma == "es" and not x["numero"] and indice_rico(x, compartidos) is None:
-                    con_coma = re.sub(r'(?<![\d.,])(0?)\.(\d+)', r'0,\2', nuevos_textos.get((c, f), t))
-                    if con_coma != nuevos_textos.get((c, f), t):
+                    antes_d = nuevos_textos.get((c, f), t)
+                    con_coma = re.sub(r'(?<![\d.,])(0?)\.(\d+)', r'0,\2', antes_d)
+                    # Cifras a la inglesa escritas como texto (recuadro LATAM 6 C1: «12.2», «3 777 193»): con uno o dos
+                    # decimales no pueden ser millares; los grupos de tres separados por espacios, sí
+                    if re.fullmatch(r'\s*-?\d+\.\d{1,2}\s*', con_coma):
+                        con_coma = con_coma.replace(".", ",")
+                    elif re.fullmatch(r'\s*-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+\s*', con_coma):
+                        con_coma = re.sub(r'[ \u00a0\u202f](?=\d{3})', ".", con_coma.strip())
+                    if con_coma != antes_d:
                         nuevos_textos[(c, f)] = con_coma
                         decimales.append(ref(c, f))
+                        ejemplos_dec.append(f"«{antes_d.strip()}» → «{con_coma.strip()}»")
                 continue
             nuevo = t
             # «<34» → «< 34»: espacio tras los signos de comparación (TERMINADO 1.4); «7%» → «7 %» con espacio que no
@@ -3846,8 +4382,10 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                        + (f" y {len(correcciones) - 10} más" if len(correcciones) > 10 else "")
                        + marca([l.split(" ", 1)[0] for l in correcciones]))
     if decimales:
-        detalle.append(f"Aviso: decimales escritos como texto, con coma y el cero delante: «(.0002)» → «(0,0002)» ({len(decimales)} "
-                       f"celda{'s' if len(decimales) > 1 else ''}, como el publicado del DO26XX_02)" + marca(decimales))
+        detalle.append(f"Aviso: cifras escritas como texto, a la española (coma decimal, cero delante y punto de millares; "
+                       f"{len(decimales)} celda{'s' if len(decimales) > 1 else ''}): "
+                       + "; ".join(f"{r_} {e_}" for r_, e_ in list(zip(decimales, ejemplos_dec))[:6])
+                       + ("…" if len(decimales) > 6 else "") + marca(decimales))
     if porcentajes:
         cambios_txt.append(f"espacio que no parte línea antes de «%» ({len(porcentajes)} celda{'s' if len(porcentajes) > 1 else ''})")
     if cambios_txt:
@@ -3869,10 +4407,27 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                        "publicado del Memoria 6.1; la cabecera, al centro): " + ", ".join(ref(c, 1)[:-1] for c in sorted(nombres - izquierda)))
         izquierda |= nombres
 
+    # Filas vacías dentro del cuadro (separaciones del autor: recuadros LATAM 1 C3 entre países, IA 1.7 C1) y la fila de
+    # la cabecera que el autor repite a mitad del cuadro (IA 1.7 C1: los años otra vez sobre los gastos): se ocultan,
+    # como en los .ai (2026-12-09)
+    cab_texto = {c: [d(c, f)["texto"].strip() for f in range(f1, fin_cab + 1) if d(c, f)["texto"].strip()] for c in range(c1, c2 + 1)}
+    repetida = [f for f in range(fin_cab + 1, f2 + 1) if not d(primera, f)["texto"].strip()
+                and sum(1 for c in range(primera + 1, c2 + 1) if d(c, f)["texto"].strip()) >= 2
+                and all(d(c, f)["texto"].strip() in cab_texto.get(c, []) for c in range(primera + 1, c2 + 1) if d(c, f)["texto"].strip())]
+    vacias_dentro = [f for f in range(fin_cab + 1, f2 + 1) if f not in repetida
+                     and not any(d(c, f)["texto"].strip() for c in range(c1, c2 + 1))]
+    if repetida:
+        detalle.append("Aviso: la cabecera, repetida por el autor dentro del cuadro: fila oculta, como el .ai: "
+                       + ", ".join(str(f) for f in repetida) + marca([ref(primera + 1, f) for f in repetida]))
+    if vacias_dentro:
+        detalle.append("Filas vacías dentro del cuadro (separaciones del autor), ocultas: " + ", ".join(map(str, vacias_dentro)))
+
     # Altos de fila y alineación en altura
     altos, arriba, filas_dos = {}, set(), []
     for f in range(f1, f2 + 1):
         n = max([lineas.get((c, f), 0) for c in range(c1, c2 + 1) if filas_comb.get((c, f), 1) == 1] or [0])
+        if f in repetida or f in vacias_dentro:
+            continue
         if n == 0 and not any(d(c, f)["texto"].strip() for c in range(c1, c2 + 1)):
             continue   # fila vacía (separación del autor): se queda como está
         altos[f] = alto_fila(max(n, 1))
@@ -4112,6 +4667,17 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             fila = re.sub(r'\shidden="[^"]*"', "", fila)
         return fila[:-1].rstrip("/") + f' ht="{altos[f]}" customHeight="1"' + ("/>" if fila.endswith("/>") else ">")
 
+    ocultar_dentro = set(repetida) | set(vacias_dentro)
+    if ocultar_dentro:
+        hoja_xml = asegurar_filas(hoja_xml, sorted(ocultar_dentro))
+
+        def ocultar_fila_dentro(m):
+            fila = m.group(0)
+            if int(re.search(r'\br="(\d+)"', fila).group(1)) not in ocultar_dentro or 'hidden="1"' in fila:
+                return fila
+            return fila[:-1].rstrip("/") + ' hidden="1"' + ("/>" if fila.endswith("/>") else ">")
+        hoja_xml = re.sub(r'<row\b[^>]*?/?>', ocultar_fila_dentro, hoja_xml)
+
     def ocultar_otra(m):
         fila = m.group(0)
         if int(re.search(r'\br="(\d+)"', fila).group(1)) not in filas_otra or 'hidden="1"' in fila:
@@ -4144,7 +4710,8 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     if ruta_dibujo and f1 > 1:
         caja = medidas_hoja(z, hoja, dibujo)
         f_ini = bloque["filas"][0] if bloque else f1
-        dibujo_nuevo, notas_sitio, alto_hueco = colocar_cuadro(dibujo, caja, altos_filas(z, hoja), altos, f_ini, f2)
+        dibujo_nuevo, notas_sitio, alto_hueco = colocar_cuadro(dibujo, caja, altos_filas(z, hoja), altos, f_ini, f2,
+                                                              mover_hueco=desde_fila is None)
         alto_hueco, altos_encima = alto_hueco
         cambiadas = {f: v for f, v in altos_encima.items() if abs(v * EMU_PT - altos_filas(z, hoja)[0].get(f - 1, altos_filas(z, hoja)[1])) > 0.5 * EMU_PT}
         altos.update(cambiadas)
@@ -4225,6 +4792,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         comp = re.sub(r'\buniqueCount="\d+"', f'uniqueCount="{len(nuevas_si)}"', comp, count=1)
         cambios["xl/sharedStrings.xml"] = comp.encode("utf-8")
     return cambios, detalle, {"c1": c1, "f1": f1, "c2": c2, "f2": f2, "primera": primera, "fin_cabecera": fin_cab,
+                              "anchos": {str(k): v for k, v in nuevos_anchos.items()}, "siguiente": siguiente,
                               "cifras_derecha": bool(pub.get("cifras_a_la_derecha")), "millares": bool(pub.get("millares")),
                               "bloque_arriba": bloque["filas"] if bloque else [],
                               "bloque_cabecera": bloque["cabecera"] if bloque else None,
@@ -4299,8 +4867,7 @@ def paso3(trabajo, pid):
     base = pasos / estado["pasos"][estado["actual"]]["archivo"]
     hoja = estado.get("hoja") or "Cuadro datos"
     pub = publicacion(pid)
-    with zipfile.ZipFile(base) as z:
-        cambios, detalle = cabeceras(z, hoja, cuadro, pub)
+    cambios, detalle = por_tablas(base, {}, hoja, cuadro, cabeceras, pub)
     return nuevo_paso(trabajo, CABECERAS, cambios, detalle, cuadro)
 
 
@@ -4460,8 +5027,7 @@ def paso4(trabajo, pid=None):
     _, pasos = nombres(trabajo)
     base = pasos / estado["pasos"][estado["actual"]]["archivo"]
     hoja = estado.get("hoja") or "Cuadro datos"
-    with zipfile.ZipFile(base) as z:
-        cambios, detalle = lineas_y_fondos(z, hoja, cuadro, pub_de(pid))
+    cambios, detalle = por_tablas(base, {}, hoja, cuadro, lineas_y_fondos, pub_de(pid))
     return nuevo_paso(trabajo, LINEAS_Y_FONDOS, cambios, detalle, cuadro)
 
 
@@ -4527,6 +5093,11 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         principal = None
     else:
         totales_bloque = []
+    # «Total …» (no «TOTAL») con conceptos sangrados debajo: es la cabeza de su bloque, no el total del cuadro (IA 1.7 C1
+    # del recuadro: «Total ingresos públicos» y «Total gasto público», los dos en matiz 2 en el .ai)
+    if principal is not None and texto(primera, principal).strip().upper() != "TOTAL" \
+            and any(sangrada(f) for f in filas if f > principal):
+        principal = None
     subtotales = [f for f in totales if f != principal]
     # Títulos de bloque: concepto sin sangría y sin datos en las demás columnas
     bloques = [f for f in filas if texto(primera, f).strip() and not sangrada(f) and sin_datos(f) and f not in totales]
@@ -4742,8 +5313,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     # …y encima del cuadro (entre la pastilla y la cabecera) y en las columnas ocultas (publicado 3.3: el autor
     # dejó líneas azules en la fila 2 y en las separaciones)
     con_formato = lambda x: re.search(r'\bborderId="[1-9]', estilos.xf(x["s"])) or re.search(r'\bfillId="([2-9]|\d\d+)"', estilos.xf(x["s"]))
+    # (con tablas apiladas, lo de las otras tablas no es suelto)
+    en_otra = lambda f: any(a <= f <= b for a, b in cuadro.get("otras_tablas", []))
     encima = [(c, f) for (c, f), x in todas.items() if f < f1 and c1 <= c <= c2 and not x["texto"].strip() and con_formato(x)
-              and f not in cuadro.get("bloque_arriba", [])]
+              and f not in cuadro.get("bloque_arriba", []) and not en_otra(f)]
     ocultas = [(c, f) for (c, f), x in todas.items() if f1 <= f <= f2 and c1 <= c <= c2 and ancho_col(c) == 0
                and not x["texto"].strip() and con_formato(x)]
     # …y debajo (DO 05: la línea azul del autor encima de la FUENTE, en A14:B14, que se queda al pasar la FUENTE al
@@ -4757,7 +5330,7 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         relleno = estilos.rellenos[int(r.group(1))] if r and int(r.group(1)) < len(estilos.rellenos) else ""
         return 'style="' in borde or bool(re.search(r'patternType="(?!none|gray125)', relleno))
     debajo = [(c, f) for (c, f), x in todas.items() if f2 < f <= f2 + 10 and c1 <= c <= c2 and not x["texto"].strip()
-              and con_formato(x) and se_ve(x)]
+              and con_formato(x) and se_ve(x) and not en_otra(f)]
     for k in encima + ocultas + debajo:
         nuevos[k] = estilos.variante(estilo(*k), relleno="", borde={})
     if encima:
@@ -5132,23 +5705,16 @@ def letra_pequena(trabajo, pid=None, cuerpo=LETRA_PEQUENA):
     anterior = CUERPO_CELDA
     CUERPO_CELDA = cuerpo
     try:
-        with zipfile.ZipFile(base) as z:
-            propuestas = []
-            cambios, detalle, cuadro = celdas(z, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
-                                              col_reticula_autor(trabajo, estado))
+        propuestas = []
+        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
+                                                col_reticula_autor(trabajo, estado))
         todo = dict(cambios)
         if CABECERAS in hechos:
-            intermedio = io.BytesIO()
-            reescribir_zip(base, intermedio, todo)
-            with zipfile.ZipFile(intermedio) as z:
-                cambios, det = cabeceras(z, hoja, cuadro, publicacion(pid))
+            cambios, det = por_tablas(base, todo, hoja, cuadro, cabeceras, publicacion(pid))
             todo.update(cambios)
             detalle += det
         if LINEAS_Y_FONDOS in hechos:
-            intermedio = io.BytesIO()
-            reescribir_zip(base, intermedio, todo)
-            with zipfile.ZipFile(intermedio) as z:
-                cambios, det = lineas_y_fondos(z, hoja, cuadro, pub_de(pid))
+            cambios, det = por_tablas(base, todo, hoja, cuadro, lineas_y_fondos, pub_de(pid))
             todo.update(cambios)
             detalle += det
         # Las propuestas ya aplicadas (título en minúsculas…) se vuelven a aplicar; las del paso «Celdas» rehecho
@@ -5193,7 +5759,7 @@ SIGLAS_SOLO_EN = {"UN", "US"}
 
 NOMBRES_PROPIOS = {
     "ESPAÑA", "EUROPA", "ALEMANIA", "FRANCIA", "ITALIA", "PORTUGAL", "JAPÓN", "CHINA", "INDIA", "BRASIL", "MÉXICO",
-    "REINO", "UNIDO", "ESTADOS", "UNIDOS", "LATINOAMÉRICA", "AMÉRICA", "ASIA", "ÁFRICA", "GRECIA", "IRLANDA",
+    "REINO", "UNIDO", "ESTADOS", "UNIDOS", "LATINOAMÉRICA", "AMÉRICA", "CARIBE", "LATINA", "ASIA", "ÁFRICA", "GRECIA", "IRLANDA",
     "BÉLGICA", "AUSTRIA", "SUIZA", "RUSIA", "TURQUÍA", "CANADÁ", "AUSTRALIA", "COREA", "ARGENTINA", "CHILE",
     "COLOMBIA", "PERÚ", "MADRID", "CATALUÑA", "ANDALUCÍA", "OCEANÍA", "NORUEGA", "SUECIA", "DINAMARCA", "FINLANDIA",
     "POLONIA", "HOLANDA", "UCRANIA", "ISRAEL", "ÁFRICA", "SPAIN", "EUROPE", "GERMANY", "FRANCE", "ITALY", "JAPAN",
@@ -5274,6 +5840,13 @@ def minuscula_titulo(texto, idioma="es"):
         seguido = anterior_propio[0] and texto[m.start() - 1:m.start()] == " "
         antes = texto[:m.start()].rstrip()
         if antes.endswith((").", "?", "!")) or (antes.endswith(".") and len(re.findall(r"[^\W\d_]+$", antes[:-1])[0] if re.findall(r"[^\W\d_]+$", antes[:-1]) else "") > 4):
+            seguido = True
+        # Tras una letra o número de enumeración al principio («A. Número de personas», recuadro LATAM 6 C2)
+        if re.fullmatch(r'\s*(?:[^\W\d_]|\d+)[.)]', antes):
+            seguido = True
+        # Nombre de una norma o documento con su número («Ley 27.742», «Resolución General 1073/2025», «Decreto
+        # 747/2024»; recuadro LATAM 2 C1): se deja
+        if re.match(r'(?:\s+[A-ZÁÉÍÓÚÑ][^\W\d_]*)*\s+\d', texto[m.end():]):
             seguido = True
         titulo = len(w) > 1 and w[0].isupper() and w[1:].islower()
         anterior_propio[0] = es_sigla or es_propio or (titulo and seguido)
@@ -6212,27 +6785,39 @@ def palabras_libro(z, hoja):
     return {w for t in textos for w in re.findall(r"[a-záéíóúñü]{3,}", norm_texto(t))}
 
 
+CARPETAS_IDIOMA = {"es": ("Español", "Espanol", "Castellano"), "en": ("Ingles", "Inglés", "English")}
+
+
 def pareja_otro_idioma(origen, idioma_):
     """El EXCEL del mismo cuadro en el otro idioma («C_…_Arg_03 … EXCEL» ↔ «CIng_…_Arg_03 … EXCEL»), o None. Sirve en
     los dos sentidos: no se sabe si se traduce primero del español al inglés o al revés (usuario, 2026-11-25)."""
     origen = Path(origen)
     base = re.sub(r"\s+(ORIGINALES|ORIGINAL|LATAM|EXCEL)\b.*$", "", origen.stem)
     if idioma_ == "en":
-        clave, quiere = re.sub(r"^([A-Z])_?Ing_", r"\1_", base), "es"
+        clave, quiere = re.sub(r"^(Rec|[A-Z])_?Ing_", r"\1_", base), "es"
     else:
-        clave, quiere = re.sub(r"^([A-Z])_", r"\1Ing_", base), "en"
+        clave, quiere = re.sub(r"^(Rec|[A-Z])_", r"\1Ing_", base), "en"
     if clave == base:
         return None
     # En todas las carpetas donde puede estar (también la versión retocada a mano después de la app, guardada con
     # otro nombre o en TERMINADOS): la más reciente (usuario, 2026-11-25: «depende del cuadro»)
     vistas, candidatas = set(), []
+    # (recuadros: «…/Español/Graficos AUTOR» ↔ «…/Ingles/Graficos AUTOR», como en Gráficos; allí, solo los EXCEL: el
+    # original del autor en el otro idioma se llama igual, sin más; 2026-12-09)
+    otras = []
+    partes = list(origen.parent.parts)
+    for k, parte in enumerate(partes):
+        if parte in CARPETAS_IDIOMA.get(idioma_, ()):
+            otras += [Path(*partes[:k], n, *partes[k + 1:]) for n in CARPETAS_IDIOMA[quiere]]
     for carpeta in [origen.parent, origen.parent / "Modelos", PROYECTO / "Cuadros ORIGINALES", PROYECTO / "Cuadros TERMINADOS",
-                    PROYECTO / "Modelos"]:
+                    PROYECTO / "Modelos"] + otras:
         if not carpeta.is_dir():
             continue
         for f in carpeta.glob(clave + "*.xlsx"):
             r_ = f.resolve()
             if r_ in vistas or r_ == origen.resolve() or f.name.startswith("~$") or idioma(f.name) != quiere:
+                continue
+            if carpeta in otras and not re.search(r"\bEXCEL\b", f.stem):
                 continue
             if not re.match(re.escape(clave) + r"([\s_.(]|$)", f.stem) or re.search(r"\b(ORIGINALES|ORIGINAL|maquetado)\b", f.stem):
                 continue
@@ -6390,6 +6975,51 @@ def estructura(z, hoja, cuadro):
             "cuerpo": cuerpo, "bloque": bloque, "bloque_grupos": cuadro.get("bloque_grupos", [])}
 
 
+def desplazamientos_tablas(cuadro_t, todas_t, celdas_m, hasta=5):
+    """Por cada tabla del cuadro (una, o las apiladas), cuántas filas más abajo están sus cifras en el modelo (0: en las
+    mismas celdas)."""
+    res = []
+    for t in cuadro_t.get("tablas") or [cuadro_t]:
+        zona = [(c, f) for f in range(t["f1"], t["f2"] + 1) for c in range(t["c1"], t["c2"] + 1)
+                if todas_t.get((c, f), {}).get("numero")]
+
+        def aciertos(d):
+            n = 0
+            for c, f in zona:
+                b_ = celdas_m.get((c, f + d), {})
+                try:
+                    n += bool(b_.get("numero") and abs(float(todas_t[(c, f)]["texto"]) - float(b_["texto"])) < 1e-9)
+                except ValueError:
+                    pass
+            return n
+        cero = aciertos(0)
+        mejor = max(range(-hasta, hasta + 1), key=lambda d: (aciertos(d), -abs(d)))
+        # (solo si así casan casi todas y en su sitio no)
+        res.append(mejor if zona and aciertos(mejor) >= 0.9 * len(zona) and cero < 0.9 * len(zona) else 0)
+    return res
+
+
+def modelo_con_filas_de_aqui(cuadro_t, desp, celdas_m, altos_m, defecto_m):
+    """Las celdas y los altos del modelo, con los números de fila de aquí: cada tabla con su desplazamiento, y lo de
+    encima de ella (el hueco con su subtítulo) con el suyo."""
+    tablas = cuadro_t.get("tablas") or [cuadro_t]
+    fin = max([f for _, f in celdas_m] + [cuadro_t["f2"]]) + 10
+
+    def d_de(f):
+        for t, d in zip(tablas, desp):
+            if f <= t["f2"]:
+                return d
+        return desp[-1]
+    celdas = {}
+    for f in range(1, fin + 1):
+        g = f + d_de(f)
+        for c in {c for c, _ in celdas_m}:
+            if (c, g) in celdas_m:
+                celdas[(c, f)] = celdas_m[(c, g)]
+    altos = {f - 1: altos_m.get(f + d_de(f) - 1, defecto_m) for f in range(1, fin + 1)}
+    return celdas, altos
+
+
 def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
     """Copia del EXCEL terminado del mismo cuadro (otro país u otro semestre, con sus retoques a mano) los anchos, los
     altos y el formato de cada celda, emparejando filas por concepto y columnas por su papel; los textos y los
@@ -6436,16 +7066,27 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None):
         altos_v = altos_filas(z, hoja)
         caja = medidas_hoja(z, hoja, dibujo) if dibujo else None
         tema_t = colores_tema(z)
+    # Una tabla del cuadro unas filas más arriba o más abajo que en el modelo (RecIng_IA2025_2.3_C1: el autor inglés
+    # subió la segunda tabla una fila): el modelo, leído con las filas de aquí, emparejadas por sus cifras
+    nota_filas = None
+    desp = desplazamientos_tablas(cuadro_t, todas_t, celdas_m)
+    if any(desp):
+        celdas_m, altos_m = modelo_con_filas_de_aqui(cuadro_t, desp, celdas_m, altos_m, defecto_m)
+        nota_filas = ("Aviso: " + "; ".join(f"la tabla {i + 1} va {abs(d)} fila{'s' if abs(d) > 1 else ''} más "
+                                           f"{'arriba' if d > 0 else 'abajo'} que en el modelo"
+                                           for i, d in enumerate(desp) if d)
+                      + ": emparejada por sus cifras")
     # Mismo cuadro en el otro idioma (inglés traducido del español terminado, o al revés): la misma rejilla y las
     # mismas cifras en las mismas celdas → se copia todo celda a celda y el aspecto es idéntico
     f_ini_t = min(cuadro_t.get("bloque_arriba") or [cuadro_t["f1"]])
     zona = [(c, f) for f in range(f_ini_t, cuadro_t["f2"] + 1) for c in range(cuadro_t["c1"], cuadro_t["c2"] + 1)]
     num_t = {k: todas_t[k]["texto"] for k in zona if todas_t.get(k, {}).get("numero")}
     iguales = sum(1 for k, v in num_t.items() if celdas_m.get(k, {}).get("numero") and abs(float(v) - float(celdas_m[k]["texto"])) < 1e-9)
-    if len(num_t) >= 10 and iguales >= 0.9 * len(num_t):
+    # (85 %: RecIng_IA2025_2.3_C2, el autor inglés cambió de orden las dos últimas filas; 67 de 75 cifras en su sitio)
+    if len(num_t) >= 10 and iguales >= 0.85 * len(num_t):
         return igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est, mdw, todas_t, ancho_t, dibujo,
                                      altos_v, caja, cuadro_t, modelo, ancho_m, mdw_m, altos_m, defecto_m, celdas_m, est_m,
-                                     tema_m, cuadro_m, iguales, len(num_t))
+                                     tema_m, cuadro_m, iguales, len(num_t), nota=nota_filas)
     # Columnas por su papel
     cols = {et["primera"]: em["primera"]}
     for papel in ("datos", "solo_bloque"):
@@ -6682,7 +7323,7 @@ def comparar_formas(t, m_, idioma_t):
 
 def igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est, mdw, todas_t, ancho_t, dibujo, altos_v,
                           caja, cuadro_t, modelo, ancho_m, mdw_m, altos_m, defecto_m, celdas_m, est_m, tema_m, cuadro_m,
-                          iguales, n_cifras, titulo=None, copiar_cifras=False, huella_antes=None):
+                          iguales, n_cifras, titulo=None, copiar_cifras=False, huella_antes=None, nota=None):
     """El mismo cuadro en el otro idioma (CIng_ frente a su EXCEL español): anchos, altos (también las filas y
     columnas ocultas) y el formato de cada celda, copiados en su misma celda; los textos son los de este cuadro.
     Avisa de las cifras distintas, de los textos que están en un idioma y no en el otro y de los que piden más
@@ -6690,6 +7331,8 @@ def igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est,
     detalle = [f"Modelo: «{modelo.name}» (en «{modelo.parent.name}», guardado el "
                f"{time.strftime('%d/%m/%Y a las %H:%M', time.localtime(modelo.stat().st_mtime))}), el mismo cuadro en el otro "
                f"idioma ({iguales} de {n_cifras} cifras iguales en las mismas celdas): se copia todo celda a celda"]
+    if nota:
+        detalle.append(nota)
     c_fin = max(cuadro_t["c2"], cuadro_m["c2"])
     f_fin = max(cuadro_t["f2"], cuadro_m["f2"])
     # Anchos: los de todas las columnas hasta el final del cuadro (las ocultas, ocultas)
@@ -7063,7 +7706,7 @@ def dibujo_de_hoja_ruta(z_ruta, hoja):
         return dibujo_de_hoja(z, hoja)
 
 
-ORDENES = {"empezar": empezar, "estado": estado_con_modelo, "ir": ir, "reiniciar": reiniciar,
+ORDENES = {"empezar": empezar, "recuadro": recuadro, "estado": estado_con_modelo, "ir": ir, "reiniciar": reiniciar,
            "paso1": paso1, "paso2": paso2,
            "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "aplicar": aplicar,
            "comparar": comparar, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info, "publicaciones": lambda: {},
@@ -7086,7 +7729,7 @@ def main(args):
             if t:
                 res["traduccion"], res["traduccion_ruta"] = t.name, str(t)
         res["publicaciones"] = [{**p, "matices": matices(p["color"])} for p in CONFIG["publicaciones"]]
-        if args[0] in ("empezar", "estado", "ir", "reiniciar") or args[0].startswith("paso"):
+        if args[0] in ("empezar", "estado", "ir", "reiniciar", "recuadro") or args[0].startswith("paso"):
             res["reticula_pt"] = medidas_reticula()
         res["muestrario"] = CONFIG.get("muestrario", [])
         print(json.dumps({"ok": True, **res}, ensure_ascii=False))
