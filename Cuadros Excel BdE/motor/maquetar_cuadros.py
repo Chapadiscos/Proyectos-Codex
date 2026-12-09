@@ -5073,6 +5073,17 @@ def cabeceras(z, hoja, cuadro, pub):
             # públicos»; petición del usuario, 2026-12-09)
             if f == b2 and b2 == fin_cab and pub.get("_recuadro"):
                 lados["bottom"] = LINEA_BLANCA
+            # Recuadros: sin línea blanca en los bordes de fuera de la cabecera (se veía sobre el fondo de la página: a la
+            # izquierda de «2019» y a la derecha de «2025», IA 1.7_C1; petición del usuario, 2026-12-09)
+            if pub.get("_recuadro"):
+                # (a la izquierda, la esquina vacía de la primera columna en esa fila: sin relleno, se ve la página;
+                # IA 1.7_C2: «2019» y «AAPP» con la esquina vacía encima de «Clasificación funcional»)
+                izq = combinada.get((c - 1, f), (c - 1, f))[:2]
+                fuera_izq = c == primera or (c - 1 == primera and not texto(*izq))
+                if fuera_izq:
+                    lados.pop("left", None)
+                if c == c2:
+                    lados.pop("right", None)
             if f == b1 and b1 > f1:
                 lados["top"] = LINEA_BLANCA
             nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=colores[clave_color], borde=lados,

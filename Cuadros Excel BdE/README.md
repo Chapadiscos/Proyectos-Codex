@@ -687,7 +687,8 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   publicados, 03 y 04, dicen «EEUU»). Los retoques de redacción de un solo cuadro («Rebaja del IVA…», «Total de
   hogares» del 1.4_C2) no se generalizan: a mano.
 - IA 1.7_C1 hecho a mano (2026-12-09): línea blanca debajo de la última fila de la cabecera en los recuadros (la
-  separa de la primera fila, «Total ingresos públicos»; antes solo entre niveles de la cabecera); líneas de la
+  separa de la primera fila, «Total ingresos públicos»; antes solo entre niveles de la cabecera) y sin línea blanca
+  en sus bordes de fuera (izquierda de «2019», también junto a la esquina vacía; derecha de la última columna); líneas de la
   primera columna sin cambios (se probó línea blanca siempre entre sangrías distintas y el usuario la descartó); las
   líneas del autor sin trazo se borran (no se podían señalar en Excel); y toda la fila con el mismo peso:
   si las cifras no van en negrita, el texto de la primera columna tampoco (la cursiva se queda; no toca TOTAL,
