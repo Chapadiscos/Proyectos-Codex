@@ -2668,6 +2668,8 @@ def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2, mover_hueco
     pastilla = next((a for a in partes if ANCLA.fullmatch(a) and nombre_forma(a) == "Pastilla"), None)
     fondo_pastilla = caja(pastilla)[1] + caja(pastilla)[3] if pastilla else 0
     inicio_viejo = sum(alto_viejo(f) for f in range(1, f1))
+    fin_viejo = sum(alto_viejo(f) for f in range(1, f2 + 1))
+    cabecera_autor = bool(cabecera_recuadro(partes, caja))
     # Unidades: cuadros de texto en 6 pt (así los deja el paso 1) entre la pastilla y el cuadro
     unidades = []
     for k, a in enumerate(partes):
@@ -2677,7 +2679,14 @@ def colocar_cuadro(dibujo, caja, filas_viejas, altos_nuevos, f1, f2, mover_hueco
         y = caja(a)[1]
         if RE_SUBTITULO_TABLA.match(html.unescape(texto_forma(a)).strip().split("\n")[0]):
             continue   # (subtítulo de una tabla apilada: lo coloca colocar_subtitulos)
-        if tamanos == {"600"} and fondo_pastilla - 3 * EMU_MM <= y < inicio_viejo + 2 * EMU_MM:
+        # (desde lo alto de la pastilla: en los recuadros con la cabecera «Recuadro N» del autor, el paso 1 baja la
+        # pastilla y el título y las unidades se quedaban encima, IA 3.4_C1 «Valor medio por empresa»)
+        tope = (caja(pastilla)[1] - 3 * EMU_MM) if pastilla else fondo_pastilla - 3 * EMU_MM
+        # (y en esos recuadros el paso 1 baja también las unidades, pero no el cuadro: pueden quedar encima de las
+        # filas del cuadro, IA 3.4_C1; valen hasta el final del cuadro, sin contar FUENTES ni NOTAS)
+        limite = (fin_viejo if cabecera_autor else inicio_viejo) + 2 * EMU_MM
+        if (tamanos == {"600"} and tope <= y < limite
+                and not ROTULO.match(html.unescape(texto_forma(a)).strip().split("\n")[0])):
             unidades.append(k)
     if unidades:
         # Las unidades, en un sitio fijo bajo la pastilla (el autor las deja donde cae); la cabecera, 4 mm bajo un
@@ -4819,13 +4828,15 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         return celda_nueva(c, f, xml)
     hoja_xml = re.sub(r'<c\b[^>]*?(?:/>|>.*?</c>)', cambiar_celda, hoja_xml, flags=re.S)
 
+    hueco_fila = [(bloque["filas"][0] if bloque else f1) - 1]
+
     def cambiar_fila(m):
         fila = m.group(0)
         f = int(re.search(r'\br="(\d+)"', fila).group(1))
         if f not in altos:
             return fila
         fila = re.sub(r'\s(ht|customHeight)="[^"]*"', "", fila)
-        if f == (bloque["filas"][0] if bloque else f1) - 1:
+        if f == hueco_fila[0]:
             # La fila del hueco bajo la pastilla tiene que verse (DO26XX_04: el autor la ocultó y el alto nuevo no
             # contaba: la cabecera quedaba pegada a la pastilla)
             fila = re.sub(r'\shidden="[^"]*"', "", fila)
@@ -4874,6 +4885,17 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     if ruta_dibujo and f1 > 1:
         caja = medidas_hoja(z, hoja, dibujo)
         f_ini = bloque["filas"][0] if bloque else f1
+        # Filas ocultas del autor con texto justo encima del cuadro (IA 3.4_C1: «Encabezado doble» en la fila 4): se
+        # quedan ocultas y el hueco lo toma la fila de encima de ellas (si no, al verse salían sus textos; petición del
+        # usuario, 2026-12-10)
+        # (las celdas de las filas ocultas no están en `todas`: se miran en la hoja)
+        def fila_oculta_con_texto(f):
+            m = re.search(rf'<row\b[^>]*\br="{f}"[^>]*?(?:/>|>(.*?)</row>)', hoja_xml, re.S)
+            return bool(m) and 'hidden="1"' in m.group(0)[:m.group(0).find(">") + 1] and bool(re.search(r'<v>[^<]', m.group(1) or ""))
+        ocultas_txt = {f for f in range(1, f_ini) if fila_oculta_con_texto(f)}
+        while f_ini - 1 in ocultas_txt and f_ini > 2:
+            f_ini -= 1
+        hueco_fila[0] = f_ini - 1
         dibujo_nuevo, notas_sitio, alto_hueco = colocar_cuadro(dibujo, caja, altos_filas(z, hoja), altos, f_ini, f2,
                                                               mover_hueco=desde_fila is None)
         alto_hueco, altos_encima = alto_hueco

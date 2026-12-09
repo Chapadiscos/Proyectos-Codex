@@ -206,6 +206,11 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
      cabecera, 4 mm bajo un cuadro de unidades de 5 mm (2,5 mm más por línea de más) o, sin unidades, 4 mm bajo
      la pastilla (1.4: fila 2 = 51,25 pt; TERMINADO 51). Lo da la fila de encima del cuadro; si las de arriba ya
      ocupan más, se encogen. Todo lo de encima del cuadro se vuelve a anclar en su sitio (no se mueve).
+     Recuadros con la cabecera «Recuadro N» del autor: el paso 1 baja la pastilla, el título y las unidades, pero
+     no el cuadro, y las unidades pueden quedar encima de sus filas; ahí valen como unidades los cuadros de texto
+     en 6 pt desde lo alto de la pastilla hasta el final del cuadro, sin FUENTES ni NOTAS (IA 3.4_C1 «Valor medio
+     por empresa», LATAM 6_C3 «Número de personas y porcentaje»: antes, la cabecera iba 4 mm bajo la pastilla, con
+     las unidades encima).
    - **FUENTES, 5 mm bajo el final del cuadro**, anclada a su fila.
    - «<34» → «< 34»: espacio tras «<», «>», «≤», «≥» pegados a cifra o letra (TERMINADO 1.4), y también antes
      («ROA< 0» → «ROA < 0», publicado del 3.2).
@@ -489,6 +494,9 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
      modelo», avisa al acabar «Líneas y fondos» y, al «Guardar como EXCEL» sin igualar, pregunta antes.
    - **Filas ocultas del autor** (Arg_03: 4-7 con «#REF!» y 9-16, un bloque entero): siguen ocultas y no cuentan para
      la cabecera, los bloques, las sangrías ni los anchos (el cuadro se localiza con ellas, para que no se parta).
+     Si las de justo encima del cuadro tienen texto (IA 3.4_C1: «Encabezado doble» en la fila 4; LATAM 6_C1:
+     «#REF!»), el hueco bajo la pastilla lo toma la fila de encima de ellas y ellas siguen ocultas (antes se
+     destapaban y salían sus textos; petición del usuario, 2026-12-10).
    - **Textos de fórmulas con espacios** (`<v xml:space="preserve">`, Economía Latinoamericana 05 y Memoria 2.1: la
      primera columna con =IF(…;A17;B17) y conceptos sangrados): se leen. Antes salían vacíos: en el 05 la cabecera
      llegaba hasta la fila 63; en el 2.1 la primera columna medía 156 pt y cortaba «…extracomunitarias» (ahora 198).
