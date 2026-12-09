@@ -4179,6 +4179,17 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     for k in apartados_movidos:     # (apartados pasados de la columna estrecha: se escriben aunque nada más los cambie)
         nuevos_textos[k] = d(*k)["texto"]
 
+    def trozo_cambiado(antes, despues):
+        """«…adquisitivo (puntos porcentuales) (a)» → «…adquisitivo (pp) (a)»: la parte que cambia, con algo de contexto
+        (cortar los dos textos a 30 letras dejaba el aviso con los dos iguales, recuadro IA 1.4_C1)."""
+        a_, d_ = antes.strip(), despues.strip()
+        i = 0
+        while i < min(len(a_), len(d_)) and a_[i] == d_[i]:
+            i += 1
+        ini = max(0, i - 12)
+        pre = "…" if ini else ""
+        return f"«{pre}{a_[ini:ini + 45]}» → «{pre}{d_[ini:ini + 45]}»".replace("\n", " / ").replace("\r", "")
+
     def textos_es(t):
         """Reglas de texto del idioma del cuadro. En castellano, «3%(± 1 pp)» → «3 % (± 1 pp)» y las sustituciones de
         la publicación (LATAM/Indicadores: «Average» → «Promedio», «PIB (m. USD)» → «PIB (mm de dólares)»…); en
@@ -4188,13 +4199,14 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             for buscar, poner in pub.get("textos_" + idioma, []):
                 nuevo = re.sub(buscar, poner, nuevo)
             if nuevo != t:
-                cambios_pub.append(f"«{t.strip()[:30]}» → «{nuevo.strip()[:30]}»".replace("\n", " / ").replace("\r", ""))
+                cambios_pub.append(trozo_cambiado(t, nuevo))
             return nuevo
         nuevo = re.sub(r'%\(', '% (', t)
-        for buscar, poner in pub.get("textos_es", []):
+        # (más las de los recuadros: LATAM 1_C1 publicado, «Estados Unidos»; sus cuadros normales, «EEUU»)
+        for buscar, poner in pub.get("textos_es", []) + (pub.get("textos_es_recuadro", []) if pub.get("_recuadro") else []):
             nuevo = re.sub(buscar, poner, nuevo)
         if nuevo != t:
-            cambios_pub.append(f"«{t.strip()[:30]}» → «{nuevo.strip()[:30]}»".replace("\n", " / ").replace("\r", ""))
+            cambios_pub.append(trozo_cambiado(t, nuevo))
         return nuevo
     for f in range(f1, f2 + 1):
         for c in range(c1, c2 + 1):

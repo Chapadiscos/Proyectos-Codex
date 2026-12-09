@@ -678,9 +678,13 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   píxeles, letra, fondo y líneas) y `herramientas/comparar_recuadros.py <carpeta de trabajos> <carpeta de PDF>
   <nombres…>` (fila a fila contra el «… maquetado.xlsx» de la app). No leen bien los cuadros de texto (LATAM 1_C3,
   2_C1) ni las regresiones de dos filas por coeficiente (IA 3.3), y en el Memoria 3.2 mezclan las dos mitades.
-- Pendiente de decidir: IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes internos» en la fila
-  del error: caso aislado), LATAM 1_C3 (textos arriba en la celda), textos corregidos en el publicado («(pp)»,
-  «Estados Unidos» por «EEUU», «Arabia Saudí»).
+- Textos como los publicados (`textos_es` en publicaciones.json; aviso «textos cambiados como los publicados», con
+  solo el trozo que cambia): «(puntos porcentuales)» → «(pp)» en IA; «Arabia Saudita» → «Arabia Saudí» en IA, Memoria
+  y LATAM; «EEUU» → «Estados Unidos» solo en los recuadros de LATAM (`textos_es_recuadro`: sus cuadros normales
+  publicados, 03 y 04, dicen «EEUU»). Los retoques de redacción de un solo cuadro («Rebaja del IVA…», «Total de
+  hogares» del 1.4_C2) no se generalizan: a mano.
+- Pendiente (se verán al hacerlos a mano): IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes
+  internos» en la fila del error) y LATAM 1_C3 (textos arriba en la celda).
 
 ## Interfaz copiada de Gráficos (2026-12-09)
 
