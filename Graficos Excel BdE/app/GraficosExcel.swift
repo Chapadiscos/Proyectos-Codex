@@ -248,6 +248,7 @@ struct Respuesta: Decodable {
     let traduccion: String?
     let traduccion_ruta: String?
     let modelo_usado: String?
+    let hoja_grafico: String?
     let paneles_series: [PanelSeries]?
     let estilos: [EstiloPaleta]?
     let version_series: Int?
@@ -481,6 +482,49 @@ let colorVersiones = Color(red: 0.16, green: 0.47, blue: 0.96)
 @MainActor
 final class Taller: ObservableObject {
     @Published var trabajo: URL?
+    /// La hoja del gráfico que usa el motor (no siempre la primera con gráficos: en un libro con «GRÁFICO 1»,
+    /// «GRÁFICO 2»… la del número del archivo; RecIng_IA2025_3.6_G1 empieza por «GRÁFICO 2»)
+    var hojaGrafico = ""
+    /// Su número («CHART 2» → "2"): en el libro del otro idioma la hoja se llama distinto («GRÁFICO 2»)
+    var numeroHoja: String {
+        guard let r = hojaGrafico.range(of: #"\d+\s*$"#, options: .regularExpression) else { return "" }
+        return hojaGrafico[r].trimmingCharacters(in: .whitespaces)
+    }
+
+    /// AppleScript: la hoja del gráfico de un libro: la que dice el motor; si no la hay (el libro del otro idioma), la
+    /// hoja con gráficos que acaba en el mismo número; si no, «Gráfico»; y si no, la primera con gráficos
+    static let guionHojaGrafico = """
+    on hojaDelGrafico(wb, nombre, numero)
+        tell application "Microsoft Excel"
+            if nombre is not "" then
+                try
+                    set h to worksheet nombre of wb
+                    get name of h
+                    return h
+                end try
+            end if
+            if numero is not "" then
+                repeat with i from 1 to (count worksheets of wb)
+                    set n to name of worksheet i of wb
+                    if n ends with numero and (count chart objects of worksheet i of wb) > 0 then
+                        set antes to ""
+                        if (length of n) > (length of numero) then set antes to character ((length of n) - (length of numero)) of n
+                        if antes is not in {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"} then return worksheet i of wb
+                    end if
+                end repeat
+            end if
+            try
+                set h to worksheet "Gráfico" of wb
+                get name of h
+                return h
+            end try
+            repeat with i from 1 to (count worksheets of wb)
+                if (count chart objects of worksheet i of wb) > 0 then return worksheet i of wb
+            end repeat
+        end tell
+        return missing value
+    end hojaDelGrafico
+    """
     @Published var idioma = "es"
     @Published var actual = 0 {
         didSet { if actual != oldValue { recargarSeries() } }
@@ -706,6 +750,7 @@ final class Taller: ObservableObject {
 
     private func aplicar(_ r: Respuesta) {
         if let t = r.trabajo { trabajo = URL(fileURLWithPath: t) }
+        if let h = r.hoja_grafico { hojaGrafico = h }
         if r.pasos != nil { paneles = r.paneles ?? "auto"; recuadro = r.recuadro ?? "auto"; recuadroAuto = r.recuadro_auto ?? false; motivoRecuadro = r.motivo_recuadro ?? ""; modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta }
         idioma = r.idioma ?? idioma
         actual = r.actual ?? actual
@@ -972,7 +1017,8 @@ final class Taller: ObservableObject {
             .appendingPathComponent("Library/Group Containers/UBF8T346G9.Office")
         let pdf = carpetaOffice.appendingPathComponent("Graficos Excel BdE comprobacion.pdf")
         try? FileManager.default.removeItem(at: pdf)
-        let guion = """
+        let guion = Taller.guionHojaGrafico + """
+
         on run argv
             tell application "Microsoft Excel"
                 repeat with i from 1 to (count workbooks)
@@ -980,19 +1026,8 @@ final class Taller: ObservableObject {
                     if n is item 1 of argv or n is item 2 of argv then
                         -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1_Argentina»), la primera con
                         -- gráficos (antes daba error y no se comprobaba nada: G1_Argentina, 2026-12-02)
-                        set hoja to missing value
-                        try
-                            set hoja to worksheet "Gráfico" of workbook i
-                            get name of hoja
-                        on error
-                            set hoja to missing value
-                            repeat with k from 1 to (count worksheets of workbook i)
-                                if (count chart objects of worksheet k of workbook i) > 0 then
-                                    set hoja to worksheet k of workbook i
-                                    exit repeat
-                                end if
-                            end repeat
-                        end try
+                        -- (y en un libro con varias hojas de gráficos, la del motor: RecIng_IA2025_3.6_G1)
+                        set hoja to my hojaDelGrafico(workbook i, item 4 of argv, item 5 of argv)
                         if hoja is missing value then return "sin hoja con gráficos"
                         save as hoja filename (item 3 of argv) file format PDF file format
                         return "ok"
@@ -1002,7 +1037,7 @@ final class Taller: ObservableObject {
             return "sin libro"
         end run
         """
-        let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, pdf.path], espera: 60)
+        let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, pdf.path, hojaGrafico, numeroHoja], espera: 60)
         guard r.texto == "ok", let documento = PDFDocument(url: pdf) else {
             anotar(id, "Aviso: comprobación en Excel: no he podido exportar el gráfico a PDF para comprobarlo (\(r.texto.isEmpty ? "sin PDF" : r.texto))")
             // A la vista, no solo en la actividad (petición del usuario, 2026-12-02: no vio el aviso)
@@ -1459,8 +1494,9 @@ final class Taller: ObservableObject {
     private func abrirParaComparar(_ resultado: URL, _ original: URL?) async -> Bool {
         let sitio = await colocarVentanas()
         let medidas = [Int(reticula.ancho * 1.04), Int(reticula.alto * 1.04)]
-        let guion = """
-        on colocar(rutaLibro, sitio, anchoRet, altoRet, zFijo)
+        let guion = Taller.guionHojaGrafico + """
+
+        on colocar(rutaLibro, sitio, anchoRet, altoRet, zFijo, nombreHoja, numeroHoja)
             do shell script "open -a 'Microsoft Excel' " & quoted form of rutaLibro
             set nombreLibro to do shell script "basename " & quoted form of rutaLibro
             tell application "Microsoft Excel"
@@ -1477,17 +1513,10 @@ final class Taller: ObservableObject {
                 end repeat
                 if wb is missing value then return 0
                 activate object wb
-                -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1»), la primera con gráficos
-                try
-                    activate object worksheet "Gráfico" of wb
-                on error
-                    repeat with i from 1 to (count worksheets of wb)
-                        if (count chart objects of worksheet i of wb) > 0 then
-                            activate object worksheet i of wb
-                            exit repeat
-                        end if
-                    end repeat
-                end try
+                -- La hoja del gráfico (la del motor; «Gráfico» o, si el autor la llamó de otra forma, «G1», la primera
+                -- con gráficos)
+                set hojaG to my hojaDelGrafico(wb, nombreHoja, numeroHoja)
+                if hojaG is not missing value then activate object hojaG
                 set w to active window
                 -- Siempre en vista «Normal» (petición del usuario, 2026-12-02)
                 try
@@ -1526,10 +1555,10 @@ final class Taller: ObservableObject {
                 set anchoRet to (item 7 of argv) as integer
                 set altoRet to (item 8 of argv) as integer
             end if
-            set z to my colocar(item 1 of argv, sitio, anchoRet, altoRet, 0)
+            set z to my colocar(item 1 of argv, sitio, anchoRet, altoRet, 0, item 9 of argv, item 10 of argv)
             if (item 2 of argv) is not "" then
-                my colocar(item 2 of argv, sitio, anchoRet, altoRet, z)
-                my colocar(item 1 of argv, sitio, anchoRet, altoRet, z)
+                my colocar(item 2 of argv, sitio, anchoRet, altoRet, z, item 9 of argv, item 10 of argv)
+                my colocar(item 1 of argv, sitio, anchoRet, altoRet, z, item 9 of argv, item 10 of argv)
             end if
             return z
         end run
@@ -1537,7 +1566,7 @@ final class Taller: ObservableObject {
         if sitio.count == 4 { await Taller.fijarVentana(resultado, sitio) }
         let vinculos = AXIsProcessTrusted() ? Task.detached { await noActualizarVinculos() } : nil
         let argumentos = [resultado.path, original?.path ?? ""]
-            + (sitio.count == 4 ? (sitio + medidas).map(String.init) : ["", "", "", "", "", ""])
+            + (sitio.count == 4 ? (sitio + medidas).map(String.init) : ["", "", "", "", "", ""]) + [hojaGrafico, numeroHoja]
         let r = await osascript(guion, argumentos, espera: 120)
         try? await Task.sleep(nanoseconds: 500_000_000)
         vinculos?.cancel()
@@ -1617,7 +1646,8 @@ final class Taller: ObservableObject {
         if recargar {
             for archivo in [ruta, Taller.copiaB(ruta)] { await Taller.fijarVentana(archivo, sitio) }
         }
-        let guion = """
+        let guion = Taller.guionHojaGrafico + """
+
         -- Se abre como desde el Finder («open»): así macOS da a Excel permiso para ese archivo y no pregunta.
         -- Con «open workbook» Excel solo recibe la ruta y pide «Conceder acceso» por cada archivo nuevo.
         on abrirLibro(rutaLibro, comoFinder)
@@ -1651,6 +1681,8 @@ final class Taller: ObservableObject {
             set rutaB to item 11 of argv
             set organizador to (item 12 of argv) is "si"
             set comoFinder to (item 13 of argv) is "si"
+            set nombreHoja to item 14 of argv
+            set numeroHoja to item 15 of argv
             tell application "Microsoft Excel"
                 -- Recién arrancado en segundo plano, Excel no enseña sus ventanas hasta que se le activa
                 if arrancar then activate
@@ -1677,17 +1709,10 @@ final class Taller: ObservableObject {
                     set wb to viejo
                     activate object wb
                 end if
-                -- La hoja «Gráfico» o, si el autor la llamó de otra forma («G1»), la primera con gráficos
-                try
-                    activate object worksheet "Gráfico" of wb
-                on error
-                    repeat with i from 1 to (count worksheets of wb)
-                        if (count chart objects of worksheet i of wb) > 0 then
-                            activate object worksheet i of wb
-                            exit repeat
-                        end if
-                    end repeat
-                end try
+                -- La hoja del gráfico (la del motor; «Gráfico» o, si el autor la llamó de otra forma, «G1», la primera
+                -- con gráficos)
+                set hojaG to my hojaDelGrafico(wb, nombreHoja, numeroHoja)
+                if hojaG is not missing value then activate object hojaG
                 set w to active window
                 -- Siempre en vista «Normal» (petición del usuario, 2026-12-02)
                 try
@@ -1732,7 +1757,7 @@ final class Taller: ObservableObject {
         let vinculos = comoFinder ? Task.detached { await noActualizarVinculos() } : nil
         let r = await osascript(guion, [ruta.path] + (sitio + medidas + [zoom]).map(String.init)
                                 + [recargar ? "si" : "no", arrancar ? "si" : "no", Taller.copiaB(ruta).path, excelConLaApp ? "si" : "no",
-                                   comoFinder ? "si" : "no"],
+                                   comoFinder ? "si" : "no", hojaGrafico, numeroHoja],
                                 espera: 120)
         vinculos?.cancel()
         vigilante.cancel()
@@ -1961,7 +1986,8 @@ final class Taller: ObservableObject {
     /// verlo (petición del usuario, 2026-12-09). No deja versión: al cambiar de versión Excel recarga y vuelve a verse
     @Published var reticulaOculta = false
 
-    private static let guionReticula = """
+    private static let guionReticula = Taller.guionHojaGrafico + """
+
     on run argv
         tell application "Microsoft Excel"
             set wb to missing value
@@ -1971,12 +1997,21 @@ final class Taller: ObservableObject {
             if wb is missing value then return "sin libro"
             -- (la hoja del gráfico no siempre se llama «Gráfico»: «Gráfico1» en el Rec_IA2025_3.3_G1)
             set r to missing value
-            repeat with h from 1 to (count worksheets of wb)
+            -- Primero en la hoja del gráfico (en un libro con varias, otra puede tener la suya)
+            set hojaG to my hojaDelGrafico(wb, item 4 of argv, item 5 of argv)
+            if hojaG is not missing value then
                 try
-                    set r to shape "Retícula" of worksheet h of wb
-                    exit repeat
+                    set r to shape "Retícula" of hojaG
                 end try
-            end repeat
+            end if
+            if r is missing value then
+                repeat with h from 1 to (count worksheets of wb)
+                    try
+                        set r to shape "Retícula" of worksheet h of wb
+                        exit repeat
+                    end try
+                end repeat
+            end if
             if r is missing value then return "sin retícula"
             -- Solo para verlo: el libro no queda «sin guardar» por esto (si no, la app lo tomaría por un cambio a mano)
             set g to saved of wb
@@ -1991,7 +2026,7 @@ final class Taller: ObservableObject {
     /// para que no se guarde oculta
     func reponerReticula(_ ruta: URL) async {
         guard reticulaOculta else { return }
-        _ = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, "mostrar"], espera: 20)
+        _ = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, "mostrar", hojaGrafico, numeroHoja], espera: 20)
         reticulaOculta = false
     }
 
@@ -1999,7 +2034,7 @@ final class Taller: ObservableObject {
         guard let ruta = trabajo else { return }
         let ocultar = !reticulaOculta
         tarea(ocultar ? "Ocultar retícula" : "Mostrar retícula") { id in
-            let r = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, ocultar ? "ocultar" : "mostrar"], espera: 20)
+            let r = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, ocultar ? "ocultar" : "mostrar", self.hojaGrafico, self.numeroHoja], espera: 20)
             guard r.ok else {
                 self.anotar(id, "⚠ Excel no respondió (\(r.texto)).")
                 return false
