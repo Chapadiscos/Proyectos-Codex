@@ -7969,10 +7969,8 @@ def series_divisorias(xml):
     def grupo(g):
         def serie(m):
             ser = m.group(0)
-            val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
-            total = re.search(r'<c:ptCount val="(\d+)"', val.group(0)) if val else None
-            llenos = [v for v in re.findall(r'<c:v>([^<]*)</c:v>', val.group(0)) if v.strip() not in ("", "0")] if val else []
-            if not total or int(total.group(1)) < 10 or not 1 <= len(llenos) <= 3:
+            # (la misma regla que `es_divisoria`: Rec_IA2025_3.1_G4, una serie por grupo, no es divisoria)
+            if not es_divisoria(ser):
                 return ser
             relleno = '<c:spPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill>' + LINEA_DIVISORIA + '</c:spPr>'
             h = hijos(ser)
@@ -8319,7 +8317,9 @@ def es_divisoria(ser):
     val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
     total = re.search(r'<c:ptCount val="(\d+)"', val.group(0)) if val else None
     llenos = [v for v in re.findall(r'<c:v>([^<]*)</c:v>', val.group(0)) if v.strip() not in ("", "0")] if val else []
-    return bool(total and int(total.group(1)) >= 10 and 1 <= len(llenos) <= 3)
+    # (todas a la misma altura, hasta arriba del eje: una serie por grupo, con datos distintos en sus categorías, no es
+    # divisoria; Rec_IA2025_3.1_G4, petición del usuario, 2026-12-09)
+    return bool(total and int(total.group(1)) >= 10 and 1 <= len(llenos) <= 3 and len(set(llenos)) == 1)
 
 
 def clase_serie(tipo, ser, solo_marcadores=False):
