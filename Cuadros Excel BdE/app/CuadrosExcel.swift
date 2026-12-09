@@ -109,6 +109,7 @@ struct Respuesta: Decodable {
     let original: String?
     let terminado: String?
     let ancla_original: [Int]?
+    let original_autor: Bool?
     let encuadre_pt: [Double]?
     let borrados: [String]?
     let modelo: String?
@@ -619,7 +620,7 @@ final class Taller: ObservableObject {
     @Published var carpetaPaletas: String?
     @Published var errorPaletas: String?
     @Published var ahora = Date()
-    /// Resultado de «Comparar con el original» (se borra al cambiar de versión: ya no vale)
+    /// Comparación con el original, hecha sola al terminar el paso 4 (se borra al cambiar de versión: ya no vale)
     @Published var comparacion: [String] = []
     /// Historial de los Excel abiertos, el último primero (como mucho `maximoRecientes`), como en Gráficos Excel BdE
     @Published var recientes: [Reciente] = Taller.leerRecientes()
@@ -893,7 +894,8 @@ final class Taller: ObservableObject {
         abiertosParaComparar = []
     }
 
-    func compararEnExcel(_ trabajo: URL, _ modelo: URL, _ id: UUID) async {
+    func compararEnExcel(_ trabajo: URL, _ modelo: URL, _ id: UUID, fila: Int? = nil, columna: Int? = nil,
+                         que: String = "la traducción") async {
         let guion = """
         on run argv
             set rutaT to item 1 of argv
@@ -944,6 +946,11 @@ final class Taller: ObservableObject {
                     set bounds of w2 to b
                 end try
                 set zoom of w2 to z
+                -- Desplazado a donde empieza el cuadro del autor, si se sabe; si no, como la copia de trabajo
+                if (item 4 of argv) is not "" then
+                    set fr to (item 4 of argv) as integer
+                    set fc to (item 5 of argv) as integer
+                end if
                 try
                     set scroll row of w2 to fr
                     set scroll column of w2 to fc
@@ -953,8 +960,9 @@ final class Taller: ObservableObject {
             return "ok"
         end run
         """
-        let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, modelo.path], espera: 40)
-        anotar(id, r.texto.contains("ok") ? "Abierto en Excel para comparar, detrás de la traducción y con el mismo zoom: \(modelo.lastPathComponent)"
+        let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path, modelo.path,
+                                        fila.map(String.init) ?? "", columna.map(String.init) ?? ""], espera: 40)
+        anotar(id, r.texto.contains("ok") ? "Abierto en Excel para comparar, detrás de \(que) y con el mismo zoom: \(modelo.lastPathComponent)"
                                           : "No he podido abrir en Excel \(modelo.lastPathComponent) (\(r.texto))")
     }
 
@@ -1026,6 +1034,9 @@ final class Taller: ObservableObject {
                 // cifras enteros, sin «###»
                 if hecho, Taller.ordenesConComprobacion.contains(paso.orden) {
                     await self.comprobarEnExcel(id, trabajo)
+                    // Y la comparación con el original; en Excel, el original debajo (en las traducciones va debajo el
+                    // EXCEL del otro idioma, como hasta ahora)
+                    await self.compararConOriginal(id, trabajo, superponer: paso.orden != "traduccion")
                 }
                 // Traducción igualada: el modelo usado (el EXCEL o el retocado elegido), en Excel encima de la traducción
                 // con el mismo sitio y zoom, para compararlos (petición del usuario, 2026-11-25)
@@ -1229,19 +1240,24 @@ final class Taller: ObservableObject {
     // MARK: Terminar
 
     /// Compara la copia de trabajo (lo guardado: la más reciente de las dos) con el Excel del autor: textos y
-    /// cifras, no la colocación. Avisa de lo que falta y de lo que ha cambiado. No crea versión.
-    func comparar() {
-        guard let trabajo else { return }
-        tarea("Comparar con el original") { id in
-            guard let r = await self.llamarMotor(["comparar", trabajo.path], registro: id) else { return false }
-            self.comparacion = r.comparacion ?? []
-            if let c = r.comparado, let o = r.original {
-                self.anotar(id, "«\(URL(fileURLWithPath: c).lastPathComponent)» (lo guardado) frente a «\(URL(fileURLWithPath: o).lastPathComponent)»")
-            }
-            let avisos = self.comparacion.filter { $0.hasPrefix("Aviso") }.count
-            self.anotar(id, (avisos > 0 ? "⚠ \(avisos) aviso\(avisos == 1 ? "" : "s") de la comparación" : "✓ Comparación sin avisos")
-                            + " → ver «Comparación con el original», en la tarjeta «Terminar»")
-            return true
+    /// cifras, no la colocación. Avisa de lo que falta y de lo que ha cambiado. No crea versión. La hace sola la app al
+    /// terminar el paso 4 (y al igualar o probar otra letra), como Gráficos al terminar el paso 5; antes era el botón
+    /// «Comparar con el original» (petición del usuario, 2026-12-09). Con `superponer`, en Excel el original del autor
+    /// debajo de la copia de trabajo, en el mismo sitio y con el mismo zoom, desplazado a donde empieza su cuadro
+    func compararConOriginal(_ id: UUID, _ trabajo: URL, superponer: Bool) async {
+        guard let r = await llamarMotor(["comparar", trabajo.path], registro: id) else { return }
+        comparacion = r.comparacion ?? []
+        if let c = r.comparado, let o = r.original {
+            anotar(id, "Comparación: «\(URL(fileURLWithPath: c).lastPathComponent)» (lo guardado) frente a «\(URL(fileURLWithPath: o).lastPathComponent)»")
+        }
+        let avisos = comparacion.filter { $0.hasPrefix("Aviso") }.count
+        anotar(id, (avisos > 0 ? "⚠ \(avisos) aviso\(avisos == 1 ? "" : "s") de la comparación" : "✓ Comparación sin avisos")
+                   + " → ver «Comparación con el original», en la tarjeta «Terminar»")
+        if superponer, excel, r.original_autor == true, let o = r.original {
+            let original = URL(fileURLWithPath: o)
+            let ancla = r.ancla_original?.count == 2 ? r.ancla_original! : [1, 1]
+            await compararEnExcel(trabajo, original, id, fila: ancla[0], columna: ancla[1], que: "el original del autor")
+            if !abiertosParaComparar.contains(original) { abiertosParaComparar.append(original) }
         }
     }
 
@@ -1345,20 +1361,18 @@ final class Taller: ObservableObject {
     private func confirmarSinModelo(_ trabajo: URL) {
         do {
             self.pregunta = Pregunta(titulo: "¿Guardar como EXCEL?",
-                                     texto: "Se guarda «\(self.nombreTerminado)» junto al original (si ya existe, no se pisa: se añade « (2)») y se deja abierto en Excel en lugar de la copia de trabajo. Se borran la copia de trabajo, su copia « (2)» y la carpeta «(pasos)» con todas las versiones. El original del autor no se toca. No se puede deshacer.",
+                                     texto: "Se guarda «\(self.nombreTerminado)» junto al original (si ya existe, no se pisa: se añade « (2)») y se cierran en Excel la copia de trabajo y el original del autor. Se borran la copia de trabajo, su copia « (2)» y la carpeta «(pasos)» con todas las versiones. El original del autor no se toca. No se puede deshacer.",
                                      boton: "Guardar y borrar") {
-                let hojaCuadro = self.hoja
-                let original = self.origenTrabajo
                 self.tarea("Guardar como EXCEL") { id in
                     await self.cerrarEnExcel(trabajo)
                     guard let r = await self.llamarMotor(["terminar", trabajo.path], registro: id),
                           let hecho = r.terminado else { return false }
                     let url = URL(fileURLWithPath: hecho)
-                    // Traducción: detrás, el modelo con el que se igualó (ya abierto para comparar), no el original del
-                    // autor (petición del usuario, 2026-11-25)
-                    let detras = r.modelo_usado.map { URL(fileURLWithPath: $0) } ?? original
-                    let queDetras = r.modelo_usado != nil ? "el EXCEL con el que se igualó" : "el original del autor"
                     self.anotar(id, "Guardado: \(url.lastPathComponent)")
+                    // Fuera de Excel también lo abierto para comparar: el original del autor y, en las traducciones,
+                    // el EXCEL del otro idioma (sin guardar: no se tocan). Ya no se abre el resultado: los libros se
+                    // superponen al comparar, al terminar el paso 4, como en Gráficos (petición del usuario, 2026-12-09)
+                    await self.cerrarAbiertosParaComparar(id)
                     (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
                     self.trabajo = nil
                     self.modelo = nil
@@ -1366,105 +1380,7 @@ final class Taller: ObservableObject {
                     self.pasos = []
                     self.actual = 0
                     self.comparacion = []
-                    // El resultado se queda abierto en Excel, en el sitio de la copia de trabajo (petición del
-                    // usuario, 2026-11-18: antes se cerraba y se enseñaba en el Finder)
-                    if self.excel {
-                        // Como desde el Finder («open -a»): macOS da a Excel permiso para el archivo y no pide
-                        // «Conceder acceso» (con «open workbook» lo pedía, petición del usuario, 2026-11-18). En el
-                        // mismo sitio que la copia de trabajo, en la hoja del cuadro y con el zoom justo para ver la
-                        // retícula entera desde A1 (petición del usuario, 2026-11-21)
-                        let sitio = await self.colocarVentanas()
-                        if sitio.count == 4 { await Taller.fijarVentana(url, sitio) }
-                        // Encuadrado en lo que ocupa el cuadro (de la pastilla al final de FUENTES), no en la retícula
-                        // entera, que es tan alta como la página (petición del usuario, 2026-11-21)
-                        let caja = (r.encuadre_pt?.count == 2) ? (r.encuadre_pt![0], r.encuadre_pt![1]) : (self.reticula.ancho, self.reticula.alto)
-                        let medidas = [Int(caja.0 * 1.04), Int(caja.1 * 1.04)]
-                        // (el original del autor no se toca: se coloca ya abierto, no escribiendo en el archivo)
-                        let guion = """
-                        -- Abre (como desde el Finder) y coloca un libro; con zFijo > 0, ese zoom; si no, el que encuadra la
-                        -- retícula entera. Devuelve el zoom
-                        on colocar(rutaLibro, nombreHoja, sitio, anchoRet, altoRet, zFijo, fila, columna)
-                            do shell script "open -a 'Microsoft Excel' " & quoted form of rutaLibro
-                            set nombreLibro to do shell script "basename " & quoted form of rutaLibro
-                            tell application "Microsoft Excel"
-                                activate
-                                set wb to missing value
-                                repeat 300 times
-                                    try
-                                        repeat with i from 1 to (count workbooks)
-                                            if full name of workbook i is rutaLibro or name of workbook i is nombreLibro then set wb to workbook i
-                                        end repeat
-                                    end try
-                                    if wb is not missing value then exit repeat
-                                    delay 0.1
-                                end repeat
-                                if wb is missing value then return 0
-                                activate object wb
-                                try
-                                    activate object worksheet nombreHoja of wb
-                                end try
-                                set w to active window
-                                -- Siempre en vista «Normal» (petición del usuario, 2026-12-02)
-                                try
-                                    set view of w to normal view
-                                end try
-                                set z to zFijo
-                                if sitio is not {} then
-                                    try
-                                        set bounds of w to sitio
-                                    end try
-                                    if z is 0 then
-                                        set zoom of w to 100
-                                        set f to (width of visible range of w) / anchoRet
-                                        if (height of visible range of w) / altoRet < f then set f to (height of visible range of w) / altoRet
-                                        set z to round (100 * f) rounding down
-                                        if z > 400 then set z to 400
-                                        if z < 10 then set z to 10
-                                    end if
-                                    set zoom of w to z
-                                end if
-                                try
-                                    set scroll row of w to fila
-                                    set scroll column of w to columna
-                                end try
-                                try
-                                    select range "A1" of active sheet
-                                end try
-                                return z
-                            end tell
-                        end colocar
-
-                        on run argv
-                            set sitio to {}
-                            set anchoRet to 0
-                            set altoRet to 0
-                            if (item 4 of argv) is not "" then
-                                set sitio to {(item 4 of argv) as integer, (item 5 of argv) as integer, (item 6 of argv) as integer, (item 7 of argv) as integer}
-                                set anchoRet to (item 8 of argv) as integer
-                                set altoRet to (item 9 of argv) as integer
-                            end if
-                            -- El EXCEL fija el zoom; el original, con ese mismo zoom, en el mismo sitio y desplazado a donde
-                            -- empieza la retícula del autor; y el EXCEL, otra vez delante (petición del usuario, 2026-11-21)
-                            set z to my colocar(item 1 of argv, item 2 of argv, sitio, anchoRet, altoRet, 0, 1, 1)
-                            if (item 3 of argv) is not "" then
-                                my colocar(item 3 of argv, item 2 of argv, sitio, anchoRet, altoRet, z, (item 10 of argv) as integer, (item 11 of argv) as integer)
-                                my colocar(item 1 of argv, item 2 of argv, sitio, anchoRet, altoRet, z, 1, 1)
-                            end if
-                            return z
-                        end run
-                        """
-                        let vinculos = AXIsProcessTrusted() ? Task.detached { await noActualizarVinculos() } : nil
-                        let ancla = (r.ancla_original?.count == 2 ? r.ancla_original! : [1, 1]).map(String.init)
-                        let argumentos = [url.path, hojaCuadro, detras?.path ?? ""]
-                            + (sitio.count == 4 ? (sitio + medidas).map(String.init) : ["", "", "", "", "", ""]) + ancla
-                        let abierto = await osascript(guion, argumentos, espera: 120)
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                        vinculos?.cancel()
-                        if organizadorVisual && sitio.count == 4 { _ = await self.juntarConExcel(sitio) }
-                        self.anotar(id, abierto.ok ? "Abierto en Excel: \(url.lastPathComponent), en el sitio de la copia de trabajo y encuadrado" + (detras != nil ? ", encima de \(queDetras) (\(detras!.lastPathComponent)), con el mismo zoom" : "") : "⚠ No he podido abrirlo en Excel (\(abierto.texto))")
-                    } else {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    }
+                    if !self.excel { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     return true
                 }
             }
@@ -2590,13 +2506,12 @@ struct TarjetaTerminar: View {
         Tarjeta(numero: "FINAL", titulo: "Terminar", lema: "Comprueba que no falte nada del original y guarda el resultado",
                 icono: "checkmark.seal", color: color, trabajando: taller.enCurso != nil) {
             HStack(alignment: .top, spacing: 14) {
-                Accion(icono: "doc.text.magnifyingglass", titulo: "Comparar con el original",
-                       detalle: "Textos, cifras y datos de todas las hojas frente al Excel del autor (no la colocación): avisa de lo que falte y de los cambios de cifras, fechas, trimestres, mayúsculas… No crea versión",
-                       color: color, principal: taller.comparacion.isEmpty) { taller.comparar() }
+                // (sin «Comparar con el original»: lo hace sola la app al terminar el paso 4, como Gráficos; usuario,
+                // 2026-12-09)
                 Accion(icono: "checkmark.circle", titulo: "Guardar como EXCEL",
                        detalle: taller.trabajo == nil ? "Guarda el resultado junto al original y borra las copias y las versiones"
                            : "Guarda «\(taller.nombreTerminado)» junto al original y borra las copias de trabajo y la carpeta de versiones",
-                       color: color, principal: !taller.comparacion.isEmpty) { taller.terminar() }
+                       color: color, principal: true) { taller.terminar() }
             }
             .disabled(taller.trabajo == nil || taller.pasos.isEmpty || taller.enCurso != nil)
             if !taller.comparacion.isEmpty {

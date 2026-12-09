@@ -5800,7 +5800,12 @@ def comparar(trabajo):
     actual = copia_actual(trabajo)
     with zipfile.ZipFile(origen) as zo, zipfile.ZipFile(actual) as zf:
         lineas = comparar_libros(zo, zf, estado.get("idioma", "es"), estado.get("hoja"))
-    return {"trabajo": str(trabajo), **estado, "comparacion": lineas, "comparado": str(actual), "original": str(origen)}
+    # Dónde empieza el cuadro en el original, para ponerlo en Excel debajo de la copia de trabajo enseñando lo mismo
+    # (solo con el Excel del autor de verdad, no la primera versión de la carpeta de pasos)
+    autor = Path(estado.get("origen", "")).is_file()
+    return {"trabajo": str(trabajo), **estado, "comparacion": lineas, "comparado": str(actual), "original": str(origen),
+            "original_autor": autor,
+            "ancla_original": ancla_reticula_original(origen, estado.get("hoja")) if autor else None}
 
 
 # ---------------------------------------------------------------- herramienta: probar la letra a 7 pt

@@ -32,9 +32,9 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
   primera visible (los autores la llaman «Cuadro datos», «Cua», «C1», «Cuadro 2»…). Excel se abre en ella.
 - Idioma: inglés si el nombre lleva «Ing» (`CIng_…`, `…_Ing`) o el rótulo es «Table N»; si no, castellano.
 - Terminar («Guardar como EXCEL»): guarda «… EXCEL.xlsx» («ORIGINALES»/«ORIGINAL» → «EXCEL»; antes «TERMINADOS»)
-  junto al original, lo deja abierto en Excel en lugar de la copia de trabajo y borra copias y versiones (petición
-  del usuario, 2026-11-18). Lo abre como desde el Finder («open -a»), igual que las copias de trabajo, para que
-  Excel no pida «Conceder acceso».
+  junto al original, cierra en Excel la copia de trabajo, el original del autor y lo abierto para comparar, y borra
+  copias y versiones. Ya no abre el resultado (antes sí, 2026-11-18): los libros se superponen al comparar, al
+  terminar el paso 4, como en Gráficos (petición del usuario, 2026-12-09).
 - **Reiniciar**: cierra la copia en Excel sin guardar, borra todo lo generado (las dos copias de trabajo, la carpeta
   «(pasos)» entera y los bloqueos «~$» de Excel) y empieza de nuevo desde el original, como la primera vez.
 - **Cerrar este Excel y empezar de nuevo** (botón ⓧ junto a «Abrir en Excel», como en Gráficos; 2026-12-02): si se
@@ -603,10 +603,13 @@ del 2.9): para separar conceptos. Se selecciona en Excel una celda de cada fila 
 con ⌘; de cada zona cuenta su primera fila) y la app pone la línea oscura (blanco matiz 5) encima de esas filas, en
 todo el ancho del cuadro salvo las separaciones, en una versión nueva («Líneas oscuras»). Exige el paso 4.
 
-5. **Terminar**: «Comparar con el original» (`comparar`, sin crear versión: datos de todas las hojas y textos de
-   las formas frente al Excel del autor; avisa en rojo de lo que falte y lista los cambios —sangrías, viñetas,
-   «TOTAL», puntos, comillas—) y «Guardar como EXCEL» («ORIGINALES» → «EXCEL», junto al original; lo deja abierto en Excel y borra
-   copias y versiones).
+5. **Terminar**: la comparación con el original la hace sola la app al terminar el paso 4, al igualar y al probar
+   otra letra (`comparar`, sin crear versión: datos de todas las hojas y textos de las formas frente al Excel del
+   autor; avisa en rojo de lo que falte y lista los cambios —sangrías, viñetas, «TOTAL», puntos, comillas—), y pone
+   en Excel el original debajo de la copia de trabajo, en el mismo sitio y zoom, desplazado a donde empieza su
+   cuadro (`ancla_original`); en las traducciones va debajo el EXCEL del otro idioma. Ya no hay botón «Comparar con
+   el original» (2026-12-09, como Gráficos). «Guardar como EXCEL» («ORIGINALES» → «EXCEL», junto al original) cierra
+   todo en Excel y borra copias y versiones.
 
 ## Cuadros de los recuadros (2026-12-09)
 
