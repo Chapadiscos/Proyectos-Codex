@@ -264,8 +264,9 @@ def solo_lectura(archivo):
     os.chmod(archivo, 0o444)
 
 
-def nuevo_paso(trabajo, titulo, cambios, detalle, extra=None, propuestas=None, aplica=None):
-    """Aplica `cambios` (ruta interna → bytes) sobre la versión actual y la guarda como paso siguiente.
+def nuevo_paso(trabajo, titulo, cambios, detalle, extra=None, propuestas=None, aplica=None, desde=None):
+    """Aplica `cambios` (ruta interna → bytes) sobre la versión actual (o sobre el archivo `desde`, si se rehace a
+    partir de una versión anterior) y la guarda como paso siguiente.
     Los pasos que hubiera por delante se descartan, como al deshacer y volver a hacer."""
     estado = leer_estado(trabajo)
     _, pasos = nombres(trabajo)
@@ -275,7 +276,10 @@ def nuevo_paso(trabajo, titulo, cambios, detalle, extra=None, propuestas=None, a
     del estado["pasos"][actual + 1:]
     n = actual + 1
     archivo = f"{n:02d} {titulo}.xlsx"
-    reescribir_zip(pasos / estado["pasos"][actual]["archivo"], pasos / archivo, cambios)
+    # (con `desde`, todo el libro sale de esa versión: si no, la hoja rehecha apuntaba a la tabla de textos de la versión
+    # actual, que Excel reordena al guardar los cambios a mano, y las celdas cambiaban de texto; IA 2.3_C2 a 7 pt:
+    # «Otros y buscando casa» → «Entre 45 y 54 años»)
+    reescribir_zip(desde or (pasos / estado["pasos"][actual]["archivo"]), pasos / archivo, cambios)
     # Cifras a la derecha con la más ancha de cada columna centrada (Indicadores, como los PDF publicados): se
     # rehace en cada paso, con los anchos y la letra que haya (Igualar al modelo y «Probar letra» los cambian)
     if extra and isinstance(extra, dict) and extra.get("cifras_derecha"):
@@ -5959,7 +5963,8 @@ def letra_pequena(trabajo, pid=None, cuerpo=LETRA_PEQUENA):
     # Los avisos de bajar a 7 pt ya no vienen al caso
     detalle = [l for l in detalle if not l.startswith("Aviso: el cuadro tiene")]
     aplica = [f"{estado['actual'] + 1}:{k}" for k, p in enumerate(propuestas) if p in reaplicadas]
-    return nuevo_paso(trabajo, f"Letra {str(cuerpo).replace('.0', '').replace('.', ',')} pt", todo, detalle, cuadro, propuestas=propuestas, aplica=aplica)
+    return nuevo_paso(trabajo, f"Letra {str(cuerpo).replace('.0', '').replace('.', ',')} pt", todo, detalle, cuadro, propuestas=propuestas, aplica=aplica,
+                      desde=base)
 
 
 # ---------------------------------------------------------------- correcciones ortotipográficas (decisión del usuario,
