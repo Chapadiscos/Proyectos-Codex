@@ -262,21 +262,14 @@ struct PasoMaquetacion: Identifiable {
     let orden: String
 }
 
-/// Herramienta puntual (no es un paso de todos los gráficos): se aplica cuando hace falta, sobre la versión elegida
-let herramientaSinEje = PasoMaquetacion(id: 0, titulo: "Sin eje vertical, valor sobre cada barra",
-    detalle: "Para gráficos de barras verticales que lo necesiten: quita el eje vertical (y sus líneas de división), pone el valor encima de cada barra (6 pt, con los decimales de los datos) apartando las que se montan, y alarga el trazado hasta el principio de la columna. Después de «Tamaño y colocación»; mejor al final.",
-    icono: "chart.bar.doc.horizontal", orden: "sin_eje_vertical")
+/// («Sin eje vertical, valor sobre cada barra» ya no es una herramienta: son dos retoques independientes,
+/// «Eje vertical» y «Valor sobre cada barra», en «Cambios en el gráfico»; usuario, 2026-12-09)
 
 /// Herramienta: el panel sin leyenda, que el paso 2 extiende a las dos columnas, solo en la columna 1 (petición del
 /// usuario, 2026-11-26, G_IA2025_1.11)
 let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico solo en la columna 1",
     detalle: "Cuando la app avisa de que un panel va sin leyenda (o la tiene oculta) y su gráfico ocupa las dos columnas: el trazado vuelve a acabar al final de la columna 1, los textos sueltos del gráfico se mueven con él y las etiquetas del eje horizontal se recalculan para el ancho nuevo (cuerpo y dirección, guía pág. 11). Después de «Tamaño y colocación».",
     icono: "rectangle.lefthalf.inset.filled", orden: "solo_columna_1")
-
-/// Herramienta: las líneas de las series de 2,25 a 1 pt (petición del usuario, 2026-11-30)
-let herramientaLineas1pt = PasoMaquetacion(id: 0, titulo: "Líneas de las series de 1 pt",
-    detalle: "Cambia todas las líneas de las series de los gráficos de 2,25 pt a 1 pt (la leyenda las sigue). No toca ejes, líneas de división, línea base ni marcadores. Después de «Tramas, colores y líneas».",
-    icono: "line.diagonal", orden: "lineas_de_1_pt")
 
 /// Retoque a mano desde el formulario «Retoques» (petición del usuario, 2026-12-04): un cambio concreto en una serie
 /// (o en todas las de un panel); cada uno deja una versión nueva
@@ -748,7 +741,7 @@ final class Taller: ObservableObject {
         var datos: [String: Any] = ["panel": panel, "serie": serie, "cambio": cambio]
         if let valor {
             datos["valor"] = Double(valor.replacingOccurrences(of: ",", with: ".")).map { $0 as Any } ?? valor
-            if ["estilo", "forma_marcador", "trazo", "color", "decimales"].contains(cambio) { datos["valor"] = valor }
+            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras"].contains(cambio) { datos["valor"] = valor }
         }
         guard let json = try? JSONSerialization.data(withJSONObject: datos), let texto = String(data: json, encoding: .utf8) else { return }
         hacer(herramientaRetoque, extra: [texto])
@@ -1049,6 +1042,7 @@ final class Taller: ObservableObject {
     /// «Cambios a mano en Excel» y el paso parte de ella (petición del usuario, 2026-11-26). Falso si no se pudo.
     func recogerAMano(_ id: UUID, _ trabajo: URL) async -> Bool {
         if excel {
+            await reponerReticula(trabajo)
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
             if estado.texto.contains("sin guardar") {
                 let guardado = await osascript(Taller.guionGuardar, [trabajo.path, Taller.copiaB(trabajo).path], espera: 30)
@@ -1344,6 +1338,7 @@ final class Taller: ObservableObject {
     func terminar() {
         guard let trabajo, enCurso == nil else { return }
         Task {
+            await self.reponerReticula(trabajo)
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
             self.guardadoAntes = false
             if estado.texto.contains("sin guardar") {
@@ -1610,7 +1605,7 @@ final class Taller: ObservableObject {
     private func mostrarEnExcel(_ id: UUID, recargar: Bool) async -> Bool {
         guard let paso = pasoActual, let ruta = trabajo else { return false }
         // La segunda copia, con la misma versión: es la que se abre si la primera está abierta
-        if recargar { try? Data(contentsOf: ruta).write(to: Taller.copiaB(ruta)) }
+        if recargar { try? Data(contentsOf: ruta).write(to: Taller.copiaB(ruta)); reticulaOculta = false }
         let sitio = await colocarVentanas()
         guard sitio.count == 4 else { return false }
         if !recargar { zoomExcel = nil }
@@ -1961,6 +1956,69 @@ final class Taller: ObservableObject {
         end tell
     end run
     """
+
+    /// Ocultar o mostrar la retícula (la forma «Retícula» de la hoja «Gráfico») en el libro abierto en Excel, solo para
+    /// verlo (petición del usuario, 2026-12-09). No deja versión: al cambiar de versión Excel recarga y vuelve a verse
+    @Published var reticulaOculta = false
+
+    private static let guionReticula = """
+    on run argv
+        tell application "Microsoft Excel"
+            set wb to missing value
+            repeat with i from 1 to (count workbooks)
+                if full name of workbook i is item 1 of argv or full name of workbook i is item 2 of argv then set wb to workbook i
+            end repeat
+            if wb is missing value then return "sin libro"
+            -- (la hoja del gráfico no siempre se llama «Gráfico»: «Gráfico1» en el Rec_IA2025_3.3_G1)
+            set r to missing value
+            repeat with h from 1 to (count worksheets of wb)
+                try
+                    set r to shape "Retícula" of worksheet h of wb
+                    exit repeat
+                end try
+            end repeat
+            if r is missing value then return "sin retícula"
+            -- Solo para verlo: el libro no queda «sin guardar» por esto (si no, la app lo tomaría por un cambio a mano)
+            set g to saved of wb
+            set visible of r to (item 3 of argv is "mostrar")
+            set saved of wb to g
+            return "ok"
+        end tell
+    end run
+    """
+
+    /// Antes de guardar lo hecho a mano en Excel (un paso, un retoque, Terminar): la retícula oculta vuelve a verse,
+    /// para que no se guarde oculta
+    func reponerReticula(_ ruta: URL) async {
+        guard reticulaOculta else { return }
+        _ = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, "mostrar"], espera: 20)
+        reticulaOculta = false
+    }
+
+    func alternarReticula() {
+        guard let ruta = trabajo else { return }
+        let ocultar = !reticulaOculta
+        tarea(ocultar ? "Ocultar retícula" : "Mostrar retícula") { id in
+            let r = await osascript(Taller.guionReticula, [ruta.path, Taller.copiaB(ruta).path, ocultar ? "ocultar" : "mostrar"], espera: 20)
+            guard r.ok else {
+                self.anotar(id, "⚠ Excel no respondió (\(r.texto)).")
+                return false
+            }
+            switch r.texto {
+            case "sin libro":
+                self.anotar(id, "⚠ La copia de trabajo no está abierta en Excel: pulsa «Colocar Excel».")
+                return false
+            case "sin retícula":
+                self.anotar(id, "⚠ No encuentro la retícula en el libro (se pone en el paso 1).")
+                return false
+            default:
+                self.reticulaOculta = ocultar
+                self.anotar(id, ocultar ? "Retícula oculta en Excel, solo para verlo: no guardes el libro (⌘S) así; «Mostrar retícula» o cambiar de versión la vuelve a poner."
+                                        : "Retícula otra vez a la vista.")
+                return true
+            }
+        }
+    }
 
     func lineasGuia() {
         guard let ruta = trabajo else { return }
@@ -2464,26 +2522,8 @@ struct TarjetaMaquetar: View {
                    avisos: taller.avisos(de: traducidaOtro ? "Traducción igualada a otro EXCEL" : "Traducción igualada").count,
                    verAvisos: { if let v = taller.pasos.last(where: { ($0.titulo == "Traducción igualada" || $0.titulo == "Traducción igualada a otro EXCEL") && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.igualarTraduccion() }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramasM)
-            Rotulo("Excepciones a los gráficos")
-            let colocado = taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
-            let hechaSinEje = taller.pasos.contains { $0.titulo == herramientaSinEje.titulo && $0.n <= taller.actual }
-            Accion(icono: herramientaSinEje.icono, titulo: herramientaSinEje.titulo, detalle: herramientaSinEje.detalle,
-                   color: colorApp, principal: false, marca: hechaSinEje ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaSinEje.titulo).count,
-                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaSinEje.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaSinEje) }
-                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !colocado)
-            let hechaColumna1 = taller.pasos.contains { $0.titulo == herramientaColumna1.titulo && $0.n <= taller.actual }
-            Accion(icono: herramientaColumna1.icono, titulo: herramientaColumna1.titulo, detalle: herramientaColumna1.detalle,
-                   color: colorApp, principal: false, marca: hechaColumna1 ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaColumna1.titulo).count,
-                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaColumna1.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaColumna1) }
-                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !colocado)
-            let tramas = taller.pasos.contains { $0.titulo == "Tramas, colores y líneas" && $0.n <= taller.actual }
-            let hechaLineas = taller.pasos.contains { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual }
-            Accion(icono: herramientaLineas1pt.icono, titulo: herramientaLineas1pt.titulo, detalle: herramientaLineas1pt.detalle,
-                   color: colorApp, principal: false, marca: hechaLineas ? "checkmark.circle.fill" : nil, avisos: taller.avisos(de: herramientaLineas1pt.titulo).count,
-                   verAvisos: { if let v = taller.pasos.last(where: { $0.titulo == herramientaLineas1pt.titulo && $0.n <= taller.actual })?.n { taller.ir(v) } }) { taller.hacer(herramientaLineas1pt) }
-                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !tramas)
-            Label("Siguientes pasos: los iremos añadiendo", systemImage: "ellipsis")
-                .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+            // (Sin «Excepciones a los gráficos»: «Sin eje vertical» y «Sin leyenda: solo en la columna 1» son opciones de
+            // «Cambios en el gráfico», por panel, y «Líneas de 1 pt» se hace allí con el grosor; usuario, 2026-12-09)
         }
     }
 }
@@ -2503,12 +2543,15 @@ struct TarjetaRetoques: View {
     @State private var trazo = "solid"
     @State private var lineaBase = "100"
     @State private var decimales = "0"
+    @State private var accionEje = "quitar"
+    @State private var accionValores = "poner"
 
     static let cambios: [(String, String)] = [
         ("estilo", "Estilo de la paleta"), ("color", "Color"), ("forma_marcador", "Forma del marcador"),
         ("tamano_marcador", "Tamaño del marcador"), ("ancho_linea", "Grosor de la línea"), ("trazo", "Trazo de la línea"),
         ("decimales", "Decimales de las etiquetas"),
-        ("subir", "Subir en el orden"), ("bajar", "Bajar en el orden"), ("linea_base", "Crear la línea base")]
+        ("subir", "Subir en el orden"), ("bajar", "Bajar en el orden"), ("linea_base", "Crear la línea base"),
+        ("eje_vertical", "Eje vertical"), ("valor_barras", "Valor sobre cada barra"), ("columna_1", "Sin leyenda: gráfico solo en la columna 1")]
     static let formas: [(String, String)] = [
         ("circle", "Círculo"), ("square", "Cuadrado"), ("diamond", "Rombo"), ("triangle", "Triángulo"), ("dash", "Raya"),
         ("x", "Aspa"), ("plus", "Cruz"), ("star", "Asterisco"), ("dot", "Punto"), ("none", "Sin marcador")]
@@ -2545,6 +2588,8 @@ struct TarjetaRetoques: View {
         case "trazo": return trazo
         case "linea_base": return lineaBase
         case "decimales": return decimales
+        case "eje_vertical": return accionEje
+        case "valor_barras": return accionValores
         default: return nil
         }
     }
@@ -2552,6 +2597,10 @@ struct TarjetaRetoques: View {
     var puedeAplicar: Bool {
         guard taller.trabajo != nil, taller.enCurso == nil, !seriesDelPanel.isEmpty else { return false }
         if (cambio == "subir" || cambio == "bajar") && serie < 0 { return false }
+        if cambio == "eje_vertical" || cambio == "columna_1" {
+            return taller.publicacionActual != nil
+                && taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
+        }
         if cambio == "linea_base" { return Double(lineaBase.replacingOccurrences(of: ",", with: ".")) != nil }
         if cambio == "color" { return color.range(of: "^#?[0-9A-Fa-f]{6}$", options: .regularExpression) != nil }
         return true
@@ -2607,7 +2656,9 @@ struct TarjetaRetoques: View {
                 HStack {
                     Spacer()
                     Button {
-                        taller.retocar(panel: panel, serie: serie, cambio: cambio, valor: valor)
+                        // «Sin eje vertical» es la herramienta de antes (de Excepciones): todo el gráfico, su versión
+                        if cambio == "columna_1" { taller.hacer(herramientaColumna1, extra: [String(panel)]) }
+                        else { taller.retocar(panel: panel, serie: serie, cambio: cambio, valor: valor) }
                     } label: { Label("Aplicar", systemImage: "checkmark") }
                     .buttonStyle(.borderedProminent).tint(.purple)
                     .disabled(!puedeAplicar)
@@ -2675,6 +2726,33 @@ struct TarjetaRetoques: View {
                 Text("Para el panel entero (la serie no importa): columna con el valor en la hoja de datos y línea gris como los ejes, fuera de la leyenda")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+        case "columna_1":
+            Text("Solo en el panel elegido (la serie no importa). " + herramientaColumna1.detalle)
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        case "eje_vertical":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Eje", selection: $accionEje) {
+                    Text("Quitar").tag("quitar")
+                    Text("Poner").tag("poner")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 200)
+                Text(accionEje == "quitar"
+                     ? "El eje de valores vertical del panel, borrado, sin líneas de división ni marcas; el trazado empieza al principio de la columna y las unidades van a su borde izquierdo. En cualquier gráfico (la serie no importa). Después de «Tamaño y colocación»."
+                     : "El eje de valores de la izquierda, a la vista con el formato de la guía, marcas Interior y líneas de división; el trazado deja sitio a sus números y las unidades van a su borde izquierdo. Después de «Tamaño y colocación».")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "valor_barras":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Valores", selection: $accionValores) {
+                    Text("Poner").tag("poner")
+                    Text("Quitar").tag("quitar")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 200)
+                Text(accionValores == "poner"
+                     ? "El valor de cada barra (Roboto 6 pt, con los decimales de los datos o del eje): encima de la barra o, si van apiladas, en el centro de cada tramo (en blanco sobre los colores oscuros). En la serie elegida o en todas las de barras del panel."
+                     : "Quita el valor de las barras de la serie elegida o de todas las del panel.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         default:
             Text(serie < 0 ? "Elige una serie" : "Cambia el sitio con la vecina (la leyenda la sigue)")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -2716,6 +2794,12 @@ struct TarjetaVersiones: View {
                 Button { taller.lineasGuia() } label: { Label("Líneas guía", systemImage: "line.diagonal") }
                     .controlSize(.small)
                     .help("Da el formato de la guía (blanco matiz 5, 0,5 pt) a las líneas guía que hayas activado a mano en Excel")
+                Button { taller.alternarReticula() } label: {
+                    Label(taller.reticulaOculta ? "Mostrar retícula" : "Ocultar retícula",
+                          systemImage: taller.reticulaOculta ? "grid" : "eye.slash")
+                }
+                    .controlSize(.small)
+                    .help("Oculta (o vuelve a mostrar) la retícula en el Excel abierto, para ver el gráfico limpio. Solo en la vista: no deja versión; al cambiar de versión vuelve a verse")
             }
             .disabled(taller.enCurso != nil || taller.pasos.isEmpty)
             Label("Si activas líneas guía en Excel, vuelve a la app (se corrigen solas) o pulsa «Líneas guía», y guarda el libro (⌘S).",
