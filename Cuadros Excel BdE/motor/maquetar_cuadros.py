@@ -3666,9 +3666,20 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         titulos_ligeros |= {f for f, g in zip(con_texto, con_texto[1:]) if nivel_fila(f) == 0 and nivel_fila(g) > 0
                             and f not in filas_total}
 
+    # Toda la fila con el mismo peso: si las cifras no van en negrita, el texto de la primera columna tampoco, aunque el
+    # autor lo pusiera en negrita (la cursiva se queda; .ai IA 1.7_C1: «Impuestos sobre la renta…», «Promedio de
+    # ingresos UEM»; petición del usuario, 2026-12-09). No toca TOTAL, subtotales ni madres (esas van en Medium aposta)
+    def negrita_autor(c, f):
+        return es_negrita(estilos.fuente_de(d(c, f)["s"]))
+    como_cifras = {f for f in con_texto if f not in filas_suma and f not in madres and f not in titulos_ligeros
+                   and f not in filas_total
+                   and negrita_autor(primera, f)
+                   and any(d(c, f)["texto"].strip() for c in range(primera + 1, c2 + 1))
+                   and not any(negrita_autor(c, f) for c in range(primera + 1, c2 + 1) if d(c, f)["texto"].strip())}
+
     def medir_de(c, f):
         """La medida de la variante que llevará la celda: Roboto Medium si el autor la puso en negrita."""
-        if c == primera and (f in titulos_ligeros or (recuadro_ and f in filas_total)):
+        if c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total)):
             return medir
         return medir_medium if f in filas_suma or (c == primera and f in madres) or es_negrita(estilos.fuente_de(d(c, f)["s"])) else medir
     palabra = lambda t, m=medir: max([m(w, CUERPO_CELDA) for w in re.split(r"[ \n]+", t) if w] or [0])
@@ -4611,11 +4622,16 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                                                  cuerpo=UNIDADES_PT)
                 continue
             # (en los recuadros, «TOTAL» también en Light: .ai IA 1.4_C2, LATAM 1_C2, 6_C1, 6_C3)
-            ligera = c == primera and (f in titulos_ligeros or (recuadro_ and f in filas_total))
+            ligera = c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total))
             nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=LIGERA if ligera else (f in filas_suma or (c == primera and f in madres)))
     negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()
-                and not (c == primera and f in titulos_ligeros)]
+                and not (c == primera and (f in titulos_ligeros or f in como_cifras))]
     sin_negrita = [f for f in sorted(titulos_ligeros) if es_negrita(estilos.fuente_de(d(primera, f)["s"]))]
+    if como_cifras:
+        detalle.append("Primera columna como sus cifras: sin la negrita del autor donde las cifras no la llevan (toda la "
+                       "fila con el mismo peso; la cursiva se queda): "
+                       + ", ".join(f"«{d(primera, f)['texto'].strip()[:30]}»" for f in sorted(como_cifras)[:8])
+                       + ("…" if len(como_cifras) > 8 else "") + marca([ref(primera, f) for f in sorted(como_cifras)]))
     if sin_negrita:
         detalle.append("Títulos de bloque en " + LETRA_CELDA + ", sin la negrita del autor (como en los cuadros publicados): "
                        + ", ".join(f"«{d(primera, f)['texto'].strip()[:30]}» (fila {f})" for f in sin_negrita)
@@ -5276,6 +5292,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             tiene_hijos = k + 1 < len(con_txt) and nivel_txt(con_txt[k + 1]) > nivel_txt(g)
             madre = next((h for h in reversed(con_txt[:k]) if nivel_txt(h) < nivel_txt(g)), None)
             # bajo un título de bloque sin cifras, la línea se queda (.ai IA 2.3_C1)
+            # entre niveles distintos, siempre la línea blanca (.ai IA 1.7_C1: «IRPF…» bajo «Impuestos sobre la renta…»;
+            # petición del usuario, 2026-12-09)
+            if nivel_txt(con_txt[k - 1]) != nivel_txt(g):
+                continue
             if not tiene_hijos and madre is not None and madre not in totales and not (con_txt[k - 1] == madre and sin_datos(madre)):
                 sin_blanca.add(g)
     linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS
