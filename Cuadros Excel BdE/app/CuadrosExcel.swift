@@ -55,6 +55,8 @@ struct Publicacion: Codable, Identifiable, Hashable {
     var nombre: String
     var color: String
     var tema: String?
+    /// Color del fondo de la página de los recuadros (de los PDF publicados: IA y Memoria DCE9EF, LATAM F9F8F9)
+    var fondo_recuadro: String? = nil
 }
 
 /// Una pastilla del muestrario del archivo de retículas (solo de consulta)
@@ -1125,6 +1127,7 @@ final class Taller: ObservableObject {
     /// versión «Cambios a mano en Excel» y el paso parte de ella (como en Gráficos Excel BdE, petición del usuario,
     /// 2026-12-02). Falso si no se pudo.
     func recogerAMano(_ id: UUID, _ trabajo: URL) async -> Bool {
+        await reponerVista(trabajo)
         if excel {
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
             if estado.texto.contains("sin guardar") {
@@ -1282,6 +1285,7 @@ final class Taller: ObservableObject {
     func terminar() {
         guard let trabajo, enCurso == nil else { return }
         Task {
+            await self.reponerVista(trabajo)
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
             if estado.texto.contains("sin guardar") {
                 // Excel marca el libro como cambiado también al recalcular las fórmulas al abrirlo (LATAM: cientos de
@@ -1533,7 +1537,7 @@ final class Taller: ObservableObject {
     private func mostrarEnExcel(_ id: UUID, recargar: Bool) async -> Bool {
         guard let paso = pasoActual, let ruta = trabajo else { return false }
         // La segunda copia, con la misma versión: es la que se abre si la primera está abierta
-        if recargar { try? Data(contentsOf: ruta).write(to: Taller.copiaB(ruta)) }
+        if recargar { try? Data(contentsOf: ruta).write(to: Taller.copiaB(ruta)); reticulaOculta = false; fondoPuesto = false }
         let sitio = await colocarVentanas()
         guard sitio.count == 4 else { return false }
         if !recargar { zoomExcel = nil }
@@ -1897,6 +1901,131 @@ final class Taller: ObservableObject {
         tarea("Colocar Excel") { id in await self.mostrarEnExcel(id, recargar: false) }
     }
 
+    // MARK: Vista en Excel: retícula y fondo (como en Gráficos Excel BdE; petición del usuario, 2026-12-09)
+
+    /// Solo para verlo en el Excel abierto: no deja versión; al cambiar de versión Excel recarga y vuelve a como estaba
+    @Published var reticulaOculta = false
+    @Published var fondoPuesto = false
+
+    /// El color del fondo: el de la página de los recuadros de la publicación o, si no lo tiene, su pastilla
+    var colorFondo: String {
+        guard let p = publicacionActual else { return "F2F2F2" }
+        return (p.fondo_recuadro ?? pastillaDe(p.color)).uppercased()
+    }
+
+    private static let guionVista = """
+    on run argv
+        tell application "Microsoft Excel"
+            set wb to missing value
+            repeat with i from 1 to (count workbooks)
+                if full name of workbook i is item 1 of argv or full name of workbook i is item 2 of argv then set wb to workbook i
+            end repeat
+            if wb is missing value then return "sin libro"
+            try
+                set ws to worksheet (item 3 of argv) of wb
+            on error
+                set ws to active sheet of wb
+            end try
+            set accion to item 4 of argv
+            -- Solo para verlo: el libro no queda «sin guardar» por esto (si no, la app lo tomaría por un cambio a mano)
+            set g to saved of wb
+            if accion starts with "reticula" then
+                try
+                    set r to shape "Retícula" of ws
+                on error
+                    return "sin retícula"
+                end try
+                set visible of r to (accion is "reticula_mostrar")
+            else if accion is "fondo_poner" then
+                -- Imagen de fondo de la hoja: va por detrás de las celdas; las que tienen relleno la tapan
+                try
+                    set background picture ws picture file name (item 5 of argv)
+                on error
+                    set background picture ws picture file name ((POSIX file (item 5 of argv)) as text)
+                end try
+            else
+                try
+                    set background picture ws picture file name ""
+                end try
+            end if
+            set saved of wb to g
+            return "ok"
+        end tell
+    end run
+    """
+
+    /// Un PNG del color, en la carpeta de Office (Excel la lee sin pedir permiso)
+    private func pngFondo(_ hex: String) -> URL? {
+        let carpeta = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Group Containers/UBF8T346G9.Office")
+        let url = carpeta.appendingPathComponent("Cuadros Excel BdE fondo \(hex).png")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        guard let v = UInt32(hex, radix: 16),
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        let c = NSColor(deviceRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        for x in 0..<16 { for y in 0..<16 { rep.setColor(c, atX: x, y: y) } }
+        guard let datos = rep.representation(using: .png, properties: [:]), (try? datos.write(to: url)) != nil else { return nil }
+        return url
+    }
+
+    private func vistaExcel(_ id: UUID, _ accion: String, _ png: String = "") async -> String {
+        guard let ruta = trabajo else { return "sin libro" }
+        let r = await osascript(Taller.guionVista, [ruta.path, Taller.copiaB(ruta).path, hoja, accion, png], espera: 20)
+        guard r.ok else {
+            anotar(id, "⚠ Excel no respondió (\(r.texto)).")
+            return "error"
+        }
+        if r.texto == "sin libro" { anotar(id, "⚠ La copia de trabajo no está abierta en Excel: pulsa «Colocar Excel».") }
+        return r.texto
+    }
+
+    func alternarReticula() {
+        let ocultar = !reticulaOculta
+        tarea(ocultar ? "Ocultar retícula" : "Mostrar retícula") { id in
+            let r = await self.vistaExcel(id, ocultar ? "reticula_ocultar" : "reticula_mostrar")
+            if r == "sin retícula" { self.anotar(id, "⚠ No encuentro la retícula en la hoja (se pone en el paso 1).") }
+            guard r == "ok" else { return false }
+            self.reticulaOculta = ocultar
+            self.anotar(id, ocultar ? "Retícula oculta en Excel, solo para verlo: no guardes el libro (⌘S) así; «Mostrar retícula» o cambiar de versión la vuelve a poner."
+                                    : "Retícula otra vez a la vista.")
+            return true
+        }
+    }
+
+    func alternarFondo() {
+        let poner = !fondoPuesto
+        let hex = colorFondo
+        tarea(poner ? "Fondo de la publicación" : "Quitar el fondo") { id in
+            var png = ""
+            if poner {
+                guard let u = self.pngFondo(hex) else {
+                    self.anotar(id, "⚠ No he podido crear la imagen del fondo en la carpeta de Office.")
+                    return false
+                }
+                png = u.path
+            }
+            let r = await self.vistaExcel(id, poner ? "fondo_poner" : "fondo_quitar", png)
+            guard r == "ok" else { return false }
+            self.fondoPuesto = poner
+            self.anotar(id, poner ? "Fondo #\(hex) detrás de las celdas, solo para verlo: las celdas transparentes lo dejan ver, como el fondo del recuadro en la página; las que tienen relleno lo tapan. No guardes el libro (⌘S) así; «Quitar fondo» o cambiar de versión lo quita."
+                                  : "Fondo quitado.")
+            return true
+        }
+    }
+
+    /// Antes de guardar lo hecho a mano en Excel (un paso, una herramienta, Terminar): retícula a la vista y sin fondo,
+    /// para que no se guarden así
+    func reponerVista(_ ruta: URL) async {
+        if reticulaOculta {
+            _ = await osascript(Taller.guionVista, [ruta.path, Taller.copiaB(ruta).path, hoja, "reticula_mostrar", ""], espera: 20)
+            reticulaOculta = false
+        }
+        if fondoPuesto {
+            _ = await osascript(Taller.guionVista, [ruta.path, Taller.copiaB(ruta).path, hoja, "fondo_quitar", ""], espera: 20)
+            fondoPuesto = false
+        }
+    }
+
     // MARK: Publicaciones
 
     func nuevaPublicacion() {
@@ -1946,9 +2075,14 @@ struct Ventana: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 14)
-                        TarjetaTerminar(taller: taller)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 18)
+                        // Retoques y, a su lado, Terminar (como en Gráficos Excel BdE; petición del usuario, 2026-12-09)
+                        HStack(alignment: .top, spacing: 14) {
+                            TarjetaRetoques(taller: taller)
+                            TarjetaTerminar(taller: taller)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 18)
                     }
                 }
                 Divider()
@@ -2320,15 +2454,7 @@ struct TarjetaMaquetar: View {
             }
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
             Rotulo("Herramientas")
-            let celdasHechas = taller.pasos.contains { $0.titulo == "Celdas" && $0.n <= taller.actual }
-            // Las tres pruebas de letra en un solo recuadro (petición del usuario, 2026-11-21)
-            let probadas: [String: Bool] = Dictionary(uniqueKeysWithValues: ["Letra 7 pt", "Letra 6,5 pt", "Letra 6 pt"].map { t in
-                (t, taller.pasos.contains { $0.titulo == t && $0.n <= taller.actual }) })
-            AccionLetra(color: colorApp,
-                        opciones: [("7 pt", herramientaLetra7, probadas["Letra 7 pt"] ?? false),
-                                   ("6,5 pt", herramientaLetra65, probadas["Letra 6,5 pt"] ?? false),
-                                   ("6 pt", herramientaLetra6, probadas["Letra 6 pt"] ?? false)]) { taller.hacer($0) }
-                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
+            // («Probar letra más pequeña», en la tarjeta «Retoques»: petición del usuario, 2026-12-09)
             let fondosListos = taller.pasos.contains { $0.titulo == "Líneas y fondos" && $0.n <= taller.actual }
             let igualado = taller.igualado
             // Con modelo y sin igualar: resaltada, con el nombre del modelo y una marca de aviso
@@ -2351,6 +2477,31 @@ struct TarjetaMaquetar: View {
                    verAvisos: { if let v = taller.version(de: traducidaOtro ? "Traducción igualada a otro EXCEL" : "Traducción igualada") { taller.ir(v) } }) { taller.igualarTraduccion() }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
             // (sin «Línea oscura sobre la selección»: retirada a petición del usuario, 2026-11-25)
+        }
+    }
+}
+
+/// Retoques del cuadro (como la tarjeta «Retoques» de Gráficos Excel BdE; petición del usuario, 2026-12-09): cambios
+/// sobre la versión elegida, cada uno en una versión nueva. Empieza con «Probar letra más pequeña».
+struct TarjetaRetoques: View {
+    @ObservedObject var taller: Taller
+
+    var body: some View {
+        Tarjeta(numero: "RETOQUES", titulo: "Cambios en el cuadro",
+                lema: "Cambios sobre la versión elegida, sin ir a Excel; cada uno deja una versión nueva",
+                icono: "slider.horizontal.3", color: .purple, trabajando: taller.enCurso != nil) {
+            let celdasHechas = taller.pasos.contains { $0.titulo == "Celdas" && $0.n <= taller.actual }
+            // Las tres pruebas de letra en un solo recuadro (petición del usuario, 2026-11-21)
+            let probadas: [String: Bool] = Dictionary(uniqueKeysWithValues: ["Letra 7 pt", "Letra 6,5 pt", "Letra 6 pt"].map { t in
+                (t, taller.pasos.contains { $0.titulo == t && $0.n <= taller.actual }) })
+            AccionLetra(color: .purple,
+                        opciones: [("7 pt", herramientaLetra7, probadas["Letra 7 pt"] ?? false),
+                                   ("6,5 pt", herramientaLetra65, probadas["Letra 6,5 pt"] ?? false),
+                                   ("6 pt", herramientaLetra6, probadas["Letra 6 pt"] ?? false)]) { taller.hacer($0) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
+            if taller.trabajo != nil && !celdasHechas {
+                Text("Se activa después del paso 2 «Celdas».").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -2385,6 +2536,17 @@ struct TarjetaVersiones: View {
                 Button { taller.colocarExcel() } label: { Label("Colocar Excel", systemImage: "rectangle.split.2x1") }
                     .controlSize(.small)
                     .help("Pone Excel a la derecha de la app, en la hoja del cuadro y con el cuadro entero a la vista")
+                Button { taller.alternarReticula() } label: {
+                    Label(taller.reticulaOculta ? "Mostrar retícula" : "Ocultar retícula",
+                          systemImage: taller.reticulaOculta ? "grid" : "eye.slash")
+                }
+                    .controlSize(.small)
+                    .help("Oculta (o vuelve a mostrar) la retícula en el Excel abierto, para ver el cuadro limpio. Solo en la vista: no deja versión; al cambiar de versión vuelve a verse")
+                Button { taller.alternarFondo() } label: {
+                    Label(taller.fondoPuesto ? "Quitar fondo" : "Fondo", systemImage: taller.fondoPuesto ? "square.slash" : "square.fill")
+                }
+                    .controlSize(.small)
+                    .help("Pone detrás de las celdas el color del fondo de la página de los recuadros de la publicación (#\(taller.colorFondo)): las celdas sin relleno lo dejan ver y las coloreadas lo tapan. Solo en la vista: no deja versión; al cambiar de versión se quita")
             }
             .disabled(taller.enCurso != nil || taller.pasos.isEmpty)
             if let p = taller.pasoActual, !p.detalle.isEmpty {

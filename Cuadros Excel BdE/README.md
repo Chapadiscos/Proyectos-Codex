@@ -610,8 +610,22 @@ todo el ancho del cuadro salvo las separaciones, en una versión nueva («Línea
 
 ## Cuadros de los recuadros (2026-12-09)
 
-Material en «Graficos Excel BdE/Recuadros Informe Anual», «Recuadros LATAM» y «Recuadros Memoria Supervision»
-(`Español`/`Ingles` → `Graficos AUTOR`; el .ai de `Graficos ILUSTRATOR` es la referencia). Como en Gráficos:
+Material en «Recuadros Informe Anual», «Recuadros LATAM» y «Recuadros Memoria Supervision» de esta carpeta
+(`Español`/`Ingles` → `Cuadros AUTOR`, `Cuadros TERMINADOS` y `Cuadros ILUSTRATOR`, cuyo .ai es la referencia),
+separados de los gráficos de «Graficos Excel BdE» el 2026-12-09. Los libros que mezclan gráficos y cuadros
+(IA 3.2_G1-2_C1 y 3.4_G1-2_C1-2) siguen en Gráficos con su EXCEL; aquí, una copia del original.
+
+**Cuadros PDF** (en cada idioma o semestre): un PDF por cuadro, con el nombre de su Excel, recortado del PDF publicado
+de los recuadros (el de «Graficos Excel BdE/Recuadros …»), para comparar con lo que saca la app. 54 en total.
+Se rehacen con `swiftc -O -o /tmp/recortar herramientas/recortar_cuadros_pdf.swift` y
+`/tmp/recortar <PDF publicado> <prefijo «Rec_IA2025_»> <carpeta> --de-verdad` (sin `--de-verdad`, solo lista): el
+número de recuadro sale de los marcadores del PDF; el cuadro va de la línea «Cuadro N»/«Table N» (sola en su línea)
+hasta el final de sus notas; «(cont.)» → `_cont`; un cuadro que sigue en la página siguiente, PDF de dos páginas.
+Además, todos juntos en un PDF por publicación e idioma, con un marcador por cuadro, en la carpeta del idioma:
+`Rec(Ing)_IA2025_Cuadros.pdf`, `Rec(Ing)_MemoriaSupervision_Cuadros.pdf` y `Rec(Ing)_EconomiaLatinoamericana_Cuadros.pdf`
+(LATAM: primero el 1.er semestre y luego el 2.º).
+
+Como en Gráficos:
 
 - **Recuadro o no**: por el nombre («Rec_…», «RecIng_…», «Recuadro», «Box»…), por un cuadro de texto «Recuadro N» o
   por una celda. La app lo enseña antes del paso 1 (Automático / Sí / No; `recuadro <trabajo> <auto|si|no>` rehace
@@ -633,3 +647,16 @@ Material en «Graficos Excel BdE/Recuadros Informe Anual», «Recuadros LATAM» 
   `Ingles`, solo los EXCEL). Al igualar, cada tabla se empareja por sus cifras aunque el autor la haya movido unas
   filas (RecIng 2.3_C1: la segunda, una más arriba); la copia celda a celda se hace con el 85 % de las cifras en su
   sitio (RecIng 2.3_C2: dos filas cambiadas de orden, con aviso).
+
+## Interfaz copiada de Gráficos (2026-12-09)
+
+- Tarjeta **«Retoques · Cambios en el cuadro»** debajo de Maquetar, con **Terminar** a su lado. De momento lleva
+  «Probar letra más pequeña» (7 / 6,5 / 6 pt), que sale de Maquetar.
+- Junto a «Reiniciar» y «Colocar Excel» (tarjeta Versiones):
+  - **Ocultar / Mostrar retícula**: la forma «Retícula» de la hoja, solo en la vista.
+  - **Fondo / Quitar fondo**: pone detrás de las celdas una imagen de fondo de hoja (`set background picture`) del
+    color de la página de los recuadros de la publicación (`fondo_recuadro` en `publicaciones.json`: IA y Memoria
+    DCE9EF, LATAM Economía F9F8F9, medidos en los PDF publicados; si no lo tiene, su pastilla). Las celdas sin
+    relleno lo dejan ver y las coloreadas lo tapan. El PNG va a la carpeta de Office.
+  - Los dos son solo para ver: no dejan versión, el libro sigue «guardado», al cambiar de versión desaparecen y la
+    app los quita antes de recoger cambios a mano o terminar. No guardar con ⌘S con ellos puestos.
