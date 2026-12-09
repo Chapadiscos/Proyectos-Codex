@@ -11360,6 +11360,34 @@ def firma_grafico(xml):
     return tuple(dict.fromkeys(re.findall(r'<c:(\w+Chart)>', xml)))
 
 
+def firma_llena(xml):
+    """Los tipos de gráfico con alguna serie con datos (sin la serie vacía que separa la leyenda común de la app)."""
+    return tuple(dict.fromkeys(t for t, ss in series_por_bloque(xml) if any(datos_de_serie(s) for s in ss)))
+
+
+def paneles_por_datos(gs, gm):
+    """Traducción: cada panel con el del otro idioma que tiene sus mismos datos ({mío: suyo}); sin los gráficos que
+    solo son leyenda."""
+    def datos(g):
+        return {d for _, ss in series_por_bloque(g["xml"]) for s in ss for d in [datos_de_serie(s)] if len(d) > 1}
+    cand = []
+    for k, g in enumerate(gs):
+        if es_solo_leyenda(g["xml"], g["caja"][3]):
+            continue
+        dk = datos(g)
+        for b, m in enumerate(gm):
+            if es_solo_leyenda(m["xml"], m["caja"][3]):
+                continue
+            comunes = len(dk & datos(m))
+            if comunes:
+                cand.append((comunes / max(len(dk), len(datos(m))), -abs(k - b), k, b))
+    pares = {}
+    for _, _, k, b in sorted(cand, reverse=True):
+        if k not in pares and b not in pares.values():
+            pares[k] = b
+    return pares
+
+
 def lado_libro(z):
     """Lo que hace falta de un libro para igualarlo: el dibujo troceado, cómo medir, los gráficos de la página
     (ordenados por filas y, en cada fila, de izquierda a derecha) y los textos (de la hoja y de dentro de los
@@ -11451,6 +11479,27 @@ def clase_fuente(texto):
     return None if not m else "nota" if m.group(1).upper().startswith("NOT") else "fuente"
 
 
+def numero_titulo_grafico(texto):
+    """«3» de «Chart 3⏎título» o «Gráfico 3⏎título» (con el título en el mismo cuadro); si no, None."""
+    m = re.match(r'\s*(?:Gr[áa]fico|Chart|Figure)\s*(\d+(?:\.\d+)*)\s*\n', html.unescape(texto), re.I)
+    return m.group(1) if m else None
+
+
+def solo_cabecera(texto):
+    """¿Solo «Recuadro N» / «Box N», sin el título en el mismo cuadro?"""
+    m = RE_CABECERA_RECUADRO.match(html.unescape(texto))
+    return bool(m) and not html.unescape(texto)[m.end():].strip(" .\n\t")
+
+
+def bajo_cabecera(t, textos_l):
+    """¿Es `t` el título del recuadro, el texto justo debajo de «Recuadro N» / «Box N» (en mayúsculas o no: el inglés de
+    RecIng_IA2025_1.6_G2 lo lleva en minúsculas)?"""
+    if RE_CABECERA_RECUADRO.match(html.unescape(t["texto"])) or RE_TITULO_EN_GRAFICO.match(html.unescape(t["texto"]).strip()):
+        return False
+    return any(c is not t and c["donde"] == "hoja" and solo_cabecera(c["texto"])
+               and 0 < t["caja"][1] - c["caja"][1] <= 12 * 36000 for c in textos_l)
+
+
 def mismo_rotulo(a, b):
     """¿El mismo número de panel? «2.a» y «2.a»; también «2.a» y «2.» (RecIng_IA2025_2.1_G2: el español, un solo
     panel, sin letra; el inglés, «2.a», como en el .ai)."""
@@ -11469,6 +11518,8 @@ def emparejar_por_sitio(mios, suyos, pares_g, gs, gm):
         gx, gy = (graficos[p]["caja"][:2] if p is not None and 0 <= p < len(graficos) else (0, 0))
         return x + w / 2 - gx, y + h / 2 - gy
     candidatas = []
+    cabeceras_separadas = (any(bajo_cabecera(u, suyos) for u in suyos if u["donde"] == "hoja")
+                           and any(bajo_cabecera(t, mios) for t in mios if t["donde"] == "hoja"))
     for a, t in enumerate(mios):
         ca, fa = centro(t, gs), clase_fuente(t["texto"])
         ra = RE_ROTULO_PANEL.match(html.unescape(t["texto"]))
@@ -11488,6 +11539,17 @@ def emparejar_por_sitio(mios, suyos, pares_g, gs, gm):
                 r = 0.95 if fa == fb else 0
             elif RE_GRAFICO.match(t["texto"]) and RE_GRAFICO.match(u["texto"]):
                 r = 0.95
+            elif t["donde"] == "hoja" and numero_titulo_grafico(t["texto"]) and \
+                    numero_titulo_grafico(t["texto"]) == numero_titulo_grafico(u["texto"]):
+                # «Chart 3⏎título» con «Gráfico 3⏎título» (RecIng_IA2025_1.6_G1)
+                r = 0.95
+            elif cabeceras_separadas and solo_cabecera(t["texto"]) and solo_cabecera(u["texto"]):
+                # «Box 1.6» con «Recuadro 2.6», los dos solos y con el título del recuadro en su propio cuadro debajo (no
+                # «Recuadro 4⏎título» en uno, Economía Latinoamericana 4 G4, que tiene su propio arreglo)
+                r = 0.95
+            elif cabeceras_separadas and t["donde"] == "hoja" == u["donde"] and bajo_cabecera(t, mios) and bajo_cabecera(u, suyos):
+                # El título del recuadro, en mayúsculas, con el del otro idioma
+                r = 0.9
             elif ra and rb and t["donde"] == "hoja" and mismo_rotulo(ra.group(1), rb.group(1)):
                 r = 0.97
             elif (ra and rb and t["donde"] == "hoja" == u["donde"] and re.search(r'[a-z]$', ra.group(1).rstrip("."))
@@ -11952,8 +12014,36 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
         for op, a1, a2, b1, b2 in sm.get_opcodes():
             if op == "equal" or (op == "replace" and a2 - a1 == b2 - b1):
                 pares_g.update({a1 + k: b1 + k for k in range(a2 - a1)})
+        if traduccion:
+            pares_d = paneles_por_datos(gs, gm)
+            if pares_d:
+                # (por sus datos, que son los mismos en los dos idiomas: RecIng_IA2025_1.6_G1, 4 paneles y la leyenda en un
+                # gráfico aparte; el modelo, 6 paneles; por tipo y orden se cruzaban)
+                libres = {k: b for k, b in pares_g.items() if k not in pares_d and b not in pares_d.values()
+                          and not es_solo_leyenda(gs[k]["xml"], gs[k]["caja"][3])}
+                pares_g = {**pares_d, **libres}
+        # La leyenda en un gráfico aparte aquí y, en el modelo, dentro del panel (la leyenda común de la app;
+        # RecIng_IA2025_1.6_G1): la leyenda del modelo va al panel y el gráfico suelto se quita
+        quitados, con_leyenda = set(), {}
+        if traduccion:
+            for k, b in list(pares_g.items()):
+                xg, xm = gs[k]["xml"], gm[b]["xml"]
+                if "<c:legend>" in xg or "<c:legend>" not in xm:
+                    continue
+                nombres_k = {texto_comparable(nombre_serie(s_)) for _, ss in series_por_bloque(xg) for s_ in ss}
+                suelta = next((j for j, g2 in enumerate(gs) if j not in pares_g and j not in quitados
+                               and es_solo_leyenda(g2["xml"], g2["caja"][3])
+                               and nombres_k <= {texto_comparable(nombre_serie(s_)) for _, ss in series_por_bloque(g2["xml"]) for s_ in ss}),
+                              None)
+                if suelta is None:
+                    continue
+                ley_m = re.sub(r'<c:legendEntry>.*?</c:legendEntry>', "", re.search(r'<c:legend>.*?</c:legend>', xm, re.S).group(0), flags=re.S)
+                con_leyenda[k] = re.sub(r'(?=<c:plotVisOnly\b)', lambda _: ley_m, xg, count=1)
+                quitados.add(suelta)
+                detalle.append(f"Aviso: panel {k + 1}: la leyenda iba en un gráfico aparte y en el modelo va dentro del panel: "
+                               f"la del modelo, en el panel; quitado el gráfico que solo era la leyenda")
         for k in range(len(gs)):
-            if k not in pares_g:
+            if k not in pares_g and k not in quitados:
                 detalle.append(f"Aviso: panel {k + 1}: no tiene pareja en el modelo (otro tipo de gráfico): se queda como está")
         for b in sorted(set(range(len(gm))) - set(pares_g.values())):
             detalle.append(f"Aviso: el modelo tiene un panel más ({b + 1}, {', '.join(firma_grafico(gm[b]['xml']))}) que este no")
@@ -11963,12 +12053,13 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
         for k, b in sorted(pares_g.items()):
             g, m = gs[k], gm[b]
             n = k + 1
-            if firma_grafico(g["xml"]) != firma_grafico(m["xml"]):
+            if (firma_llena(g["xml"]) if traduccion else firma_grafico(g["xml"])) != \
+                    (firma_llena(m["xml"]) if traduccion else firma_grafico(m["xml"])):
                 detalle.append(f"Aviso: panel {n}: es de otro tipo que el del modelo ({', '.join(firma_grafico(g['xml']))} / "
                                f"{', '.join(firma_grafico(m['xml']))}): solo se iguala el marco")
-                xml = g["xml"]
+                xml = con_leyenda.get(k, g["xml"])
             else:
-                xml = igualar_disposicion(g["xml"], m["xml"], n, detalle)
+                xml = igualar_disposicion(con_leyenda.get(k, g["xml"]), m["xml"], n, detalle)
                 xml = igualar_series(xml, m["xml"], n, detalle, traduccion)
                 if traduccion:
                     xml = igualar_letra_leyenda(xml, m["xml"], n, detalle)
@@ -12145,6 +12236,15 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 xc, yc = destino[c][:2]
                 x, y, w, h = (t["caja"][0] + xc - mios[c]["caja"][0], t["caja"][1] + yc - mios[c]["caja"][1],
                               t["caja"][2], t["caja"][3])
+            elif t["donde"] == "hoja" and traduccion and clase_fuente(t["texto"]) == "fuente":
+                # FUENTES sin pareja (en el modelo, fuera de la página: Rec_IA2025_1.6_G1): debajo del último panel, a la
+                # distancia de siempre
+                cajas_p = [nuevas_cajas.get(g["i"], g["caja"]) for j, g in enumerate(gs) if j not in quitados]
+                li, ti, _, _ = margenes(partes[t["i"]])
+                x = min(c[0] for c in cajas_p) - li
+                y = max(c[1] + c[3] for c in cajas_p) + round(HASTA_FUENTES * EMU_PT) - ti
+                w, h = t["caja"][2], t["caja"][3]
+                detalle.append(f"Aviso: «{recortar(t['texto'])}» no tiene pareja en el modelo: debajo del último panel")
             elif t["donde"] == "hoja":
                 dx, dy = desplaza.get(t["panel"], (0, 0))
                 x, y, w, h = t["caja"][0] + dx, t["caja"][1] + dy - baja_cabecera, t["caja"][2], t["caja"][3]
@@ -12172,6 +12272,22 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
             for i, c in list(nuevas_cajas.items()):
                 if c[1] >= limite - 36000:
                     nuevas_cajas[i] = (c[0], c[1] + extra, c[2], c[3])
+        # El modelo con paneles de más por encima de los emparejados (Rec_IA2025_1.6_G2 EXCEL: el libro entero, 6 paneles;
+        # el G2 son el 5 y el 6): lo emparejado sube para que el primer panel quede donde estaba aquí
+        if traduccion and pares_g:
+            arriba_m = min(gm[b]["caja"][1] for b in pares_g.values())
+            if any(g2["caja"][1] < arriba_m - 36000 for j, g2 in enumerate(gm) if j not in pares_g.values()):
+                sube = min(gs[k]["caja"][1] for k in pares_g) - arriba_m
+                pareja = dict(pares_t)
+                for a, t in enumerate(mios):
+                    # (lo emparejado con algo de encima de los paneles del modelo, la cabecera, se queda)
+                    if "nueva" in t and not (a in pareja and suyos[pareja[a]]["caja"][1] < arriba_m - 20 * 36000):
+                        t["nueva"] = (t["nueva"][0], t["nueva"][1] + sube, t["nueva"][2], t["nueva"][3])
+                for i, c in list(nuevas_cajas.items()):
+                    nuevas_cajas[i] = (c[0], c[1] + sube, c[2], c[3])
+                detalle.append(f"El modelo tiene más paneles por encima de los emparejados: todo, "
+                               f"{abs(sube) / 36000:.1f}".replace(".", ",") + f" mm más {'arriba' if sube < 0 else 'abajo'}, "
+                               "con el primer panel donde estaba")
         if cab_suelta:
             arriba_cab = min(mios[a]["nueva"][1] for a in cab_suelta if "nueva" in mios[a])
             if arriba_cab < 0:
@@ -12250,6 +12366,8 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
             detalle.append(f"Aviso: el modelo tiene «{recortar(suyos[b]['texto'])}» y este no")
         for i, (x, y, w, h) in nuevas_cajas.items():
             partes[i] = colocar(partes[i], round(x), round(y), round(w), round(h))
+        for j in quitados:
+            partes[gs[j]["i"]] = ""
         cambios[yo["ruta"]] = "".join(partes).encode("utf-8")
         for k, xml in xml_nuevo.items():
             if xml != gs[k]["xml"]:
