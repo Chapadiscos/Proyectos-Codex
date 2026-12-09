@@ -5068,6 +5068,19 @@ def cabeceras(z, hoja, cuadro, pub):
     # celda combinada de la primera columna, como las unidades de Memoria 4.1); la de abajo es el nivel 1
     filas_cab = sorted({combinada.get((c, f), (c, f))[1] for f in range(f1, fin_cab + 1) for c in range(primera + 1, c2 + 1)
                         if texto(*combinada.get((c, f), (c, f))[:2])}) or [fin_cab]
+    # Filas de la cabecera con solo números de columna entre corchetes («[1]», «[2]»…) bajo otra con textos: son parte
+    # de la de arriba (.ai IA 2.4_C1: «España⏎[1]» en una sola celda): mismo nivel y color, sin línea entre ellas, y la
+    # primera columna combinada en las dos («Origen de los flujos»). Petición del usuario, 2026-12-10
+    def solo_corchetes(f):
+        vals = [texto(c, f) for c in range(primera + 1, c2 + 1) if (c, f) not in combinada and texto(c, f)]
+        return bool(vals) and all(re.fullmatch(r'\s*\[[^\]]*\]\s*', v) for v in vals)
+    filas_corchete = {f for f in range(f1 + 1, fin_cab + 1) if solo_corchetes(f) and f - 1 in filas_cab and not solo_corchetes(f - 1)}
+    filas_cab = [f for f in filas_cab if f not in filas_corchete] or filas_cab
+    combinar_primera = []
+    for f in sorted(filas_corchete):
+        if texto(primera, f - 1) and not texto(primera, f) and (primera, f - 1) not in combinada and (primera, f) not in combinada:
+            combinada[(primera, f - 1)] = combinada[(primera, f)] = (primera, f - 1, primera, f)
+            combinar_primera.append(f"{ref(primera, f - 1)}:{ref(primera, f)}")
 
     def nivel_de(b2):
         return max(1, len([f for f in filas_cab if f > b2]) + 1) if b2 >= filas_cab[0] else len(filas_cab)
@@ -5140,7 +5153,7 @@ def cabeceras(z, hoja, cuadro, pub):
                 lados["left"] = LINEA_BLANCA
             if c == a2:
                 lados["right"] = LINEA_BLANCA
-            if f == b2 and b2 < fin_cab:
+            if f == b2 and b2 < fin_cab and b2 + 1 not in filas_corchete:
                 lados["bottom"] = LINEA_BLANCA
             # Recuadros: también debajo de la última fila de la cabecera, para separarla de la primera fila del cuadro
             # (sobre el fondo de la página se ve; .ai IA 1.7_C1 y C2: hueco blanco entre los años y «Total ingresos
@@ -5158,7 +5171,7 @@ def cabeceras(z, hoja, cuadro, pub):
                     lados.pop("left", None)
                 if c == c2:
                     lados.pop("right", None)
-            if f == b1 and b1 > f1:
+            if f == b1 and b1 > f1 and b1 not in filas_corchete:
                 lados["top"] = LINEA_BLANCA
             nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=colores[clave_color], borde=lados,
                                               letra=letra or "000000")
@@ -5188,7 +5201,14 @@ def cabeceras(z, hoja, cuadro, pub):
         detalle.append("Esquina de la primera columna sin relleno (no lleva texto)")
     elif any(RE_UNIDADES.match(texto(primera, f)) for f in range(f1, fin_cab + 1)):
         detalle.append("Esquina de la primera columna sin relleno (lleva las unidades)")
+    if filas_corchete:
+        detalle.append("Números de columna entre corchetes, en la misma celda que el texto de encima (mismo color, sin "
+                       "línea entre ellos): fila" + ("s " if len(filas_corchete) > 1 else " ") + ", ".join(map(str, sorted(filas_corchete)))
+                       + (f"; primera columna combinada en las dos filas ({', '.join(combinar_primera)})" if combinar_primera else "")
+                       + marca([ref(primera + 1, f) for f in sorted(filas_corchete)]))
     hoja_xml = con_estilo(hoja_xml, nuevos)
+    if combinar_primera:
+        hoja_xml = con_combinadas(hoja_xml, combinar_primera)
     return {ruta_hoja: hoja_xml.encode("utf-8"), "xl/styles.xml": estilos.resultado().encode("utf-8")}, detalle
 
 

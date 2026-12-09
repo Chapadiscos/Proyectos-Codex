@@ -699,6 +699,8 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   ahora también con «[ ]» y con concepto en la fila del error, «Migrantes internos»); con corchetes, en los recuadros
   de IA y Memoria, línea oscura entre una estimación y la siguiente y el concepto combinado arriba (los 3.3, con
   paréntesis, siguen con línea blanca y centrado, como sus PDF). Cifras «[0.0387]» y «-1.775***» con coma decimal.
+  En la cabecera, una fila de solo números de columna entre corchetes («[1]», «[2]») va con la de encima, como una
+  sola celda: mismo nivel y color, sin línea entre ellas y la primera columna combinada en las dos.
 - Pendiente (se verá al hacerlo a mano): LATAM 1_C3 (textos arriba en la celda).
 
 ## Ajustar alto o ancho a la selección (2026-12-09)
