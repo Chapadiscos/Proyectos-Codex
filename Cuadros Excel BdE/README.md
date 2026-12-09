@@ -655,6 +655,13 @@ van en rosados EED9DA/DECAC6, sin un gris común). Los títulos de bloque (sin s
 Roboto Light aunque el autor los pusiera en negrita, en todos los cuadros, como los publicados (IA 1.3 y 1.4 normales;
 recuadros 1.4_C1, 1.4_C3, LATAM 1_C2). Los 65 cuadros normales no cambian.
 
+**Línea oscura al cerrar apartados** (usuario, 2026-12-09, con el IA 1.4_C1): en los recuadros de IA y Memoria
+(`recuadro_linea_cierre`), si el cuadro tiene dos o más niveles de sangría, línea oscura (blanco matiz 5) encima de la
+fila donde la sangría baja («Decil 1» tras «Resto…»; IA 1.7_C1: «Impuestos sobre la producción», «Promedio de
+ingresos UEM»…), como los .ai. Con un solo nivel no va (IA 2.3_C1); el recuadro LATAM 6_C2 y el normal Memoria 3.1
+publicados no la llevan. Además, en el paso 2 una fila va como mucho un nivel por debajo de su madre: los hermanos
+que el autor sangró desigual quedan iguales (IA 2.3_C1).
+
 ## Interfaz copiada de Gráficos (2026-12-09)
 
 - Tarjeta **«Retoques · Cambios en el cuadro»** debajo de Maquetar, con **Terminar** a su lado. De momento lleva

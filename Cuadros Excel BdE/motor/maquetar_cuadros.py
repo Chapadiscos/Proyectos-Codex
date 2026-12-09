@@ -3525,9 +3525,23 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     if not nivel_de and sangrar_hijos:
         nivel_de = {}
 
-    def nivel_fila(f):
+    def nivel_crudo(f):
         n = nivel_de.get(sangria_autor(f), 0)
         return max(n, 1) if sangrar_hijos and f in hijos else n
+    # Una fila va como mucho un nivel por debajo de su madre (la anterior más cercana con menos sangría del autor):
+    # hermanos que el autor sangró desigual quedan iguales (recuadro IA 2.3_C1: «Menor de 20» más sangrado que
+    # «Entre 40 y 80», los dos hijos de «Percentil de renta del hogar»; el publicado, al mismo nivel)
+    niveles_norm, previas = {}, []
+    for f in range(fin_cab + 1, f2 + 1):
+        if not d(primera, f)["texto"].strip():
+            continue
+        crudo = nivel_crudo(f)
+        madre = next((g for g in reversed(previas) if nivel_crudo(g) < crudo), None)
+        niveles_norm[f] = min(crudo, niveles_norm[madre] + 1) if madre is not None else crudo
+        previas.append(f)
+
+    def nivel_fila(f):
+        return niveles_norm.get(f, nivel_crudo(f))
     sin_sangria = [f for f in sorted(hijos) if sangrar_hijos and nivel_de.get(sangria_autor(f), 0) == 0]
 
     # Anchos de columna: el cuadro llega al borde derecho de la retícula. Manda la primera columna (el ancho de su
@@ -4876,8 +4890,11 @@ def pub_cabecera(pub, estado):
     """La publicación con los colores de cabecera de los recuadros si el cuadro es de un recuadro: no van en el color
     de la publicación sino en su escala gris azulada (`cabecera_recuadro`, niveles 1-4; .ai de los recuadros de IA y
     Memoria: D1D8E1, A2B3C4 y 7490A7; decisión del usuario, 2026-12-09)."""
-    if pub.get("cabecera_recuadro") and es_recuadro(estado):
-        return {**pub, "colores_cabecera": dict(zip(("matiz1", "matiz2", "matiz3", "solido"), pub["cabecera_recuadro"]))}
+    if not es_recuadro(estado):
+        return pub
+    pub = {**pub, "_recuadro": True}
+    if pub.get("cabecera_recuadro"):
+        pub["colores_cabecera"] = dict(zip(("matiz1", "matiz2", "matiz3", "solido"), pub["cabecera_recuadro"]))
     return pub
 
 
@@ -5056,7 +5073,7 @@ def paso4(trabajo, pid=None):
     _, pasos = nombres(trabajo)
     base = pasos / estado["pasos"][estado["actual"]]["archivo"]
     hoja = estado.get("hoja") or "Cuadro datos"
-    cambios, detalle = por_tablas(base, {}, hoja, cuadro, lineas_y_fondos, pub_de(pid))
+    cambios, detalle = por_tablas(base, {}, hoja, cuadro, lineas_y_fondos, pub_cabecera(pub_de(pid), estado))
     return nuevo_paso(trabajo, LINEAS_Y_FONDOS, cambios, detalle, cuadro)
 
 
@@ -5191,6 +5208,18 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     errores = [f for f in filas[1:] if es_error(f) and texto(primera, f - 1).strip() and not sin_datos(f - 1)]
     coeficientes = {f - 1 for f in errores}
     estadisticos = next((f for f in filas if RE_ESTADISTICOS.match(texto(primera, f)) and f > min(errores)), None) if errores else None
+    # Cierre de apartados: en un cuadro con dos o más niveles de sangría, línea oscura encima de la fila donde la
+    # sangría baja (acaba un grupo de conceptos sangrados: «Decil 1» tras «Resto…», recuadros IA 1.4_C1 y 1.7_C1;
+    # con un solo nivel no va, IA 2.3_C1). Solo en los recuadros de IA y Memoria (`recuadro_linea_cierre`): el
+    # publicado normal Memoria 3.1 y el recuadro LATAM 6_C2 no la llevan.
+    # Petición del usuario, 2026-12-09
+    def nivel_txt(f):
+        t = texto(primera, f)
+        return (len(t) - len(t.lstrip(" "))) // 4
+    con_txt = [f for f in filas if texto(primera, f).strip()]
+    cierres = set()
+    if (pub or {}).get("_recuadro") and (pub or {}).get("recuadro_linea_cierre") and not solo_lineas and not apartados and any(nivel_txt(f) >= 2 for f in con_txt):
+        cierres = {g for f, g in zip(con_txt, con_txt[1:]) if nivel_txt(g) < nivel_txt(f) and g != principal and f + 1 == g}
     nuevos = {}
     ultima = filas[-1]
     for i, f in enumerate(filas):
@@ -5256,6 +5285,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 lados["bottom"] = LINEA_BLOQUES
             if f in grupos_autor:
                 lados["bottom"] = LINEA_BLOQUES
+            if siguiente in cierres:
+                lados["bottom"] = LINEA_OSCURA
+            if f in cierres:
+                lados["top"] = LINEA_OSCURA
             if solo_lineas:
                 # Solo líneas (LATAM/Indicadores Macrofinancieros): sin fondos propios (los del autor en los datos, como
                 # los colores del mapa de calor, se quedan); entre filas, matiz 1 del color; entre bloques, el sólido
@@ -5269,6 +5302,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=relleno, borde=lados,
                                               letra=letra if letra else None)
     # Detalle
+    if cierres:
+        detalle.append("Línea oscura (blanco matiz 5) al cerrar cada grupo de conceptos sangrados, encima de "
+                       + ", ".join(f"«{texto(primera, f).strip()[:25]}»" for f in sorted(cierres))
+                       + marca([ref(primera, f) for f in sorted(cierres)]))
     if grupos_autor:
         detalle.append(f"Grupos que el autor separó con una línea más oscura, en #{linea_bloques_solida[1]} de lado a lado: "
                        "bajo " + ", ".join(f"«{texto(primera, f).strip()[:25]}»" for f in sorted(grupos_autor))
@@ -5743,7 +5780,7 @@ def letra_pequena(trabajo, pid=None, cuerpo=LETRA_PEQUENA):
             todo.update(cambios)
             detalle += det
         if LINEAS_Y_FONDOS in hechos:
-            cambios, det = por_tablas(base, todo, hoja, cuadro, lineas_y_fondos, pub_de(pid))
+            cambios, det = por_tablas(base, todo, hoja, cuadro, lineas_y_fondos, pub_cabecera(pub_de(pid), estado))
             todo.update(cambios)
             detalle += det
         # Las propuestas ya aplicadas (título en minúsculas…) se vuelven a aplicar; las del paso «Celdas» rehecho
