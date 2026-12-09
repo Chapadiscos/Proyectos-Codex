@@ -662,6 +662,26 @@ ingresos UEM»…), como los .ai. Con un solo nivel no va (IA 2.3_C1); el recuad
 publicados no la llevan. Además, en el paso 2 una fila va como mucho un nivel por debajo de su madre: los hermanos
 que el autor sangró desigual quedan iguales (IA 2.3_C1).
 
+**Líneas y letra de los recuadros, comparados con los .ai** (usuario, 2026-12-09, «comparación exhaustiva»):
+- IA y Memoria (`recuadro_cifras_lineas_blancas`): entre las filas de cifras, línea blanca (no llevan fondo, se ve el
+  de la página). LATAM: gris, como los del 2.º semestre (los del 1.º semestre, 4_C1 y 6_C1-3, iban en blanco y sin
+  línea oscura entre bloques: el estilo cambió entre semestres).
+- Primera columna (todos los recuadros): sin línea blanca encima de un concepto sin hijos cuya madre no es un subtotal
+  ni un título de bloque sin cifras; sí encima de una madre, de una fila sin sangría, de los hijos de un subtotal y del
+  primero bajo un título de bloque. Los cuadros normales publicados (IA 1.4, Memoria 3.1) llevan líneas blancas entre
+  todas las filas y grises entre cifras: no cambian.
+- Línea oscura (IA y Memoria): al cerrar un grupo encabezado por una fila con cifras, también con un solo nivel de
+  sangría (1.4_C2); tras un título de bloque sin cifras, no (2.3_C1); una fila oculta del autor en medio no cuenta.
+- TOTAL: en Light y siempre en blanco matiz 2 (no matiz 5); las cabezas de grupo sin sangría y las madres, en Light
+  (manda la negrita del autor solo en las demás); «España» no se destaca; tras TOTAL no va la línea entre bloques.
+- Herramientas: `herramientas/filas_recuadro_pdf.swift` (filas del PDF publicado por geometría: bandas, sangría por
+  píxeles, letra, fondo y líneas) y `herramientas/comparar_recuadros.py <carpeta de trabajos> <carpeta de PDF>
+  <nombres…>` (fila a fila contra el «… maquetado.xlsx» de la app). No leen bien los cuadros de texto (LATAM 1_C3,
+  2_C1) ni las regresiones de dos filas por coeficiente (IA 3.3), y en el Memoria 3.2 mezclan las dos mitades.
+- Pendiente de decidir: IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes internos» en la fila
+  del error: caso aislado), LATAM 1_C3 (textos arriba en la celda), textos corregidos en el publicado («(pp)»,
+  «Estados Unidos» por «EEUU», «Arabia Saudí»).
+
 ## Interfaz copiada de Gráficos (2026-12-09)
 
 - Tarjeta **«Retoques · Cambios en el cuadro»** debajo de Maquetar, con **Terminar** a su lado. De momento lleva

@@ -2851,7 +2851,7 @@ def paso2(trabajo, pid=None):
                                                                        z.read("xl/styles.xml").decode("utf-8")):
                 CUERPO_CELDA = float(pub_de(pid)["cuerpo_mapa_calor"])
             propuestas = []
-        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
+        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_cabecera(pub_de(pid), estado),
                                                 col_reticula_autor(trabajo, estado))
     finally:
         CUERPO_CELDA = anterior
@@ -3639,7 +3639,10 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     # 2026-11-17: así todos los Memoria publicados)
     filas_total = {f for f in range(fin_cab + 1, f2 + 1) if re.fullmatch(r'\s*total\s*', d(primera, f)["texto"], re.I)
                    and not d(primera, f)["texto"].startswith(" ")}
-    filas_suma |= filas_total
+    # (en los recuadros no: TOTAL va en Light, con la negrita que pusiera el autor; .ai de IA 1.4_C2, LATAM 6_C1, 6_C3)
+    recuadro_ = bool((pub or {}).get("_recuadro"))
+    if not recuadro_:
+        filas_suma |= filas_total
     # Filas madre: con datos y con filas más sangradas justo debajo («A entidades de crédito españolas» y sus
     # «Lideradas por…», publicado Memoria 3.1): su texto de la primera columna, en Roboto Medium (decisión del usuario)
     con_texto = [f for f in range(fin_cab + 1, f2 + 1) if d(primera, f)["texto"].strip()]
@@ -3647,16 +3650,25 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     # Medium; 1.5 y Memoria 3.2 y 4.2, madres sin sangría, en Light). Que sumen o no a sus hijas no decide
     madres = {f for f, g in zip(con_texto, con_texto[1:]) if nivel_fila(f) >= 1 and nivel_fila(g) > nivel_fila(f)
               and not RE_TOTAL.match(d(primera, f)["texto"])}
+    # En los recuadros, la madre no se pone en Medium: manda la negrita del autor (.ai IA 1.7_C1: «Impuestos sobre la
+    # renta y el patrimonio», «Prestaciones sociales», en Light)
+    if recuadro_:
+        madres = set()
 
     # Títulos de bloque (sin sangría, sin datos en las demás columnas, que no son TOTAL): en Light aunque el autor los
     # pusiera en negrita, como en un cuadro normal (publicados IA 1.3 y 1.4: Light con fondo blanco matiz 2; recuadro
     # IA 1.4_C1: «Cambio en el poder adquisitivo…», Light; decisión del usuario, 2026-12-09)
     titulos_ligeros = {f for f in con_texto if f not in filas_suma and not RE_TOTAL.match(d(primera, f)["texto"])
                        and nivel_fila(f) == 0 and not any(d(c, f)["texto"].strip() for c in range(primera + 1, c2 + 1))}
+    # En los recuadros, también las cabezas de grupo sin sangría con cifras («Reducción de impuestos energéticos» con sus
+    # medidas sangradas debajo, .ai IA 1.4_C2; «Total ingresos públicos», 1.7_C1; «Union Europea», LATAM 6_C3)
+    if (pub or {}).get("_recuadro"):
+        titulos_ligeros |= {f for f, g in zip(con_texto, con_texto[1:]) if nivel_fila(f) == 0 and nivel_fila(g) > 0
+                            and f not in filas_total}
 
     def medir_de(c, f):
         """La medida de la variante que llevará la celda: Roboto Medium si el autor la puso en negrita."""
-        if c == primera and f in titulos_ligeros:
+        if c == primera and (f in titulos_ligeros or (recuadro_ and f in filas_total)):
             return medir
         return medir_medium if f in filas_suma or (c == primera and f in madres) or es_negrita(estilos.fuente_de(d(c, f)["s"])) else medir
     palabra = lambda t, m=medir: max([m(w, CUERPO_CELDA) for w in re.split(r"[ \n]+", t) if w] or [0])
@@ -4586,7 +4598,8 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 nuevos_s[(c, f)] = estilos.nuevo(x["s"], {"horizontal": "left", "vertical": "top", "wrapText": "1"},
                                                  cuerpo=UNIDADES_PT)
                 continue
-            ligera = c == primera and f in titulos_ligeros
+            # (en los recuadros, «TOTAL» también en Light: .ai IA 1.4_C2, LATAM 1_C2, 6_C1, 6_C3)
+            ligera = c == primera and (f in titulos_ligeros or (recuadro_ and f in filas_total))
             nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=LIGERA if ligera else (f in filas_suma or (c == primera and f in madres)))
     negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()
                 and not (c == primera and f in titulos_ligeros)]
@@ -5149,7 +5162,8 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     bloques = [f for f in filas if texto(primera, f).strip() and not sangrada(f) and sin_datos(f) and f not in totales]
     # «España» en una lista de provincias o países (sin sangría y con datos): toda la fila destacada en blanco matiz 2
     # (publicados 2.7 y 2.9, Ejemplos 2.3; en el 1.4 es un concepto sangrado de un bloque y no se destaca)
-    destacadas = [f for f in filas if re.fullmatch(r'\s*(España|Spain)\s*', texto(primera, f)) and not sangrada(f)
+    # (en los recuadros no se destaca: .ai LATAM 1_C1)
+    destacadas = [f for f in filas if not (pub or {}).get("_recuadro") and re.fullmatch(r'\s*(España|Spain)\s*', texto(primera, f)) and not sangrada(f)
                   and not sin_datos(f) and f not in totales]
     # Columna TOTAL: la de datos cuya cabecera dice «TOTAL»
     col_total = next((c for c in datos_cols if any(texto(c, f).strip().upper() == "TOTAL" for f in range(f1, fin_cab + 1))), None)
@@ -5194,7 +5208,8 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         if comunes:
             habitual = comunes.most_common(1)[0][0]
             grupos_autor = {f for f, v in luces.items() if v is not None and v < habitual - 0.2}
-    fondo_total = BLANCO_MATIZ_5 if usa_matiz_2 else BLANCO_MATIZ_2
+    # (en los recuadros, TOTAL siempre en blanco matiz 2: .ai IA 1.4_C2, LATAM 6_C3 con subtotal también en gris claro)
+    fondo_total = BLANCO_MATIZ_5 if usa_matiz_2 and not (pub or {}).get("_recuadro") else BLANCO_MATIZ_2
     letra_total = BLANCO if fondo_total == BLANCO_MATIZ_5 else None
 
     separaciones = {c for c in datos_cols if ancho_col(c) < COLUMNA_ESTRECHA
@@ -5208,9 +5223,9 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     errores = [f for f in filas[1:] if es_error(f) and texto(primera, f - 1).strip() and not sin_datos(f - 1)]
     coeficientes = {f - 1 for f in errores}
     estadisticos = next((f for f in filas if RE_ESTADISTICOS.match(texto(primera, f)) and f > min(errores)), None) if errores else None
-    # Cierre de apartados: en un cuadro con dos o más niveles de sangría, línea oscura encima de la fila donde la
-    # sangría baja (acaba un grupo de conceptos sangrados: «Decil 1» tras «Resto…», recuadros IA 1.4_C1 y 1.7_C1;
-    # con un solo nivel no va, IA 2.3_C1). Solo en los recuadros de IA y Memoria (`recuadro_linea_cierre`): el
+    # Cierre de apartados: línea oscura encima de la fila donde la sangría baja, si el grupo que acaba lo encabeza
+    # una fila con cifras («Decil 1» tras «Resto…», recuadros IA 1.4_C1, 1.4_C2 y 1.7_C1; tras un título de bloque
+    # sin cifras no va, IA 2.3_C1). Solo en los recuadros de IA y Memoria (`recuadro_linea_cierre`): el
     # publicado normal Memoria 3.1 y el recuadro LATAM 6_C2 no la llevan.
     # Petición del usuario, 2026-12-09
     def nivel_txt(f):
@@ -5218,8 +5233,40 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         return (len(t) - len(t.lstrip(" "))) // 4
     con_txt = [f for f in filas if texto(primera, f).strip()]
     cierres = set()
-    if (pub or {}).get("_recuadro") and (pub or {}).get("recuadro_linea_cierre") and not solo_lineas and not apartados and any(nivel_txt(f) >= 2 for f in con_txt):
-        cierres = {g for f, g in zip(con_txt, con_txt[1:]) if nivel_txt(g) < nivel_txt(f) and g != principal and f + 1 == g}
+    sig_visible = {}
+    if (pub or {}).get("_recuadro") and (pub or {}).get("recuadro_linea_cierre") and not solo_lineas and not apartados:
+        ocultas_h = {int(x) for x in re.findall(r'<row\b[^>]*?\br="(\d+)"[^>]*?\bhidden="1"', hoja_xml)}
+        ocultas_h |= {int(x) for x in re.findall(r'<row\b[^>]*?\bhidden="1"[^>]*?\br="(\d+)"', hoja_xml)}
+        visibles = [f for f in filas if f not in ocultas_h]
+        seguidas = {(a, b) for a, b in zip(visibles, visibles[1:])}
+        sig_visible = dict(seguidas)
+        for k, (f, g) in enumerate(zip(con_txt, con_txt[1:])):
+            # (seguidas entre las filas visibles: una fila oculta del autor en medio no cuenta, .ai IA 1.4_C2)
+            if nivel_txt(g) >= nivel_txt(f) or g == principal or (f, g) not in seguidas:
+                continue
+            # la cabeza del grupo que se cierra: la anterior más cercana con menos sangría que f; si es un título de
+            # bloque sin cifras, no hay línea (.ai IA 2.3_C1); si es una fila con cifras, sí (IA 1.4_C2, un solo nivel)
+            cabeza = next((h for h in reversed(con_txt[:k + 1]) if nivel_txt(h) < nivel_txt(f)), None)
+            if cabeza is not None and not sin_datos(cabeza):
+                cierres.add(g)
+    # Recuadros (los .ai de IA 1.4_C1, 1.7_C1, 2.3_C1 y LATAM 6_C2; petición del usuario, 2026-12-09): entre las filas
+    # de cifras, línea blanca (no gris: no llevan fondo y se ve el de la página); en la primera columna, sin línea
+    # blanca encima de un concepto sin hijos cuya madre no es un subtotal («Debido a medidas…» bajo «Total de
+    # hogares», «Primarios» bajo «Bienes»); sí encima de una madre («Manufacturas»), de una fila sin sangría y de los
+    # hijos de un subtotal («Cotizaciones sociales» bajo «Total ingresos públicos»)
+    recuadro_lineas = bool((pub or {}).get("_recuadro")) and not solo_lineas
+    sin_blanca = set()
+    if recuadro_lineas:
+        pos = {f: k for k, f in enumerate(con_txt)}
+        for k, g in enumerate(con_txt):
+            if k == 0 or nivel_txt(g) == 0:
+                continue
+            tiene_hijos = k + 1 < len(con_txt) and nivel_txt(con_txt[k + 1]) > nivel_txt(g)
+            madre = next((h for h in reversed(con_txt[:k]) if nivel_txt(h) < nivel_txt(g)), None)
+            # bajo un título de bloque sin cifras, la línea se queda (.ai IA 2.3_C1)
+            if not tiene_hijos and madre is not None and madre not in totales and not (con_txt[k - 1] == madre and sin_datos(madre)):
+                sin_blanca.add(g)
+    linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS
     nuevos = {}
     ultima = filas[-1]
     for i, f in enumerate(filas):
@@ -5239,7 +5286,7 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             # Línea de debajo: entre filas, gris claro; la última fila, sin línea. Encima de la fila TOTAL no va línea
             # oscura sino blanca (decisión del usuario, 2026-11-17, publicado Memoria 3.1; antes iba oscura)
             if siguiente is not None and siguiente != principal:
-                lados["bottom"] = LINEA_FILAS
+                lados["bottom"] = linea_filas
             if f == principal and i > 0:
                 lados["top"] = ("thin", BLANCO)
             if f in coeficientes:
@@ -5266,6 +5313,8 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                     lados["bottom"] = ("thin", BLANCO)
                 elif mismo_grupo:
                     lados.pop("bottom", None)
+                if siguiente in sin_blanca:
+                    lados.pop("bottom", None)
                 if (apartados or sin_fondo_bloque) and f in bloques:
                     relleno = BLANCO_MATIZ_1
             # Columna TOTAL: sin fondo; su cabecera va en el color de la publicación, así que ni gris ni mayúsculas
@@ -5281,11 +5330,11 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             if apartados and siguiente in bloques:
                 lados["bottom"] = LINEA_OSCURA
             # Línea más oscura entre grupos, de lado a lado (petición del usuario, 2026-11-20, como el publicado 05)
-            if linea_bloques and siguiente in bloques:
-                lados["bottom"] = LINEA_BLOQUES
+            if linea_bloques and siguiente in bloques and not (f == principal and (pub or {}).get("_recuadro")):
+                lados["bottom"] = LINEA_BLOQUES   # (tras TOTAL, en los recuadros, no: .ai LATAM 1_C2)
             if f in grupos_autor:
                 lados["bottom"] = LINEA_BLOQUES
-            if siguiente in cierres:
+            if siguiente in cierres or sig_visible.get(f) in cierres:
                 lados["bottom"] = LINEA_OSCURA
             if f in cierres:
                 lados["top"] = LINEA_OSCURA
@@ -5302,6 +5351,12 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=relleno, borde=lados,
                                               letra=letra if letra else None)
     # Detalle
+    if recuadro_lineas:
+        detalle.append(("Recuadro: líneas blancas entre las filas de cifras (sin fondo, como en los .ai)" if linea_filas[1] == BLANCO
+                        else "Recuadro: líneas grises entre las filas de cifras, como en los .ai")
+                       + ("; primera columna sin línea blanca dentro de cada apartado, encima de "
+                          + ", ".join(f"«{texto(primera, f).strip()[:20]}»" for f in sorted(sin_blanca)[:8])
+                          + ("…" if len(sin_blanca) > 8 else "") if sin_blanca else ""))
     if cierres:
         detalle.append("Línea oscura (blanco matiz 5) al cerrar cada grupo de conceptos sangrados, encima de "
                        + ", ".join(f"«{texto(primera, f).strip()[:25]}»" for f in sorted(cierres))
@@ -5314,7 +5369,7 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         detalle.append(f"Solo líneas (como los publicados de {pub.get('nombre', 'la publicación')}): entre filas, matiz 1 "
                        f"{linea_rosa[1]}, también en la primera columna, que va sin fondo; la última fila, sin línea"
                        + (f"; entre grupos, #{linea_bloques_solida[1]}" if linea_bloques else ""))
-    else:
+    elif not recuadro_lineas:
         detalle.append("Líneas horizontales finas entre filas en blanco matiz 2 (#D9D9D9); la última fila, sin línea")
         detalle.append("Primera columna: fondo blanco matiz 1 (#F2F2F2) con líneas blancas entre todas las filas")
     if apartados:
@@ -5772,7 +5827,7 @@ def letra_pequena(trabajo, pid=None, cuerpo=LETRA_PEQUENA):
     CUERPO_CELDA = cuerpo
     try:
         propuestas = []
-        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_de(pid),
+        cambios, detalle, cuadro = celdas_todas(base, hoja, estado.get("idioma", "es"), propuestas, pub_cabecera(pub_de(pid), estado),
                                                 col_reticula_autor(trabajo, estado))
         todo = dict(cambios)
         if CABECERAS in hechos:
