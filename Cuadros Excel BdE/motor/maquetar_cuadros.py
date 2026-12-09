@@ -1754,6 +1754,13 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
                 partes[k] = ""
                 continue
             if "<xdr:cxnSp" in a or 'prst="line"' in a:
+                # Sin trazo (<a:ln> con <a:noFill/>): no se ve ni se puede señalar en Excel; se borra (IA 1.7_C1
+                # «Line 1026»; petición del usuario, 2026-12-09)
+                if re.search(r'<a:ln\b[^>]*>\s*<a:noFill/>', a):
+                    detalle.append(f"Aviso: línea invisible dibujada por el autor (forma «{nombre_forma(a)}», sin trazo), "
+                                   f"borrada")
+                    partes[k] = ""
+                    continue
                 detalle.append(f"Aviso: línea dibujada por el autor (forma «{nombre_forma(a)}»), sin tocar: bórrala si "
                                f"sobra" + marca(forma=nombre_forma(a)))
                 continue
