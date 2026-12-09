@@ -492,6 +492,14 @@ def es_reticula(ancla):
     return cuerpo.lstrip().find("<xdr:grpSp>") >= 0 and ancla.count('prst="line"') >= 40
 
 
+def es_dibujo(ancla):
+    """Un dibujo hecho con formas agrupadas (el mapa por provincias del Rec_IA2025_3.3_G1): un grupo de 20 formas o
+    más, sin gráficos, que no es la retícula. Es un panel más, con su título de panel encima, sin tocar por dentro."""
+    primero = re.search(r'<xdr:(sp|grpSp|graphicFrame|cxnSp|pic)\b', ancla)
+    return (bool(primero) and primero.group(1) == "grpSp" and "<c:chart " not in ancla and not es_reticula(ancla)
+            and ancla.count("<xdr:sp>") + ancla.count("<xdr:sp ") >= 20)
+
+
 def fuera_de_reticula(partes, caja):
     """Gráficos que el autor dejó fuera de la página: empiezan a la derecha de la retícula o debajo de ella (LATAM 8:
     tres gráficos de sobra muy por debajo; petición del usuario, 2026-12-02). Devuelve una función ancla → bool;
@@ -1491,6 +1499,10 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret, recuadro=False):
     if tipos and any(ANCLA.fullmatch(a) and "<xdr:txBody>" in a and RE_GRAFICO.match(texto_forma(a)) for a in partes):
         alto_pastilla += max(caja(partes[i])[1] + caja(partes[i])[3] for i in tipos)
     for i, a in enumerate(partes):
+        if (i not in tipos and ANCLA.fullmatch(a) and es_dibujo(a) and caja(a)[0] < ancho_ret
+                and min(caja(a)[2:]) >= 25 * 36000):
+            tipos[i] = ("dibujo", None)
+            continue
         if (i in tipos or not ANCLA.fullmatch(a) or es_reticula(a) or es_pastilla(a) or "<c:chart " in a
                 or "<xdr:txBody>" not in a or not texto_forma(a).strip()):
             continue
@@ -1600,6 +1612,36 @@ def cont_al_titulo(partes, tipos, idioma="es"):
             fin = ("(cont.)" if idioma != "en" else "(cont'd)") if escrito.lower().startswith("(cont") else escrito
             partes[k_t] = partes[k_t][:u.start(1)] + u.group(1).rstrip() + " " + html.escape(fin, quote=False) + partes[k_t][u.end(1):]
     return partes, f"Aviso: «{escrito}» quitado del número del gráfico y puesto al final del título"
+
+
+def separar_panel_del_titulo(partes, caja):
+    """«Chart 1⏎título⏎⏎1.a  título del panel» en un solo cuadro (RecIng_IA2025_3.3_G1; en español, «1.a» va en el
+    suyo): el título de panel, desde su párrafo, a su propio cuadro, debajo. Devuelve (partes, texto del panel o None)."""
+    for i, a in enumerate(partes):
+        if not ANCLA.fullmatch(a) or "<xdr:txBody>" not in a or "<c:chart " in a:
+            continue
+        cuerpo = re.search(r'<xdr:txBody>.*?</xdr:txBody>', a, re.S).group(0)
+        parrafos = re.findall(r'<a:p>.*?</a:p>|<a:p/>', cuerpo, re.S)
+        llenos = [k for k, q in enumerate(parrafos) if texto_forma(q).strip()]
+        if len(llenos) < 3 or not RE_GRAFICO.match(texto_forma(parrafos[llenos[0]])):
+            continue
+        k = next((k for k in llenos[2:] if RE_PANEL.match(html.unescape(texto_forma(parrafos[k])))), None)
+        if k is None:
+            continue
+        inicio = cuerpo.index(parrafos[0])
+        cabeza, cola = cuerpo[:inicio], cuerpo[inicio + len("".join(parrafos)):]
+        antes = parrafos[:max(j for j in llenos if j < k) + 1]
+        arriba = a.replace(cuerpo, cabeza + "".join(antes) + cola)
+        panel = a.replace(cuerpo, cabeza + "".join(parrafos[k:]) + cola)
+        x, y, w, h = caja(a)
+        linea = round(8 * INTERLINEA * EMU_PT)
+        alto_arriba = min(h, len(antes) * linea + 2 * 36000)
+        arriba = colocar(arriba, x, y, w, alto_arriba)
+        panel = colocar(panel, x, y + alto_arriba, w, max(6 * 36000, h - alto_arriba))
+        sig = max(int(n) for n in re.findall(r'<xdr:cNvPr\s+id="(\d+)"', "".join(partes))) + 1
+        panel, _ = renumerar(sin_vinculo(panel), sig, nombre_forma(a) + " (título de panel)")
+        return partes[:i] + [arriba, panel] + partes[i + 1:], html.unescape(texto_forma(parrafos[k])).strip()[:40]
+    return partes, None
 
 
 def grafico_y_titulo_con_panel(partes):
@@ -1716,6 +1758,11 @@ def textos(z, estado, autor=False):
                               if ANCLA.fullmatch(a) and "<xdr:txBody>" in a)
     # (recuadros: «Gráfico N⏎título» es el título de cada gráfico, no el «Gráfico NN» y el título de la plantilla)
     separado = None
+    if recuadro:
+        partes, panel_aparte = separar_panel_del_titulo(partes, caja)
+        if panel_aparte:
+            detalle.append(f"Aviso: el título de panel «⟪{panel_aparte}⟫» iba en el mismo cuadro que «Gráfico N» y el título: "
+                           "separado en su propio cuadro")
     if not recuadro or grafico_y_titulo_con_panel(partes):
         partes, separado = separar_grafico_y_titulo(partes, caja, alto_pastilla)
     if isinstance(separado, tuple):
@@ -1762,6 +1809,9 @@ def textos(z, estado, autor=False):
             detalle.append(f"Sin tocar, fuera de la retícula: «{corto}»")
         elif tipo == "cabecera":
             detalle.append(f"Cabecera del recuadro, sin tocar (referencia, como en los TERMINADOS): «{corto}»")
+        elif tipo == "dibujo":
+            detalle.append(f"Dibujo del autor (formas agrupadas: «{nombre_forma(a)}»), sin tocar: es un panel más, con su "
+                           "título de panel encima")
         elif tipo == "grafico":
             hechos.add("grafico")
             a = con_marco(a, marco_grafico, filas)
@@ -2601,6 +2651,7 @@ FILAS_PANEL, FILAS_MIN_TRAZADO = 9, 7
 # categorías y lo de debajo de la línea de base): medido en Excel con el 2.6, el panel quedaba 5,1 pt corto.
 LETRA_ARRIBA, LETRA_ABAJO = 1.7, 3.4
 LETRA_VISIBLE = LETRA_ARRIBA + LETRA_ABAJO
+DIBUJO_BAJO_TITULO = 3 * MM   # del final del título de panel al dibujo del autor (el mapa del Rec_IA2025_3.3_G1)
 TITULO_PANEL_A_GRAFICO = 7.377 * MM   # del final del título de panel al gráfico (Illus, título de 1 línea)
 TITULO_PANEL_A_TARTA = 6.5 * MM      # del final del título de panel a lo alto de un anillo sin unidades (.ai de LATAM 1)
 ETIQUETAS_A_SIGUIENTE = 3 * MM      # de lo más bajo de las etiquetas de la tarta al título del panel siguiente
@@ -4135,6 +4186,17 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                                f"{fondo_cab / MM:.1f} mm".replace(".", ","))
                 fondo_pastilla, crece = fondo_cab, 0.0
 
+        # Los dibujos del autor (formas agrupadas: el mapa del Rec_IA2025_3.3_G1) son un panel más, en su sitio en el
+        # orden de arriba abajo: con su título de panel (el de justo encima, sin gráficos en medio), que no es de un
+        # gráfico (antes «1.a» se iba al gráfico de barras del «1.b» y el mapa contaba como título)
+        dibujos = sorted((caja(partes[i])[1], i) for i, (t, _) in tipos.items() if t == "dibujo")
+        titulo_dibujo = {}
+        for yd, idb in dibujos:
+            encima = [(y, i) for y, i in titulos_panel if yd - 30 * 36000 <= y < yd
+                      and not any(y < caja(partes[ig])[1] < yd for _, ig, _ in graficos)]
+            if encima:
+                titulo_dibujo[idb] = max(encima)[1]
+                titulos_panel.remove(max(encima))
         # Cada título de panel va con el gráfico que empieza más cerca de él (el autor a veces lo pone encima
         # del marco del gráfico, unos milímetros por debajo de su borde)
         de_panel = {}
@@ -4240,8 +4302,46 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                                f"separadas {SEPARACION_COMPUESTO / 36000:.1f} mm; leyenda común en la columna 2".replace(".", ",", 1))
         else:
             orden = [(n, ig, rid, None, None) for n, (_, ig, rid) in enumerate(graficos, 1)]
+        x_dib, ancho_dib = completo if lado else (x1, ancho_util)
+        y_autor = {ig: caja(partes[ig])[1] for _, ig, _ in graficos}
+        pendientes_d, filas_tras_dibujo = list(dibujos), set()
+
+        def colocar_dibujo(idb, arriba):
+            """El dibujo con su título de panel desde `arriba` (pt), a lo ancho y centrado; devuelve dónde acaba."""
+            it_d = titulo_dibujo.get(idb)
+            texto_d = ""
+            if it_d is not None:
+                a_d = partes[it_d]
+                l_d, t_d, r_d, b_d = margenes(a_d)
+                lineas_d = max(1, lineas_parrafos(textos_lineas(a_d), ancho_dib / EMU_PT, 8, medir))
+                partes[it_d] = colocar(a_d, x_dib - l_d, round(arriba * EMU_PT) - t_d, ancho_dib + l_d + r_d,
+                                       t_d + b_d + round(lineas_d * INTERLINEA_TITULO_PANEL * EMU_PT))
+                texto_d = f" con su título «{recortar(texto_forma(a_d))}» a {arriba / MM:.1f}".replace(".", ",") + " mm;"
+                arriba += lineas_d * INTERLINEA_TITULO_PANEL + DIBUJO_BAJO_TITULO
+            _, _, wd, hd = caja(partes[idb])
+            esc = min(1, ancho_dib / wd)
+            wd, hd = round(wd * esc), round(hd * esc)
+            partes[idb] = colocar(partes[idb], x_dib + (ancho_dib - wd) // 2, round(arriba * EMU_PT), wd, hd)
+            detalle.append(f"Dibujo «{nombre_forma(partes[idb])}» (formas agrupadas), como un panel más:{texto_d} el "
+                           f"dibujo a {arriba / MM:.1f} mm, centrado".replace(".", ",")
+                           + (f", reducido al {esc * 100:.0f} % para que quepa" if esc < 1 else ", a su tamaño"))
+            return arriba + hd / EMU_PT
+
         for n, ig, rid, fila_k, col_j in orden:
-            es_primero = (n == 1) if fila_k is None else (fila_k == 0)
+            es_primero = (n == 1) if fila_k is None else (fila_k == 0 and fila_k not in filas_tras_dibujo)
+            antes_d = [d for d in pendientes_d if d[0] < y_autor[ig]] if col_j in (None, 0) else []
+            if antes_d:
+                f_d = fondo if fila_k is None else fondo_filas.get(fila_k - 1)
+                for d in antes_d:
+                    f_d = colocar_dibujo(d[1], fondo_pastilla + crece + PASTILLA_A_TITULO_PANEL if es_primero
+                                         else f_d + ENTRE_PANELES)
+                    pendientes_d.remove(d)
+                    es_primero = False
+                if fila_k is None:
+                    fondo = f_d
+                else:
+                    fondo_filas[fila_k - 1] = f_d
+                    filas_tras_dibujo.add(fila_k)
             modo_ley, extra_ley = None, 0
             if fila_k is not None:
                 # Lado a lado: el panel en su columna (como si fuera la columna 1) y la fila empieza donde acabó la
@@ -4897,6 +4997,11 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                                f"{lineas_cat} línea{'s' if lineas_cat > 1 else ''}: comprueba si es mejor dejarlas a 7 pt "
                                "giradas en vertical".replace(".", ","))
 
+        for d in pendientes_d:
+            # (los dibujos de debajo del último panel)
+            fondo = colocar_dibujo(d[1], fondo + ENTRE_PANELES)
+            if lado:
+                fondo_filas[len(filas_l) + len(fondo_filas)] = fondo
         if lado:
             # FUENTES, a lo ancho de las dos columnas, debajo de la última fila
             x1, ancho_util = completo
@@ -12140,6 +12245,30 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 detalle.append(f"«{recortar(t['texto'])}» (en un cuadro), en el sitio de «{recortar(suyos[g_m]['texto'])}» y "
                                f"«{recortar(suyos[t_m]['texto'])}» del otro idioma (en dos)")
                 break
+        # Al revés: «Chart N» y el título en dos cuadros aquí y «Gráfico N⏎título» en uno en el modelo
+        # (RecIng_IA2025_3.3_G1): «Chart N» en la primera línea de ese cuadro y el título, una línea más abajo
+        if traduccion:
+            g_mios = [a for a, t in enumerate(mios) if t["donde"] == "hoja" and a not in cabecera_mia
+                      and RE_GRAFICO.match(t["texto"]) and len([l for l in html.unescape(t["texto"]).split("\n") if l.strip()]) == 1]
+            c_suyos = [b for b, u in enumerate(suyos) if u["donde"] == "hoja" and numero_titulo_grafico(u["texto"])]
+            if len(g_mios) == 1 and len(c_suyos) == 1:
+                g_a, c_b = g_mios[0], c_suyos[0]
+                xg, yg, wg, hg = mios[g_a]["caja"]
+                debajo = [a for a, t in enumerate(mios) if a != g_a and t["donde"] == "hoja"
+                          and yg < t["caja"][1] <= yg + hg + 3 * 36000
+                          and not RE_ROTULO_PANEL.match(html.unescape(t["texto"]))]
+                if debajo:
+                    t_a = min(debajo, key=lambda a: mios[a]["caja"][1])
+                    pares_t = [(a2, b2) for a2, b2 in pares_t if a2 not in (g_a, t_a) and b2 != c_b]
+                    pares_t += [(g_a, c_b), (t_a, c_b)]
+                    destino = {a2: suyos[b2]["caja"] for a2, b2 in pares_t}
+                    sz = re.search(r'<a:(?:rPr|defRPr)\b[^>]*\bsz="(\d+)"', el["partes"][suyos[c_b]["i"]])
+                    linea = round((int(sz.group(1)) / 100 if sz else 8) * INTERLINEA * EMU_PT)
+                    x, y, w, h = suyos[c_b]["caja"]
+                    destino[g_a] = (x, y, w, mios[g_a]["caja"][3])
+                    destino[t_a] = (x, y + linea, w, max(h - linea, mios[t_a]["caja"][3]))
+                    detalle.append(f"«{recortar(mios[g_a]['texto'])}» y el título (en dos cuadros), en el sitio de "
+                                   f"«{recortar(suyos[c_b]['texto'])}» del otro idioma (en uno): el título, una línea más abajo")
         # «Recuadro N» y el título en una sola caja en el modelo y en dos aquí (G4 del recuadro 4 de Economía
         # Latinoamericana: «Box 4» se quedaba en su sitio y el título, en el de la caja del modelo, encima): «Box N»
         # en la primera línea del modelo y el título una línea más abajo
