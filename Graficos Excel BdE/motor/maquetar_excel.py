@@ -49,6 +49,11 @@ ARCHIVO_CONFIG = MOTOR / "publicaciones.json"
 CONFIG = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8"))
 
 HOJA_GRAFICO = "Gráfico"
+# El número del gráfico del archivo con el que se trabaja («_G2» → 2): en un libro con varias hojas de gráficos
+# («GRÁFICO 1», «GRÁFICO 2»… o «CHART 2»; los recuadros del cap. 3 del IA), la del gráfico es la de ese número, también
+# en el libro modelo de «Igualar»; lo fija main con el archivo de la orden
+NUMERO_HOJA = None
+RE_NUMERO_HOJA = re.compile(r'(\d+)\s*$')
 # Paletas de colores (temas) que Excel tiene instaladas
 CARPETA_PALETAS = Path.home() / "Library/Group Containers/UBF8T346G9.Office/User Content.localized/Themes.localized/Theme Colors"
 CLAVES_PALETA = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"]
@@ -2476,14 +2481,25 @@ def hoja_de(z, nombre):
         return rels(z, "xl/workbook.xml")[m.group(1)][1]
     if nombre == HOJA_GRAFICO:
         # Hay autores que la llaman de otra forma («G1» y «D1» para los datos): la primera hoja visible con gráficos
+        # y, si hay varias y el archivo lleva número de gráfico («_G2»), la que acaba en ese número («GRÁFICO 2»,
+        # «CHART 2»: libros con todos los gráficos del recuadro, Rec_IA2025_3.1_G1-3 y sus traducciones por separado)
         relaciones = rels(z, "xl/workbook.xml")
+        con_graficos = []
         for h in re.findall(r'<sheet\b[^>]*/>', wb):
             if re.search(r'\bstate="(?:hidden|veryHidden)"', h):
                 continue
             hoja = relaciones[re.search(r'\br:id="([^"]+)"', h).group(1)][1]
             for tipo, dibujo in rels(z, hoja).values():
                 if tipo.endswith("/drawing") and any(t.endswith("/chart") for t, _ in rels(z, dibujo).values()):
-                    return hoja
+                    con_graficos.append((html.unescape(re.search(r'\bname="([^"]*)"', h).group(1)), hoja))
+                    break
+        if len(con_graficos) > 1 and NUMERO_HOJA:
+            del_numero = [hoja for n, hoja in con_graficos
+                          if RE_NUMERO_HOJA.search(n) and int(RE_NUMERO_HOJA.search(n).group(1)) == int(NUMERO_HOJA)]
+            if del_numero:
+                return del_numero[0]
+        if con_graficos:
+            return con_graficos[0][1]
         if m:
             return rels(z, "xl/workbook.xml")[m.group(1)][1]
     raise Fallo(f"No hay hoja «{nombre}»")
@@ -12580,15 +12596,43 @@ def igualar_traduccion(trabajo, pid=None, ruta_modelo=None):
     return igualar_modelo(trabajo, pid, ruta_modelo, traduccion=True)
 
 
+def numero_hoja_de(args):
+    """El número de gráfico del archivo de la orden («…_G2.xlsx» → "2"): el del original del trabajo o, al empezar,
+    el del archivo. None si no lo lleva («_G1-3»: el libro con todos)."""
+    if len(args) < 2 or not str(args[1]).lower().endswith((".xlsx", ".xlsm")):
+        return None
+    try:
+        origen = leer_estado(args[1]).get("origen") or args[1]
+    except (Fallo, OSError, ValueError):
+        origen = args[1]
+    m = re.search(r'_G(\d+)(?![\d-])', Path(origen).stem)
+    return m.group(1) if m else None
+
+
+def nombre_hoja_grafico(ruta):
+    """El nombre de la hoja del gráfico del libro (la que usan los pasos)."""
+    try:
+        with zipfile.ZipFile(ruta) as z:
+            destino = hoja_de(z, HOJA_GRAFICO)
+            return next((n for n, r in hojas_libro(z) if r == destino), None)
+    except (Fallo, OSError, zipfile.BadZipFile, KeyError):
+        return None
+
+
 def main(args):
     ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t), **latam_de(leer_estado(t))}, "ir": ir, "paneles": paneles, "recuadro": recuadro, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "igualar_modelo": igualar_modelo, "igualar_traduccion": igualar_traduccion, "sin_eje_vertical": sin_eje_vertical, "lineas_de_1_pt": lineas_de_1_pt, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
                "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas, "series": series, "retocar": retocar}
     if not args or args[0] not in ordenes:
         print(__doc__, file=sys.stderr)
         return 2
+    global NUMERO_HOJA
+    NUMERO_HOJA = numero_hoja_de(args)
     try:
         res = ordenes[args[0]](*args[1:])
         res["publicaciones"] = CONFIG["publicaciones"]
+        if res.get("trabajo") and Path(res["trabajo"]).exists():
+            # La hoja del gráfico, para que la app la enseñe y la exporte (no siempre es la primera con gráficos)
+            res["hoja_grafico"] = nombre_hoja_grafico(res["trabajo"])
         if args[0] in ("empezar", "estado", "ir", "reiniciar", "paneles", "recuadro") or args[0].startswith("paso"):
             res["reticula_pt"] = medidas_reticula()
         # El modelo del gráfico (mismo número de otro país, ya terminado), para que la app avise de igualarlo
