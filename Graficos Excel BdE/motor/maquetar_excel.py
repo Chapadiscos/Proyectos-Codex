@@ -12022,6 +12022,33 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                     detalle.append(f"Aviso: «{recortar(mios[a_]['texto'])}» está en el sitio del «{rb.group(1)}» del "
                                    f"otro idioma: ¿número de panel equivocado del autor?")
         destino = {a: suyos[b]["caja"] for a, b in pares_t}
+        # «Chart N⏎título» en un cuadro aquí y «Gráfico N» y el título en dos en el modelo (RecIng_IA2025_3.1_G4): el
+        # cuadro, en el sitio de los dos juntos (con el tamaño del título solo, el título inglés se cortaba)
+        cubiertos = set()
+        if traduccion:
+            for a, t in enumerate(mios):
+                lineas_t = [q for q in html.unescape(t["texto"]).split("\n") if q.strip()]
+                if (t["donde"] != "hoja" or a in cabecera_mia or len(lineas_t) < 2 or not RE_GRAFICO.match(lineas_t[0])):
+                    continue
+                g_m = next((b for b, u in enumerate(suyos) if u["donde"] == "hoja" and RE_GRAFICO.match(u["texto"])), None)
+                if g_m is None:
+                    break
+                xg, yg, wg, hg = suyos[g_m]["caja"]
+                debajo = [b for b, u in enumerate(suyos) if b != g_m and u["donde"] == "hoja"
+                          and yg < u["caja"][1] <= yg + hg + 3 * 36000 and abs(u["caja"][0] - xg) < 5 * 36000
+                          and not RE_ROTULO_PANEL.match(html.unescape(u["texto"]))]
+                if not debajo:
+                    break
+                t_m = min(debajo, key=lambda b: suyos[b]["caja"][1])
+                xt, yt, wt, ht = suyos[t_m]["caja"]
+                pares_t = [(a2, b2) for a2, b2 in pares_t if a2 != a and b2 not in (g_m, t_m)]
+                pares_t.append((a, g_m))
+                destino = {a2: suyos[b2]["caja"] for a2, b2 in pares_t}
+                destino[a] = (min(xg, xt), yg, max(xg + wg, xt + wt) - min(xg, xt), yt + ht - yg)
+                cubiertos.add(t_m)
+                detalle.append(f"«{recortar(t['texto'])}» (en un cuadro), en el sitio de «{recortar(suyos[g_m]['texto'])}» y "
+                               f"«{recortar(suyos[t_m]['texto'])}» del otro idioma (en dos)")
+                break
         # «Recuadro N» y el título en una sola caja en el modelo y en dos aquí (G4 del recuadro 4 de Economía
         # Latinoamericana: «Box 4» se quedaba en su sitio y el título, en el de la caja del modelo, encima): «Box N»
         # en la primera línea del modelo y el título una línea más abajo
@@ -12219,7 +12246,7 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 x, y, w, h = f["caja"]
                 partes[f["i"]] = colocar(partes[f["i"]], round(x + dx), round(y + dy), w, h)
                 movidos += 1
-        for b in sorted(set(range(len(suyos))) - {b for _, b in pares_t}):
+        for b in sorted(set(range(len(suyos))) - {b for _, b in pares_t} - cubiertos):
             detalle.append(f"Aviso: el modelo tiene «{recortar(suyos[b]['texto'])}» y este no")
         for i, (x, y, w, h) in nuevas_cajas.items():
             partes[i] = colocar(partes[i], round(x), round(y), round(w), round(h))
