@@ -5450,6 +5450,14 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno="", borde={})
                 continue
             lados, relleno, letra = {}, None, None
+            # Recuadros: las celdas de datos van sin fondo (se ve el de la página); el relleno blanco del autor sobra
+            # (IA 3.2_C1, fila 7 en blanco; petición del usuario, 2026-12-10)
+            if recuadro_lineas and c != primera:
+                fid = re.search(r'\bfillId="(\d+)"', estilos.xf(estilo(c, f)))
+                todos_r = estilos.rellenos + estilos.nuevos_rellenos
+                rel = todos_r[int(fid.group(1))] if fid and int(fid.group(1)) < len(todos_r) else ""
+                if re.search(r'<fgColor (?:theme="0"|rgb="FFFFFFFF")', rel) and 'tint=' not in rel:
+                    relleno = ""
             # Línea de debajo: entre filas, gris claro; la última fila, sin línea. Encima de la fila TOTAL no va línea
             # oscura sino blanca (decisión del usuario, 2026-11-17, publicado Memoria 3.1; antes iba oscura)
             if siguiente is not None and siguiente != principal:
