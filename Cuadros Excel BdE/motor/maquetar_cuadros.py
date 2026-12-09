@@ -5068,6 +5068,11 @@ def cabeceras(z, hoja, cuadro, pub):
                 lados["right"] = LINEA_BLANCA
             if f == b2 and b2 < fin_cab:
                 lados["bottom"] = LINEA_BLANCA
+            # Recuadros: también debajo de la última fila de la cabecera, para separarla de la primera fila del cuadro
+            # (sobre el fondo de la página se ve; .ai IA 1.7_C1 y C2: hueco blanco entre los años y «Total ingresos
+            # públicos»; petición del usuario, 2026-12-09)
+            if f == b2 and b2 == fin_cab and pub.get("_recuadro"):
+                lados["bottom"] = LINEA_BLANCA
             if f == b1 and b1 > f1:
                 lados["top"] = LINEA_BLANCA
             nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=colores[clave_color], borde=lados,
@@ -5086,7 +5091,8 @@ def cabeceras(z, hoja, cuadro, pub):
         detalle.append(f"Cabecera {nivel}: {clave_color.replace('matiz', 'matiz ').replace('solido', 'sólido')} "
                        f"#{colores[clave_color]}" + (", texto en blanco" if letra else "") + f" ({len(usados[nivel])} celda{'s' if len(usados[nivel]) > 1 else ''})")
     if not pub.get("solo_lineas"):
-        detalle.append("Líneas blancas finas entre las celdas de la cabecera y entre sus niveles")
+        detalle.append("Líneas blancas finas entre las celdas de la cabecera y entre sus niveles"
+                       + ("; también debajo de la cabecera, antes de la primera fila (recuadro)" if pub.get("_recuadro") else ""))
     estrechas = [ref(c, 1)[:-1] for c in range(primera + 1, c2 + 1) if 0 < ancho_col(c) < COLUMNA_ESTRECHA]
     if estrechas:
         detalle.append("Columnas de separación sin relleno (hueco blanco entre grupos): " + ", ".join(estrechas))
@@ -5299,10 +5305,6 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             tiene_hijos = k + 1 < len(con_txt) and nivel_txt(con_txt[k + 1]) > nivel_txt(g)
             madre = next((h for h in reversed(con_txt[:k]) if nivel_txt(h) < nivel_txt(g)), None)
             # bajo un título de bloque sin cifras, la línea se queda (.ai IA 2.3_C1)
-            # entre niveles distintos, siempre la línea blanca (.ai IA 1.7_C1: «IRPF…» bajo «Impuestos sobre la renta…»;
-            # petición del usuario, 2026-12-09)
-            if nivel_txt(con_txt[k - 1]) != nivel_txt(g):
-                continue
             if not tiene_hijos and madre is not None and madre not in totales and not (con_txt[k - 1] == madre and sin_datos(madre)):
                 sin_blanca.add(g)
     linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS

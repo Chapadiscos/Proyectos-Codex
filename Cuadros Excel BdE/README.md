@@ -686,8 +686,10 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   y LATAM; «EEUU» → «Estados Unidos» solo en los recuadros de LATAM (`textos_es_recuadro`: sus cuadros normales
   publicados, 03 y 04, dicen «EEUU»). Los retoques de redacción de un solo cuadro («Rebaja del IVA…», «Total de
   hogares» del 1.4_C2) no se generalizan: a mano.
-- IA 1.7_C1 hecho a mano (2026-12-09): en la primera columna, línea blanca siempre entre niveles distintos (la regla
-  de «sin línea blanca dentro del apartado» solo entre hermanos del mismo nivel); y toda la fila con el mismo peso:
+- IA 1.7_C1 hecho a mano (2026-12-09): línea blanca debajo de la última fila de la cabecera en los recuadros (la
+  separa de la primera fila, «Total ingresos públicos»; antes solo entre niveles de la cabecera); líneas de la
+  primera columna sin cambios (se probó línea blanca siempre entre sangrías distintas y el usuario la descartó); las
+  líneas del autor sin trazo se borran (no se podían señalar en Excel); y toda la fila con el mismo peso:
   si las cifras no van en negrita, el texto de la primera columna tampoco (la cursiva se queda; no toca TOTAL,
   subtotales ni madres). Esto último vale también para los cuadros normales (los 65 de prueba no cambian).
 - Pendiente (se verán al hacerlos a mano): IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes
