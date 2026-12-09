@@ -698,6 +698,16 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
 - Pendiente (se verán al hacerlos a mano): IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes
   internos» en la fila del error) y LATAM 1_C3 (textos arriba en la celda).
 
+## Ajustar alto o ancho a la selección (2026-12-09)
+
+- En «Cambios en el cuadro», «Ajustar alto a la selección» y «Ajustar ancho a la selección» (`ajustar_alto` /
+  `ajustar_ancho` con la dirección de la selección de Excel, como «Línea oscura»). Alto: el de la guía para las líneas
+  que ocupan de verdad los textos con los anchos de ahora (sin «Ajustar texto» o cifras, una línea; las combinadas
+  con otras filas no cuentan). Ancho: lo justo para el texto más largo en una línea (las cifras como las enseña
+  Excel), en múltiplos de 3 pt; avisa si el cuadro se sale de la retícula. Cada uno deja una versión nueva.
+- El paso 2 quita los saltos de línea del autor al principio o al final de una celda (IA 1.7_C2: «⏎TOTAL» dejaba la
+  fila 16 en 28 pt con una línea).
+
 ## Interfaz copiada de Gráficos (2026-12-09)
 
 - Tarjeta **«Retoques · Cambios en el cuadro»** debajo de Maquetar, con **Terminar** a su lado. De momento lleva

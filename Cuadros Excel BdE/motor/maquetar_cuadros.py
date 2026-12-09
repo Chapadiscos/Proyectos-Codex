@@ -4250,6 +4250,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         if nuevo != t:
             cambios_pub.append(trozo_cambiado(t, nuevo))
         return nuevo
+    saltos_sobran = []
     for f in range(f1, f2 + 1):
         for c in range(c1, c2 + 1):
             if (c, f) in tapadas or ancho_col(c) == 0:
@@ -4258,6 +4259,13 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             t = x["texto"]
             if not t.strip():
                 continue
+            # Saltos de línea del autor al principio o al final de la celda: sobran y doblaban el alto de la fila
+            # (IA 1.7_C2: «⏎TOTAL», fila de 28 pt con una sola línea; petición del usuario, 2026-12-09)
+            sin_saltos = re.sub(r'(?:\r?\n[ \t]*)+$', "", re.sub(r'^(?:[ \t]*\r?\n)+', "", t))
+            if sin_saltos != t and not x["numero"] and indice_rico(x, compartidos) is None:
+                nuevos_textos[(c, f)] = t = sin_saltos
+                x = dict(x, texto=t)
+                saltos_sobran.append(ref(c, f))
             if (c, f) in ancho_comb:
                 ancho_emu = sum(unidades_a_emu(ancho_col(k)) for k in range(c, c + 50) if (k, f) in tapadas or k == c)
             else:
@@ -4439,6 +4447,9 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         detalle.append("Aviso: textos cambiados como los publicados: " + "; ".join(cambios_pub[:6]) + ("…" if len(cambios_pub) > 6 else ""))
     if cursivas:
         cambios_txt.append("en cursiva, como los publicados: " + ", ".join(f"{ref(*k)} «{nuevos_textos[k].strip()[:25]}»" for k in sorted(cursivas)))
+    if saltos_sobran:
+        cambios_txt.append("sin los saltos de línea del autor al principio o al final de la celda: " + ", ".join(saltos_sobran[:8])
+                           + ("…" if len(saltos_sobran) > 8 else ""))
     if rayas:
         cambios_txt.append(f"guion sin dato → raya «—» ({len(rayas)} celda{'s' if len(rayas) > 1 else ''})")
     if asteriscos:
@@ -6261,6 +6272,170 @@ def marca(celdas=(), forma=None):
     celdas = [c for c in celdas if c]
     return f" ⟦{' '.join(celdas)}⟧" if celdas else ""
 
+# ---------------------------------------------------------------- herramienta: ajustar alto o ancho a la selección
+
+AJUSTAR_ALTO = "Ajustar alto"
+AJUSTAR_ANCHO = "Ajustar ancho"
+
+
+def ajustar(trabajo, pid=None, que="alto", seleccion=""):
+    """Ajusta a su contenido el alto de las filas («alto») o el ancho de las columnas («ancho») seleccionadas en Excel
+    («$A$16», «$16:$16», «$B:$D», «$A$3;$C$9»…), dentro del cuadro. Alto: el de la guía para el mayor número de
+    líneas de sus celdas con los anchos de ahora (14, 28, 40…; sin «Ajustar texto», una línea). Ancho: lo justo para
+    el texto más largo de la columna en una línea (cada salto del autor, su línea), en múltiplos de 3 pt; las celdas
+    combinadas con otras columnas no cuentan. Deja una versión nueva (petición del usuario, 2026-12-09: la fila 16
+    del IA 1.7_C2 se quedaba en 28 pt con una línea)."""
+    estado = leer_estado(trabajo)
+    requiere(estado, [CELDAS], f"«{AJUSTAR_ALTO if que == 'alto' else AJUSTAR_ANCHO}»")
+    cuadro = next((p.get("cuadro") for p in reversed(estado["pasos"][:estado["actual"] + 1]) if p.get("cuadro")), None)
+    if not cuadro:
+        raise Fallo("No sé dónde está el cuadro: vuelve a hacer el paso «Celdas»")
+    c1, f1, c2, f2 = cuadro["c1"], cuadro["f1"], cuadro["c2"], cuadro["f2"]
+    # Filas y columnas de la selección (cada zona, de su primera a su última celda; filas o columnas enteras)
+    filas_p, cols_p = set(), set()
+    for zona in re.split(r'[;,]', seleccion.replace("$", "")):
+        zona = zona.strip()
+        if not zona:
+            continue
+        a, _, b = zona.partition(":")
+        b = b or a
+        ma, mb = re.fullmatch(r'([A-Z]*)(\d*)', a), re.fullmatch(r'([A-Z]*)(\d*)', b)
+        if not ma or not mb:
+            continue
+        ca = col_num(ma.group(1)) if ma.group(1) else c1
+        cb = col_num(mb.group(1)) if mb.group(1) else c2
+        fa = int(ma.group(2)) if ma.group(2) else f1
+        fb = int(mb.group(2)) if mb.group(2) else f2
+        cols_p |= set(range(min(ca, cb), max(ca, cb) + 1))
+        filas_p |= set(range(min(fa, fb), max(fa, fb) + 1))
+    filas_v = sorted(f for f in filas_p if f1 <= f <= f2)
+    cols_v = sorted(c for c in cols_p if c1 <= c <= c2)
+    if not (filas_v if que == "alto" else cols_v):
+        raise Fallo(f"Selecciona en Excel alguna celda de {'las filas' if que == 'alto' else 'las columnas'} del cuadro "
+                    f"({ref(c1, f1)}:{ref(c2, f2)}) que quieras ajustar")
+    _, pasos = nombres(trabajo)
+    base = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    hoja = estado.get("hoja") or "Cuadro datos"
+    medir_l = medidor("Roboto-Light.ttf")
+    if not medir_l:
+        raise Fallo("No encuentro la fuente Roboto Light instalada: hace falta para medir los textos")
+    medir_m = medidor("Roboto-Medium.ttf") or medir_l
+    with zipfile.ZipFile(base) as z:
+        ruta_hoja = hoja_de(z, hoja)
+        hoja_xml = z.read(ruta_hoja).decode("utf-8")
+        _, compartidos = leer_compartidos(z)
+        estilos = Estilos(z.read("xl/styles.xml").decode("utf-8"))
+        todas = celdas_hoja(hoja_xml, compartidos)
+        ancho_col = anchos_columnas(hoja_xml)
+        mdw, mdw_win = digito_maximo(estilos.xml), digito_windows(estilos.xml)
+        a_pt = lambda w: round(w * mdw) if w > 0 else 0
+        rangos = combinadas(hoja_xml)
+        tapada = {}
+        for a1, b1, a2, b2 in rangos:
+            for c in range(a1, a2 + 1):
+                for f in range(b1, b2 + 1):
+                    tapada[(c, f)] = (a1, b1, a2, b2)
+
+        def letra(c, f):
+            """(medir(texto) en pt, ¿ajusta texto?) de la celda, con su letra y su cuerpo."""
+            s_ = todas.get((c, f), {}).get("s", 0)
+            fuente = estilos.fuente_de(s_)
+            sz = re.search(r'<sz val="([\d.]+)"', fuente)
+            sz = float(sz.group(1)) if sz else CUERPO_CELDA
+            m = medir_m if es_negrita(fuente) else medir_l
+            return (lambda t, _pt=None: m(t, sz) * ESCALA_TEXTO_EXCEL), estilos.alineacion(s_).get("wrapText") in ("1", "true")
+
+        detalle, cambios_h = [], {}
+        if que == "alto":
+            altos_antes = {int(r): float(h) for r, h in re.findall(r'<row\b[^>]*?\br="(\d+)"[^>]*?\bht="([\d.]+)"', hoja_xml)}
+            altos_antes.update({int(r): float(h) for h, r in re.findall(r'<row\b[^>]*?\bht="([\d.]+)"[^>]*?\br="(\d+)"', hoja_xml)})
+            ocultas = {int(x) for x in re.findall(r'<row\b[^>]*?\br="(\d+)"[^>]*?\bhidden="1"', hoja_xml)}
+            ocultas |= {int(x) for x in re.findall(r'<row\b[^>]*?\bhidden="1"[^>]*?\br="(\d+)"', hoja_xml)}
+            altos = {}
+            for f in filas_v:
+                if f in ocultas or altos_antes.get(f) == 0:
+                    continue
+                n = 1
+                for c in range(c1, c2 + 1):
+                    t = todas.get((c, f), {}).get("texto", "")
+                    if not t.strip() or ancho_col(c) == 0:
+                        continue
+                    rg = tapada.get((c, f))
+                    if rg and (rg[0], rg[1]) != (c, f):
+                        continue
+                    if rg and rg[3] > rg[1]:
+                        continue   # combinada con otras filas: no decide el alto de una
+                    medir_c, ajusta = letra(c, f)
+                    if not ajusta or todas.get((c, f), {}).get("numero"):
+                        continue
+                    ancho = sum(a_pt(ancho_col(k)) for k in range(c, (rg[2] if rg else c) + 1)) - 2 * RELLENO_CELDA_PT
+                    n = max(n, len(partir(t.strip("\n"), ancho, medir_c)))
+                altos[f] = alto_fila(n)
+            cambiadas = {f: h for f, h in altos.items() if altos_antes.get(f) != h}
+            hoja_xml = asegurar_filas(hoja_xml, list(cambiadas))
+
+            def poner_alto(m):
+                fila = m.group(0)
+                f = int(re.search(r'\br="(\d+)"', fila).group(1))
+                if f not in cambiadas:
+                    return fila
+                fila = re.sub(r'\s(ht|customHeight)="[^"]*"', "", fila)
+                return fila[:-1].rstrip("/") + f' ht="{cambiadas[f]:g}" customHeight="1"' + ("/>" if fila.endswith("/>") else ">")
+            hoja_xml = re.sub(r'<row\b[^>]*?/?>', poner_alto, hoja_xml)
+            for f in sorted(altos):
+                antes = altos_antes.get(f)
+                detalle.append(f"Fila {f}: " + (f"{antes:g} → {altos[f]:g} pt" if f in cambiadas and antes is not None
+                                                 else f"{altos[f]:g} pt" + ("" if f in cambiadas else " (ya lo tenía)"))
+                               + marca([ref(c1, f)]))
+            titulo = AJUSTAR_ALTO
+        else:
+            nuevos = {}
+            for c in cols_v:
+                w_antes = ancho_col(c)
+                if w_antes == 0:
+                    continue
+                pide = 0
+                for f in range(f1, f2 + 1):
+                    t = todas.get((c, f), {}).get("texto", "")
+                    if not t.strip():
+                        continue
+                    rg = tapada.get((c, f))
+                    if rg and rg[2] > rg[0]:
+                        continue   # combinada con otras columnas: no decide el ancho de una
+                    medir_c, _ = letra(c, f)
+                    if todas[(c, f)].get("numero"):
+                        # (la cifra como la enseña Excel, «42,0», no la guardada, «42.01681409576377»)
+                        t = cifra_vista(t, formato_numero(estilos, todas[(c, f)].get("s", 0)))
+                    pide = max([pide] + [medir_c(l) for l in t.strip("\n").split("\n")])
+                if pide == 0:
+                    detalle.append(f"Columna {ref(c, 1)[:-1]}: sin textos que medir, sin tocar")
+                    continue
+                pt = math.ceil((pide + 2 * RELLENO_CELDA_PT) / MULTIPLO_PT) * MULTIPLO_PT
+                if pt != a_pt(w_antes):
+                    nuevos[c] = ancho_comun(pt, mdw, mdw_win)
+                detalle.append(f"Columna {ref(c, 1)[:-1]}: " + (f"{a_pt(w_antes):g} → {pt:g} pt" if c in nuevos else f"{pt:g} pt (ya lo tenía)")
+                               + marca([ref(c, f1)]))
+            if nuevos:
+                hoja_xml = poner_anchos(hoja_xml, nuevos)
+                ancho_col = anchos_columnas(hoja_xml)
+                total = sum(a_pt(ancho_col(k)) for k in range(c1, c2 + 1))
+                reticula = tamano(plantilla()["grupo"], escala_grupo=True)[0] / EMU_PT
+                if total > reticula + 0.5:
+                    detalle.append(f"Aviso: el cuadro mide ahora {total:g} pt y se sale de la retícula ({reticula:.0f} pt): "
+                                   "estrecha otra columna".replace(".", ","))
+            titulo = AJUSTAR_ANCHO
+        cambios_h = {ruta_hoja: hoja_xml.encode("utf-8")}
+    return nuevo_paso(trabajo, titulo, cambios_h, detalle, cuadro)
+
+
+def ajustar_alto(trabajo, pid=None, seleccion=""):
+    return ajustar(trabajo, pid, "alto", seleccion)
+
+
+def ajustar_ancho(trabajo, pid=None, seleccion=""):
+    return ajustar(trabajo, pid, "ancho", seleccion)
+
+
 # ---------------------------------------------------------------- herramienta: línea oscura para separar conceptos
 
 LINEAS_OSCURAS = "Líneas oscuras"
@@ -7917,7 +8092,7 @@ def dibujo_de_hoja_ruta(z_ruta, hoja):
 
 ORDENES = {"empezar": empezar, "recuadro": recuadro, "estado": estado_con_modelo, "ir": ir, "reiniciar": reiniciar,
            "paso1": paso1, "paso2": paso2,
-           "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "aplicar": aplicar,
+           "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "ajustar_alto": ajustar_alto, "ajustar_ancho": ajustar_ancho, "aplicar": aplicar,
            "comparar": comparar, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info, "publicaciones": lambda: {},
            "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas}
 

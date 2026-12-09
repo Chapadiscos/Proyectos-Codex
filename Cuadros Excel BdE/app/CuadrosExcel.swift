@@ -161,6 +161,15 @@ let herramientaTraduccion = PasoMaquetacion(id: 0, titulo: "Igualar traducción"
     detalle: "Para la traducción que devuelve el autor (copia de nuestro EXCEL con los textos en el otro idioma), sin hacer los pasos: aplica las reglas de texto de su idioma y le copia celda a celda el aspecto del mismo cuadro en el otro idioma (la versión más reciente, que será la retocada a mano). Avisa de cifras distintas, textos sin traducir y filas con más o menos líneas",
     icono: "character.bubble", orden: "traduccion")
 
+/// Herramientas: alto de las filas o ancho de las columnas seleccionadas en Excel, a su contenido (petición del usuario,
+/// 2026-12-09: fila 16 del IA 1.7_C2 con 28 pt y una línea)
+let herramientaAjustarAlto = PasoMaquetacion(id: 0, titulo: "Ajustar alto",
+    detalle: "Selecciona en Excel celdas de las filas (varias con ⌘ o arrastrando) y pulsa: cada fila toma el alto de la guía para las líneas que de verdad ocupan sus textos con los anchos de ahora (14, 28, 40 pt…). Deja una versión nueva (⌘← para quitarla)",
+    icono: "arrow.up.and.down.text.horizontal", orden: "ajustar_alto")
+let herramientaAjustarAncho = PasoMaquetacion(id: 0, titulo: "Ajustar ancho",
+    detalle: "Selecciona en Excel celdas de las columnas y pulsa: cada columna toma lo justo para su texto más largo en una línea, en múltiplos de 3 pt (las celdas combinadas con otras columnas no cuentan); avisa si el cuadro se sale de la retícula. Deja una versión nueva (⌘← para quitarla)",
+    icono: "arrow.left.and.right.text.vertical", orden: "ajustar_ancho")
+
 /// Herramienta: línea oscura encima de las filas seleccionadas en Excel, para separar conceptos
 let herramientaLineaOscura = PasoMaquetacion(id: 0, titulo: "Línea oscura sobre la selección",
     detalle: "Para separar conceptos: selecciona en Excel una celda de cada fila que empieza un concepto nuevo (varias con ⌘) y pulsa aquí; la línea oscura (blanco matiz 5) va encima de esas filas, en todo el ancho del cuadro. Deja una versión nueva (⌘← para quitarla)",
@@ -1715,7 +1724,11 @@ final class Taller: ObservableObject {
     }
 
     /// Línea oscura encima de las filas que estén seleccionadas en Excel (en la copia de trabajo abierta)
-    func lineaOscura() {
+    func lineaOscura() { conSeleccion(herramientaLineaOscura) }
+
+    /// Una herramienta del motor sobre lo seleccionado en Excel (en la copia de trabajo abierta): línea oscura, ajustar
+    /// alto o ancho (petición del usuario, 2026-12-09)
+    func conSeleccion(_ herramienta: PasoMaquetacion) {
         guard let trabajo else { return }
         let guion = """
         on run argv
@@ -1730,7 +1743,7 @@ final class Taller: ObservableObject {
             end tell
         end run
         """
-        tarea(herramientaLineaOscura.titulo) { id in
+        tarea(herramienta.titulo) { id in
             let r = await osascript(guion, [trabajo.path, Taller.copiaB(trabajo).path], espera: 15)
             guard r.ok, r.texto != "sin libro", !r.texto.isEmpty else {
                 self.anotar(id, r.texto == "sin libro" ? "⚠ La copia de trabajo no está abierta en Excel: pulsa «Colocar Excel»."
@@ -1739,7 +1752,7 @@ final class Taller: ObservableObject {
             }
             self.anotar(id, "Selección en Excel: \(r.texto.replacingOccurrences(of: "$", with: ""))")
             guard await self.recogerAMano(id, trabajo) else { return false }
-            guard let resp = await self.llamarMotor(["linea_oscura", trabajo.path, self.publicacion, r.texto], registro: id) else { return false }
+            guard let resp = await self.llamarMotor([herramienta.orden, trabajo.path, self.publicacion, r.texto], registro: id) else { return false }
             self.aplicar(resp)
             if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
             return await self.mostrar(id)
@@ -2445,6 +2458,13 @@ struct TarjetaRetoques: View {
                                    ("6,5 pt", herramientaLetra65, probadas["Letra 6,5 pt"] ?? false),
                                    ("6 pt", herramientaLetra6, probadas["Letra 6 pt"] ?? false)]) { taller.hacer($0) }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
+            // Alto o ancho de lo seleccionado en Excel, a su contenido (petición del usuario, 2026-12-09)
+            HStack(alignment: .top, spacing: 10) {
+                ForEach([herramientaAjustarAlto, herramientaAjustarAncho], id: \.orden) { h in
+                    Accion(icono: h.icono, titulo: h.titulo + " a la selección", detalle: h.detalle, color: .purple) { taller.conSeleccion(h) }
+                }
+            }
+            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
             if taller.trabajo != nil && !celdasHechas {
                 Text("Se activa después del paso 2 «Celdas».").font(.caption).foregroundStyle(.secondary)
             }
