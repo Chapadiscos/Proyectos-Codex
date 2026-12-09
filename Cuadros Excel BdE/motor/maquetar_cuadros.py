@@ -3529,6 +3529,11 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             fin_cab -= 1
     else:
         fin_cab = f1
+        # Sin cifras (IA 3.2_C1: «4+, 4 y 4-»): la cabecera son las filas de arriba sin concepto en la primera columna
+        # y con textos en las demás, hasta la primera fila con concepto (petición del usuario, 2026-12-10)
+        con_concepto = next((f for f in range(f1, f2 + 1) if d(primera, f)["texto"].strip()), None)
+        if con_concepto is not None and con_concepto > f1 and all(datos(f) for f in range(f1, con_concepto)):
+            fin_cab = con_concepto - 1
     fin_cab = max(fin_cab, f1)
     for (a, b), n in filas_comb.items():
         if b <= fin_cab:
@@ -4344,6 +4349,14 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             con_espacio = re.sub(r'([<>≤≥])(?=[\w(])', r'\1 ', t)
             # …y también antes: «ROA< 0» → «ROA < 0» (publicado 3.2)
             con_espacio = re.sub(r'(?<=[\w)])([<>≤≥])', r' \1', con_espacio)
+            if idioma == "es":
+                # Porcentajes con punto decimal dentro de un texto: «0.10%» → «0,10 %» (con uno o dos decimales no
+                # pueden ser millares; IA 3.2_C1, como el PDF)
+                con_espacio = re.sub(r'(?<![\d.,])(\d+)\.(\d{1,2})(?=[ \u00a0\u202f]?%)', r'\1,\2', con_espacio)
+            # (solo en los recuadros: en LATAM/Indicadores 02 los espacios de «  I S» van a propósito)
+            if f <= fin_cab and c > primera and (pub or {}).get("_recuadro") and con_espacio != con_espacio.lstrip(" "):
+                # Espacios del autor delante de un texto de la cabecera: lo descentraban (IA 3.2_C1, « (PD ≤ 0.10%)»)
+                con_espacio = con_espacio.lstrip(" ")
             if con_espacio != t:
                 cambios_txt.append(f"«{t.strip()[:20]}» → «{con_espacio.strip()[:20]}»")
             con_por = textos_es(re.sub(r'(\d)[ \u202f]?%', '\\1\u00a0%', con_espacio) if idioma == "es" else con_espacio)

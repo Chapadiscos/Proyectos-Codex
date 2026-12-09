@@ -701,6 +701,9 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   paréntesis, siguen con línea blanca y centrado, como sus PDF). Cifras «[0.0387]» y «-1.775***» con coma decimal.
   En la cabecera, una fila de solo números de columna entre corchetes («[1]», «[2]») va con la de encima, como una
   sola celda: mismo nivel y color, sin línea entre ellas y la primera columna combinada en las dos.
+- IA 3.2_C1 (2026-12-10): sin cifras en el cuadro, la cabecera son las filas de arriba sin concepto en la primera
+  columna, hasta la primera con concepto (antes solo la primera fila). Porcentajes con punto dentro de un texto
+  «0.10%» → «0,10 %»; en los recuadros, sin los espacios del autor delante de los textos de la cabecera.
 - Pendiente (se verá al hacerlo a mano): LATAM 1_C3 (textos arriba en la celda).
 
 ## Ajustar alto o ancho a la selección (2026-12-09)
