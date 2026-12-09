@@ -695,8 +695,11 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   líneas del autor sin trazo se borran (no se podían señalar en Excel); y toda la fila con el mismo peso:
   si las cifras no van en negrita, el texto de la primera columna tampoco (la cursiva se queda; no toca TOTAL,
   subtotales ni madres). Esto último vale también para los cuadros normales (los 65 de prueba no cambian).
-- Pendiente (se verán al hacerlos a mano): IA 2.4_C1 (regresión con líneas oscuras entre coeficientes y «Migrantes
-  internos» en la fila del error) y LATAM 1_C3 (textos arriba en la celda).
+- IA 2.4_C1 (2026-12-10): las filas de errores entre corchetes son parte de la de arriba (regresión, como el 3.3,
+  ahora también con «[ ]» y con concepto en la fila del error, «Migrantes internos»); con corchetes, en los recuadros
+  de IA y Memoria, línea oscura entre una estimación y la siguiente y el concepto combinado arriba (los 3.3, con
+  paréntesis, siguen con línea blanca y centrado, como sus PDF). Cifras «[0.0387]» y «-1.775***» con coma decimal.
+- Pendiente (se verá al hacerlo a mano): LATAM 1_C3 (textos arriba en la celda).
 
 ## Ajustar alto o ancho a la selección (2026-12-09)
 

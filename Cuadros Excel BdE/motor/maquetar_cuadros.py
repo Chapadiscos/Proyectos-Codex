@@ -2091,6 +2091,30 @@ class Estilos:
         self.cache[clave] = n
         return n
 
+    def arriba(self, i):
+        """Formato como el `i` alineado arriba (lo demás, igual)."""
+        clave = ("arriba", i)
+        if clave in self.cache:
+            return self.cache[clave]
+        xf = self.xf(i)
+        apertura = re.match(r'<xf\b[^>]*?(/?)>', xf)
+        atributos = apertura.group(0)[3:-(2 if apertura.group(1) else 1)]
+        dentro = "" if apertura.group(1) else xf[apertura.end():xf.rindex("</xf>")]
+        atributos = re.sub(r'\sapplyAlignment="[^"]*"', "", atributos) + ' applyAlignment="1"'
+        al = dict(re.findall(r'(\w+)="([^"]*)"', re.search(r'<alignment\b[^>]*/>', dentro).group(0))) if re.search(r'<alignment\b[^>]*/>', dentro) else {}
+        al["vertical"] = "top"
+        dentro = re.sub(r'<alignment\b[^>]*/>', "", dentro)
+        dentro = "<alignment" + "".join(f' {k}="{v}"' for k, v in al.items()) + "/>" + dentro
+        nuevo = f"<xf{atributos}>{dentro}</xf>"
+        todos = self.xfs + self.nuevos_xfs
+        if nuevo in todos:
+            n = todos.index(nuevo)
+        else:
+            self.nuevos_xfs.append(nuevo)
+            n = len(todos)
+        self.cache[clave] = n
+        return n
+
     def a_la_derecha(self, i, ceros, texto=False, millares=False):
         """Formato como el `i` alineado a la derecha y con `ceros` anchos de cero invisibles detrás de la cifra (en
         cada sección numérica del formato; la de texto, igual)."""
@@ -2567,11 +2591,11 @@ def indice_rico(d, compartidos):
 
 
 def es_cifra(d):
-    """¿Es un dato numérico (número, o texto que es una cifra: «67 (a)», «-0,054***», «(0,015)», «—»)?"""
+    """¿Es un dato numérico (número, o texto que es una cifra: «67 (a)», «-0,054***», «(0,015)», «[0,0387]», «—»)?"""
     if d["numero"]:
         return True
     t = d["texto"].strip()
-    return bool(t) and bool(re.fullmatch(r'[-–—+]?\(?[-–—+]?[\d.,\s]*\d[\d.,]*\s*%?\)?\**\s*(\([a-z]\))?|[-–—]|n\.?\s?d\.?|n\.?\s?a\.?', t, re.I))
+    return bool(t) and bool(re.fullmatch(r'[-–—+]?[(\[]?[-–—+]?[\d.,\s]*\d[\d.,]*\s*%?[)\]]?\**\s*(\([a-z]\))?|[-–—]|n\.?\s?d\.?|n\.?\s?a\.?', t, re.I))
 
 
 def partir(texto, ancho, medir, sangria=""):
@@ -4303,6 +4327,10 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                     # decimales no pueden ser millares; los grupos de tres separados por espacios, sí
                     if re.fullmatch(r'\s*-?\d+\.\d{1,2}\s*', con_coma):
                         con_coma = con_coma.replace(".", ",")
+                    # Coeficientes con asteriscos y errores entre corchetes o paréntesis: el punto es decimal aunque
+                    # lleve tres cifras detrás («-1.775***», «[2.965]», IA 2.4_C1 como el PDF)
+                    elif re.fullmatch(r'\s*-?\d+\.\d+\*+\s*|\s*[(\[]-?\d+\.\d+[)\]]\**\s*', con_coma):
+                        con_coma = con_coma.replace(".", ",")
                     elif re.fullmatch(r'\s*-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+\s*', con_coma):
                         con_coma = re.sub(r'[ \u00a0\u202f](?=\d{3})', ".", con_coma.strip())
                     if con_coma != antes_d:
@@ -5315,11 +5343,19 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     # Regresiones (publicado 3.3): la fila del coeficiente y la de su error estándar entre paréntesis (sin concepto)
     # son un solo concepto: la primera columna se combina en las dos filas y entre ellas no hay línea. Los
     # estadísticos (observaciones, R²) van separados de las estimaciones por una línea oscura
+    # (también entre corchetes y con el concepto siguiendo en la primera columna: IA 2.4_C1, «Log del precio… /
+    # Migrantes internos» con «-1,775*** / [0,465]»; petición del usuario, 2026-12-10)
     def es_error(f):
         vals = [texto(c, f).strip() for c in datos_cols if texto(c, f).strip()]
-        return not texto(primera, f).strip() and bool(vals) and all(re.fullmatch(r'\(.*\)\**', v) for v in vals)
-    errores = [f for f in filas[1:] if es_error(f) and texto(primera, f - 1).strip() and not sin_datos(f - 1)]
+        return bool(vals) and all(re.fullmatch(r'\(.*\)\**|\[.*\]\**', v) for v in vals)
+    errores = [f for f in filas[1:] if es_error(f) and texto(primera, f - 1).strip() and not sin_datos(f - 1)
+               and not es_error(f - 1)]
     coeficientes = {f - 1 for f in errores}
+    filas_set = set(filas)
+    # Recuadros con los errores entre corchetes (.ai IA 2.4_C1): línea oscura entre una estimación y la siguiente y el
+    # concepto arriba; con paréntesis (.ai IA 3.3_C1), línea blanca y el concepto centrado, como hasta ahora
+    recuadro_cierre = bool((pub or {}).get("_recuadro") and (pub or {}).get("recuadro_linea_cierre")) and any(
+        texto(c, f).strip().startswith("[") for f in errores for c in datos_cols)
     estadisticos = next((f for f in filas if RE_ESTADISTICOS.match(texto(primera, f)) and f > min(errores)), None) if errores else None
     # Cierre de apartados: línea oscura encima de la fila donde la sangría baja, si el grupo que acaba lo encabeza
     # una fila con cifras («Decil 1» tras «Resto…», recuadros IA 1.4_C1, 1.4_C2 y 1.7_C1; tras un título de bloque
@@ -5391,6 +5427,12 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 lados.pop("bottom", None)
             if estadisticos and siguiente == estadisticos:
                 lados["bottom"] = LINEA_OSCURA
+            # Recuadros de IA y Memoria: línea oscura entre una estimación (coeficiente y error) y la siguiente, de
+            # lado a lado (.ai IA 2.4_C1)
+            if f in errores and siguiente is not None and recuadro_cierre:
+                lados["bottom"] = LINEA_OSCURA
+            if f - 1 in errores and f in filas_set and recuadro_cierre:
+                lados["top"] = LINEA_OSCURA
             if f == estadisticos:
                 lados["top"] = LINEA_OSCURA
             if apartados and f in bloques and siguiente is not None and sangrada(siguiente):
@@ -5407,7 +5449,8 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 # petición del usuario, 2026-11-20); la de antes de cada título de bloque se queda
                 mismo_grupo = (pub or {}).get("apartados_sin_linea_blanca") and siguiente is not None and sangrada(siguiente)
                 if siguiente is not None and siguiente != principal and f not in coeficientes and siguiente != estadisticos \
-                        and not (apartados and f in bloques and sangrada(siguiente)) and not mismo_grupo:
+                        and not (apartados and f in bloques and sangrada(siguiente)) and not mismo_grupo \
+                        and not (f in errores and recuadro_cierre):
                     lados["bottom"] = ("thin", BLANCO)
                 elif mismo_grupo:
                     lados.pop("bottom", None)
@@ -5516,8 +5559,9 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     if col_total:
         detalle.append(f"Columna TOTAL ({ref(col_total, 1)[:-1]}): sin fondo, como las demás (su cabecera va en el color de la publicación)")
     if errores:
-        detalle.append("Regresión: coeficiente y error estándar (entre paréntesis) como un solo concepto, sin línea entre "
-                       "ellos y con la primera columna combinada (" + ", ".join(f"{ref(primera, f - 1)}:{ref(primera, f)}" for f in errores) + ")"
+        detalle.append("Regresión: coeficiente y error estándar (entre paréntesis o corchetes) como un solo concepto, sin línea entre "
+                       "ellos y con la primera columna combinada si el error no lleva concepto (" + ", ".join(f"{ref(primera, f - 1)}:{ref(primera, f)}" for f in errores) + ")"
+                       + ("; línea oscura entre una estimación y la siguiente (recuadro)" if recuadro_cierre else "")
                        + (f"; línea oscura antes de «{texto(primera, estadisticos).strip()}» (separa los estadísticos)" if estadisticos else "")
                        + ", como el publicado del 3.3" + marca([ref(primera, f) for f in errores]))
     # Formato suelto del autor a la derecha del cuadro (líneas, rellenos en celdas vacías: 1.2, columnas I-K), fuera
@@ -5559,6 +5603,12 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
         detalle.append("Aviso: quitadas líneas y fondos sueltos del autor debajo del cuadro (fila"
                        + ("s " if len({f for _, f in debajo}) > 1 else " ") + ", ".join(str(f) for f in sorted({f for _, f in debajo})) + ")"
                        + marca([ref(*min(debajo, key=lambda k: (k[1], k[0])))]))
+    # Recuadros: el concepto de una estimación combinado en sus dos filas, arriba (en la línea del coeficiente, .ai
+    # IA 2.4_C1)
+    if recuadro_cierre:
+        for f in errores:
+            if not texto(primera, f).strip() and (primera, f - 1) in nuevos:
+                nuevos[(primera, f - 1)] = estilos.arriba(nuevos[(primera, f - 1)])
     hoja_xml = con_estilo(hoja_xml, nuevos)
     for f in vacias_sep:
         hoja_xml = asegurar_filas(hoja_xml, [f])
@@ -5567,7 +5617,8 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                           m.group(0)[:-2 if m.group(0).endswith("/>") else -1].rstrip() + ' hidden="1"' + ("/>" if m.group(0).endswith("/>") else ">"),
                           hoja_xml, count=1)
     if errores:
-        hoja_xml = con_combinadas(hoja_xml, [f"{ref(primera, f - 1)}:{ref(primera, f)}" for f in errores])
+        hoja_xml = con_combinadas(hoja_xml, [f"{ref(primera, f - 1)}:{ref(primera, f)}" for f in errores
+                                             if not texto(primera, f).strip()])
     return {ruta_hoja: hoja_xml.encode("utf-8"), "xl/styles.xml": estilos.resultado().encode("utf-8")}, detalle
 
 
