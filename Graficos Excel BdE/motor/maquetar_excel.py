@@ -606,7 +606,7 @@ def paso1(trabajo, pid):
         dibujo, deshechos = desagrupar(z, z.read(ruta).decode("utf-8"))
         # Títulos de panel que el autor dejó dentro de un gráfico (cuadro de texto del gráfico): a la hoja
         dibujo, formas_cambiadas, sacados, vacias = sacar_titulos_de_graficos(
-            z, ruta, dibujo, graficos_n=es_recuadro(trabajo, pid) == "autor")
+            z, ruta, dibujo, graficos_n=bool(es_recuadro(trabajo, pid)))
     cambios0, detalle0 = {}, []
     with zipfile.ZipFile(base) as z:
         sin_ax, n_ax = quitar_activex(z)
@@ -962,6 +962,14 @@ def filas_de_paneles(z, ruta, dibujo, forzar=False, uno=False, autor=False):
     # Solo lo de dentro de la página (la retícula): a la derecha el autor deja a veces gráficos de sobra (1.19)
     ret = next((a.group(0) for a in ANCLA.finditer(dibujo) if es_reticula(a.group(0))), None)
     limite = caja(ret)[0] + caja(ret)[2] if ret else 175 * 36000
+    if ret:
+        # Retícula del autor apartada, sin ningún gráfico encima (Rec_MemoriaSupervision_3.2_G2: a 311 mm, con el
+        # gráfico en A1 y dos de sobra a 196 mm, que contaban como partes de un gráfico compuesto): la página es la
+        # de A1, donde va la retícula de la app
+        rx, _, rw, _ = caja(ret)
+        anclas_g = [a.group(0) for a in ANCLA.finditer(dibujo) if "<c:chart " in a.group(0)]
+        if anclas_g and not any(rx - 10 * 36000 <= caja(a)[0] < rx + rw for a in anclas_g):
+            limite = rw
     for i, a in enumerate(partes_dibujo(dibujo)):
         rid = ANCLA.fullmatch(a) and re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', a)
         if not rid or rid.group(1) not in relaciones:
@@ -9192,6 +9200,17 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
                                            + f": {estilos[x % len(estilos)]['nombre'].split(' / ')[0]}"
                                            for g, x in zip(destacados, est_dest))
                                + f"; las demás: {estilo['nombre'].split(' / ')[0]}")
+            elif destacados and firma_trama(hijo(hijos(s["ser"]), "spPr") or "")[1] in paleta:
+                # La serie y sus barras destacadas, todas con tramas de la paleta (Rec_MemoriaSupervision_3.2_G2: la
+                # serie verde y las barras resaltadas en negro y amarillo; el .ai, igual): se dejan, con la trama de la
+                # paleta que eligió el autor para la serie (antes la serie pasaba a negro y la barra verde también)
+                color_s = firma_trama(hijo(hijos(s["ser"]), "spPr"))[1]
+                propio = next((e for e in estilos if firma_trama(hijo(hijos(con_estilo(s, e)), "spPr"))[1] == color_s), estilo)
+                nueva = con_estilo(s, propio)
+                estilo = propio   # (para la línea de la serie de debajo)
+                hechos_puntos.add(nombre_serie(s["ser"]))
+                detalle.append(f"«{nombre_serie(s['ser'])}»: el autor ya pintó la serie y sus barras destacadas con tramas "
+                               f"de la paleta: se dejan (la serie, {propio['nombre'].split(' / ')[0]})")
             elif len(grupos_c) == 1:
                 # Todas las barras pintadas por el autor con un mismo color, distinto del de la serie (Rec 5 G3 a de
                 # LATAM, 1.er semestre: «2013» negra en la serie y azul en sus barras): la leyenda salía con la trama
