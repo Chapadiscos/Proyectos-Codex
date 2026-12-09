@@ -475,6 +475,9 @@ let formatoHora: DateFormatter = {
 func duracion(_ s: Int) -> String { s < 60 ? "\(s) s" : "\(s / 60) min \(s % 60) s" }
 
 let colorApp = Color(red: 0.13, green: 0.55, blue: 0.36)
+/// Color de las marcas de «Recuadro» (gris azulado oscuro de la escala de las cabeceras de los recuadros, #4A6B94;
+/// como en Cuadros Excel BdE)
+let colorRecuadro = Color(red: 0.29, green: 0.42, blue: 0.58)
 let colorVersiones = Color(red: 0.16, green: 0.47, blue: 0.96)
 
 // MARK: - Taller
@@ -881,6 +884,9 @@ final class Taller: ObservableObject {
             lanzar()
         }
     }
+
+    /// ¿Se maqueta como recuadro? (a mano o detectado en Automático)
+    var esRecuadro: Bool { trabajo != nil && (recuadro == "si" || (recuadro == "auto" && recuadroAuto)) }
 
     /// Lo que se ve bajo el control «Recuadro»: qué maqueta se aplica y por qué
     var textoRecuadro: String {
@@ -2378,8 +2384,20 @@ struct Cabecera: View {
                 .font(.system(size: 26))
                 .foregroundStyle(colorApp)
             VStack(alignment: .leading, spacing: 3) {
-                Text(taller.nombreAbierto ?? "Ningún Excel").font(.system(size: 20, weight: .bold))
-                    .lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 10) {
+                    Text(taller.nombreAbierto ?? "Ningún Excel").font(.system(size: 20, weight: .bold))
+                        .lineLimit(1).truncationMode(.middle)
+                    // Que se vea que es un recuadro también en Automático (pasaba desapercibido; usuario, 2026-12-09,
+                    // como en Cuadros Excel BdE)
+                    if taller.esRecuadro {
+                        Label("RECUADRO", systemImage: "rectangle.inset.filled")
+                            .font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Capsule().fill(colorRecuadro))
+                            .fixedSize()
+                            .help(taller.textoRecuadro)
+                    }
+                }
                 Text(detalle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 if let latam = taller.latam {
                     Text(latam.replacingOccurrences(of: "LATAM · ", with: ""))
@@ -2523,7 +2541,21 @@ struct TarjetaMaquetar: View {
             .labelsHidden()
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)
             .help("Automático: es recuadro si el nombre del archivo o de su carpeta lo dice («Rec_…», «…_rec2.4_1», «Recuadro1_…») o si el Excel trae la cabecera «Recuadro N» / «Box N». Sí o No: a mano, para los que no lo dicen por ningún lado. Recuadro de LATAM: cada gráfico donde lo puso el autor, con su leyenda; de las demás publicaciones: de dos en dos.")
-            if taller.trabajo != nil {
+            if taller.esRecuadro {
+                // Destacado: en Automático pasaba desapercibido (usuario, 2026-12-09, como en Cuadros Excel BdE)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "rectangle.inset.filled").foregroundStyle(colorRecuadro)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Se maqueta como RECUADRO").font(.system(size: 13, weight: .bold)).foregroundStyle(colorRecuadro)
+                        Text(taller.textoRecuadro).font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(colorRecuadro.opacity(0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(colorRecuadro.opacity(0.6), lineWidth: 1.5))
+            } else if taller.trabajo != nil {
                 Text(taller.textoRecuadro)
                     .font(.caption)
                     .foregroundStyle(.secondary)
