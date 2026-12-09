@@ -786,15 +786,17 @@ SEPARACION_LADO_A_LADO = 40 * 36000  # EMU: dos paneles de una fila empiezan al 
 MODOS_PANELES = ("auto", "lado", "apilados")
 
 
-PUBLICACIONES_RECUADRO_AUTOR = ("economia-latinoamericana", "indicadores-macrofinancieros")
+# (Informe Anual también, como en sus .ai: decisión del usuario, 2026-12-04)
+PUBLICACIONES_RECUADRO_AUTOR = ("economia-latinoamericana", "indicadores-macrofinancieros", "informe-anual")
 
 
 def es_recuadro(trabajo, pid=None):
     """¿Es un recuadro? Maqueta propia según la publicación (referencia el .ai):
-    - «pares» (Informe Anual y demás; decisiones del usuario, 2026-12-03): los gráficos de dos en dos con la retícula
-      de los recuadros (uno solo, a todo el ancho) y una leyenda común debajo;
-    - «autor» (LATAM; decisiones del usuario, 2026-12-03): cada gráfico donde lo puso el autor (a todo el ancho o a
-      media columna, apilados o lado a lado), cada uno con su leyenda debajo, a la izquierda.
+    - «pares» (las demás; decisiones del usuario, 2026-12-03): los gráficos de dos en dos con la retícula de los
+      recuadros (uno solo, a todo el ancho) y una leyenda común debajo;
+    - «autor» (LATAM, 2026-12-03, e Informe Anual, 2026-12-04; decisiones del usuario): cada gráfico donde lo puso el
+      autor (a todo el ancho o a media columna, apilados o lado a lado), cada uno con su leyenda debajo, a la
+      izquierda.
     El nombre del archivo no siempre lo dice (usuario, 2026-12-03): manda el control «Recuadro» de la app («si»,
     «no») y, en «auto», recuadro_detectado. False si no es un recuadro."""
     try:
@@ -3771,6 +3773,22 @@ def leyenda_al_reves(xml):
     return g.group(1) == "areaChart" and bool(apilado)
 
 
+def leyenda_a_horizontal(xml):
+    """La leyenda vertical de columnas o áreas apiladas pasa a «b» con sus entradas ocultas o con formato propio
+    renumeradas (Excel las cuenta al revés en vertical). Antes de añadir la muestra ancha, que con su grupo de líneas
+    hace que leyenda_al_reves() ya no lo vea (Rec_IA2025_1.1_G1: salía la serie sin nombre y se ocultaba «Acuerdo en
+    negociación»)."""
+    ley = re.search(r'<c:legend>.*?</c:legend>', xml, re.S)
+    pos = re.search(r'<c:legendPos val="(\w+)"/>', ley.group(0)) if ley else None
+    if not pos or pos.group(1) not in "lr" or not leyenda_al_reves(xml):
+        return xml
+    n = len(orden_leyenda(xml))
+    bloque = re.sub(r'<c:legendPos val="\w+"/>', '<c:legendPos val="b"/>', ley.group(0), count=1)
+    bloque = re.sub(r'(<c:legendEntry>\s*<c:idx val=")(\d+)(")',
+                    lambda e: f"{e.group(1)}{n - 1 - int(e.group(2))}{e.group(3)}", bloque)
+    return xml[:ley.start()] + bloque + xml[ley.end():]
+
+
 def poner_leyenda(xml, ancho, alto, x, y, w, h, posicion):
     """La leyenda en (x, y) pt, de w × h pt, dentro del gráfico de ancho × alto pt, con la posición de Excel dada
     («b»: entradas en horizontal; «r»: una debajo de otra)."""
@@ -4444,6 +4462,8 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 # (lado a lado con su leyenda debajo, propia o común, también: es una leyenda de verdad; recuadros
                 # LATAM, petición del usuario, 2026-12-03)
                 con_leyenda = fila_k is not None and modo_ley in ("comun", "propia")
+                if con_leyenda:
+                    xml = leyenda_a_horizontal(xml)
                 anchas = None if motivo and not con_leyenda else muestras_anchas(xml)
                 if anchas:
                     xml = anchas
@@ -4473,8 +4493,10 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                         if ancho_cols and ancho_cols[2] >= 2:
                             lw_l, lh_l = W - lx_l, ancho_cols[0]
                         elif ancho_cols:
-                            # (unos pt de más: medida justa, Excel escondía la última entrada; Rec 4 G2, «Pix»)
-                            lw_l = min(W - lx_l, lw_l + HOLGURA_LEYENDA_COMUN)
+                            # (unos pt de más: medida justa, Excel escondía la última entrada; Rec 4 G2, «Pix»; y el
+                            # margen de las columnas, porque Excel mide los textos algo más anchos: Rec_IA2025_3.1 1.b
+                            # perdía «Percentil 75» y 1.5 2.a, dos de sus cuatro series)
+                            lw_l = min(W - lx_l, lw_l * COLUMNA_LEYENDA_DE_MAS + HOLGURA_LEYENDA_COMUN)
                     extra_ley = LEYENDA_BAJO_PANEL + lh_l
                     H += extra_ley
                 xml = disposicion(xml, W, H, dentro, None if motivo else
