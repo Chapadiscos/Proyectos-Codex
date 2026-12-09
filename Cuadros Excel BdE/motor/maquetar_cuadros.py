@@ -5076,8 +5076,11 @@ def cabeceras(z, hoja, cuadro, pub):
                 nuevos[(c, f)] = estilos.variante(base_s, relleno="", borde=lados, letra="000000")
                 continue
             if not esquina_llena and (estrecha or vacia or (c == primera and not texto(*ancla)) or unidades):
-                # Sin relleno ni líneas (el autor puede haber dejado alguna: 3.4, línea azul en A4 y G4)
-                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno="", borde={})
+                # Sin relleno ni líneas (el autor puede haber dejado alguna: 3.4, línea azul en A4 y G4); en los
+                # recuadros, la esquina de la primera columna lleva debajo la línea blanca que separa la cabecera de la
+                # primera fila, de lado a lado del cuadro (.ai IA 1.7_C1; petición del usuario, 2026-12-09)
+                abajo = {"bottom": LINEA_BLANCA} if pub.get("_recuadro") and c == primera and f == fin_cab and not estrecha else {}
+                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno="", borde=abajo)
                 continue
             nivel = min(4, nivel_de(b2))
             clave_color, letra = NIVELES_CABECERA[nivel]
