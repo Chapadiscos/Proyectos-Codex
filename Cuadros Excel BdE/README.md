@@ -648,6 +648,13 @@ Como en Gráficos:
   filas (RecIng 2.3_C1: la segunda, una más arriba); la copia celda a celda se hace con el 85 % de las cifras en su
   sitio (RecIng 2.3_C2: dos filas cambiadas de orden, con aviso).
 
+**Cabeceras y títulos de bloque** (usuario, 2026-12-09, con el IA 1.4_C1): las cabeceras de los recuadros no van en
+el color de la publicación sino en la escala gris azulada de los .ai — nivel 1 D1D8E1, 2 A2B3C4, 3 7490A7 (4, 17416B,
+deducido) —, `cabecera_recuadro` en publicaciones.json (Informe Anual y Memoria; LATAM sigue con su color: sus .ai
+van en rosados EED9DA/DECAC6, sin un gris común). Los títulos de bloque (sin sangría y sin datos, no TOTAL) van en
+Roboto Light aunque el autor los pusiera en negrita, en todos los cuadros, como los publicados (IA 1.3 y 1.4 normales;
+recuadros 1.4_C1, 1.4_C3, LATAM 1_C2). Los 65 cuadros normales no cambian.
+
 ## Interfaz copiada de Gráficos (2026-12-09)
 
 - Tarjeta **«Retoques · Cambios en el cuadro»** debajo de Maquetar, con **Terminar** a su lado. De momento lleva

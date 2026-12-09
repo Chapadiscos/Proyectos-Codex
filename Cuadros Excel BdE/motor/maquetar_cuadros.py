@@ -1867,6 +1867,7 @@ CELDAS = "Celdas"
 RE_TOTAL = re.compile(r'\s*total\b', re.I)
 CUERPO_CELDA = 7.5
 LETRA_CELDA = "Roboto Light"
+LIGERA = "light"   # Estilos.nuevo(negrita=LIGERA): en Light aunque el autor la pusiera en negrita
 LETRA_CELDA_NEGRITA = "Roboto Medium"      # lo que el autor puso en negrita (TOTAL…): el peso lo da la variante
 
 
@@ -2136,7 +2137,9 @@ class Estilos:
         # Siempre en negro: el color del autor (cifras en gris, Memoria 3.2) no se queda; las cabeceras las colorea
         # el paso 3 (decisión del usuario, 2026-11-17)
         partes.append('<color rgb="FF000000"/>')
-        partes.append(f'<name val="{LETRA_CELDA_NEGRITA if negrita or es_negrita(fuente) else LETRA_CELDA}"/><family val="2"/>')
+        # negrita: True (Medium), False (la del autor) o LIGERA (Light aunque el autor la pusiera en negrita)
+        medium = negrita is True or (negrita != LIGERA and es_negrita(fuente))
+        partes.append(f'<name val="{LETRA_CELDA_NEGRITA if medium else LETRA_CELDA}"/><family val="2"/>')
         nueva = "<font>" + "".join(partes) + "</font>"
         todas = self.fuentes + self.nuevas_fuentes
         if nueva in todas:
@@ -3631,8 +3634,16 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     madres = {f for f, g in zip(con_texto, con_texto[1:]) if nivel_fila(f) >= 1 and nivel_fila(g) > nivel_fila(f)
               and not RE_TOTAL.match(d(primera, f)["texto"])}
 
+    # Títulos de bloque (sin sangría, sin datos en las demás columnas, que no son TOTAL): en Light aunque el autor los
+    # pusiera en negrita, como en un cuadro normal (publicados IA 1.3 y 1.4: Light con fondo blanco matiz 2; recuadro
+    # IA 1.4_C1: «Cambio en el poder adquisitivo…», Light; decisión del usuario, 2026-12-09)
+    titulos_ligeros = {f for f in con_texto if f not in filas_suma and not RE_TOTAL.match(d(primera, f)["texto"])
+                       and nivel_fila(f) == 0 and not any(d(c, f)["texto"].strip() for c in range(primera + 1, c2 + 1))}
+
     def medir_de(c, f):
         """La medida de la variante que llevará la celda: Roboto Medium si el autor la puso en negrita."""
+        if c == primera and f in titulos_ligeros:
+            return medir
         return medir_medium if f in filas_suma or (c == primera and f in madres) or es_negrita(estilos.fuente_de(d(c, f)["s"])) else medir
     palabra = lambda t, m=medir: max([m(w, CUERPO_CELDA) for w in re.split(r"[ \n]+", t) if w] or [0])
 
@@ -4561,8 +4572,15 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 nuevos_s[(c, f)] = estilos.nuevo(x["s"], {"horizontal": "left", "vertical": "top", "wrapText": "1"},
                                                  cuerpo=UNIDADES_PT)
                 continue
-            nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=f in filas_suma or (c == primera and f in madres))
-    negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()]
+            ligera = c == primera and f in titulos_ligeros
+            nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=LIGERA if ligera else (f in filas_suma or (c == primera and f in madres)))
+    negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()
+                and not (c == primera and f in titulos_ligeros)]
+    sin_negrita = [f for f in sorted(titulos_ligeros) if es_negrita(estilos.fuente_de(d(primera, f)["s"]))]
+    if sin_negrita:
+        detalle.append("Títulos de bloque en " + LETRA_CELDA + ", sin la negrita del autor (como en los cuadros publicados): "
+                       + ", ".join(f"«{d(primera, f)['texto'].strip()[:30]}» (fila {f})" for f in sin_negrita)
+                       + marca([ref(primera, f) for f in sin_negrita]))
     sumas_txt = [f for f in sorted(filas_suma) if not RE_TOTAL.match(d(primera, f)["texto"])]
     if filas_total:
         detalle.append("Fila TOTAL entera (también las cifras) en " + LETRA_CELDA_NEGRITA + ": fila "
@@ -4854,6 +4872,15 @@ def con_estilo(hoja_xml, estilos_celda):
     return hoja_xml
 
 
+def pub_cabecera(pub, estado):
+    """La publicación con los colores de cabecera de los recuadros si el cuadro es de un recuadro: no van en el color
+    de la publicación sino en su escala gris azulada (`cabecera_recuadro`, niveles 1-4; .ai de los recuadros de IA y
+    Memoria: D1D8E1, A2B3C4 y 7490A7; decisión del usuario, 2026-12-09)."""
+    if pub.get("cabecera_recuadro") and es_recuadro(estado):
+        return {**pub, "colores_cabecera": dict(zip(("matiz1", "matiz2", "matiz3", "solido"), pub["cabecera_recuadro"]))}
+    return pub
+
+
 def paso3(trabajo, pid):
     """Cabeceras: fondo con el color de la publicación por nivel (la fila de abajo, matiz 1; encima, matiz 2;
     matiz 3 y sólido con el texto en blanco) y líneas blancas finas entre celdas y entre niveles. La celda de la
@@ -4866,7 +4893,7 @@ def paso3(trabajo, pid):
     _, pasos = nombres(trabajo)
     base = pasos / estado["pasos"][estado["actual"]]["archivo"]
     hoja = estado.get("hoja") or "Cuadro datos"
-    pub = publicacion(pid)
+    pub = pub_cabecera(publicacion(pid), estado)
     cambios, detalle = por_tablas(base, {}, hoja, cuadro, cabeceras, pub)
     return nuevo_paso(trabajo, CABECERAS, cambios, detalle, cuadro)
 
@@ -4881,8 +4908,10 @@ def cabeceras(z, hoja, cuadro, pub):
     ancho_col = anchos_columnas(hoja_xml)
     c1, f1, c2, f2 = cuadro["c1"], cuadro["f1"], cuadro["c2"], cuadro["f2"]
     primera, fin_cab = cuadro["primera"], cuadro["fin_cabecera"]
-    colores = matices(pub["color"])
+    colores = {**matices(pub["color"]), **pub.get("colores_cabecera", {})}
     detalle = []
+    if pub.get("colores_cabecera"):
+        detalle.append("Recuadro: cabecera en la escala gris de los recuadros (no en el color de la publicación), como en los .ai")
 
     # Celdas vacías con un cuadro de texto encima (fórmulas o símbolos de la cabecera, DO26XX_02): cuentan como texto
     con_forma = {tuple(k) for k in cuadro.get("cabecera_formas", [])}
@@ -5710,7 +5739,7 @@ def letra_pequena(trabajo, pid=None, cuerpo=LETRA_PEQUENA):
                                                 col_reticula_autor(trabajo, estado))
         todo = dict(cambios)
         if CABECERAS in hechos:
-            cambios, det = por_tablas(base, todo, hoja, cuadro, cabeceras, publicacion(pid))
+            cambios, det = por_tablas(base, todo, hoja, cuadro, cabeceras, pub_cabecera(publicacion(pid), estado))
             todo.update(cambios)
             detalle += det
         if LINEAS_Y_FONDOS in hechos:
