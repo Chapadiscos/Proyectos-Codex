@@ -3709,7 +3709,8 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
 
     def medir_de(c, f):
         """La medida de la variante que llevará la celda: Roboto Medium si el autor la puso en negrita."""
-        if c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total)):
+        if (c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total))) \
+                or (recuadro_ and f <= fin_cab):
             return medir
         return medir_medium if f in filas_suma or (c == primera and f in madres) or es_negrita(estilos.fuente_de(d(c, f)["s"])) else medir
     palabra = lambda t, m=medir: max([m(w, CUERPO_CELDA) for w in re.split(r"[ \n]+", t) if w] or [0])
@@ -4653,9 +4654,13 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 continue
             # (en los recuadros, «TOTAL» también en Light: .ai IA 1.4_C2, LATAM 1_C2, 6_C1, 6_C3)
             ligera = c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total))
+            # Recuadros: la cabecera entera en Light, sin la negrita del autor (.ai IA 1.7_C2: «Clasificación
+            # funcional»; petición del usuario, 2026-12-09)
+            ligera = ligera or (recuadro_ and f <= fin_cab)
             nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=LIGERA if ligera else (f in filas_suma or (c == primera and f in madres)))
     negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()
-                and not (c == primera and (f in titulos_ligeros or f in como_cifras))]
+                and not (c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total)))
+                and not (recuadro_ and f <= fin_cab)]
     sin_negrita = [f for f in sorted(titulos_ligeros) if es_negrita(estilos.fuente_de(d(primera, f)["s"]))]
     if como_cifras:
         detalle.append("Primera columna como sus cifras: sin la negrita del autor donde las cifras no la llevan (toda la "

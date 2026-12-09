@@ -675,6 +675,7 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   todas las filas y grises entre cifras: no cambian.
 - Línea oscura (IA y Memoria): al cerrar un grupo encabezado por una fila con cifras, también con un solo nivel de
   sangría (1.4_C2); tras un título de bloque sin cifras, no (2.3_C1); una fila oculta del autor en medio no cuenta.
+- Cabecera entera en Light, sin la negrita del autor (IA 1.7_C2: «Clasificación funcional»).
 - TOTAL: en Light y siempre en blanco matiz 2 (no matiz 5); las cabezas de grupo sin sangría y las madres, en Light
   (manda la negrita del autor solo en las demás); «España» no se destaca; tras TOTAL no va la línea entre bloques.
 - Herramientas: `herramientas/filas_recuadro_pdf.swift` (filas del PDF publicado por geometría: bandas, sangría por
