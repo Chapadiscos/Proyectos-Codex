@@ -1486,6 +1486,10 @@ def clasificar_textos(partes, caja, alto_pastilla, ancho_ret, recuadro=False):
     fuera = fuera_de_reticula(partes, caja)
     graficos = [(i, caja(a)) for i, a in enumerate(partes) if ANCLA.fullmatch(a) and "<c:chart " in a and not fuera(a)]
     tipos, vistos = cabecera_recuadro(partes, caja, graficos), set()
+    # Con la cabecera «Box N» que añade el traductor inglés encima de «Chart N» y su título, en sus cuadros
+    # (RecIng_IA2025_1.5_G2: el título, a 20 mm, se tomaba por el del panel 1): el título se busca debajo de ella
+    if tipos and any(ANCLA.fullmatch(a) and "<xdr:txBody>" in a and RE_GRAFICO.match(texto_forma(a)) for a in partes):
+        alto_pastilla += max(caja(partes[i])[1] + caja(partes[i])[3] for i in tipos)
     for i, a in enumerate(partes):
         if (i in tipos or not ANCLA.fullmatch(a) or es_reticula(a) or es_pastilla(a) or "<c:chart " in a
                 or "<xdr:txBody>" not in a or not texto_forma(a).strip()):
@@ -1598,6 +1602,19 @@ def cont_al_titulo(partes, tipos, idioma="es"):
     return partes, f"Aviso: «{escrito}» quitado del número del gráfico y puesto al final del título"
 
 
+def grafico_y_titulo_con_panel(partes):
+    """Recuadro con un solo «Chart N⏎título» (dos párrafos, en un cuadro) y aparte el título de panel numerado
+    («2.a  Average…»): RecIng_IA2025_2.1_G2, el traductor inglés juntó «Chart 2» y el título que en español van en
+    cuadros separados. Se separan, como en el resto de gráficos, para que no se tomen por dos títulos de panel."""
+    textos_ = [a for a in partes if ANCLA.fullmatch(a) and "<xdr:txBody>" in a and "<c:chart " not in a]
+    con_n = [a for a in textos_ if RE_TITULO_EN_GRAFICO.match(html.unescape(texto_forma(a)).strip())]
+    if len(con_n) != 1 or not any(RE_PANEL.match(texto_forma(a)) for a in textos_):
+        return False
+    cuerpo = re.search(r'<xdr:txBody>.*?</xdr:txBody>', con_n[0], re.S).group(0)
+    llenos = [q for q in re.findall(r'<a:p>.*?</a:p>', cuerpo, re.S) if texto_forma(q).strip()]
+    return len(llenos) == 2 and bool(RE_GRAFICO.match(texto_forma(llenos[0])))
+
+
 def separar_grafico_y_titulo(partes, caja, alto_pastilla):
     """Si «Gráfico NN» y el título van en el mismo cuadro (dos párrafos), lo parte en dos cuadros."""
     if any(ANCLA.fullmatch(a) and "<xdr:txBody>" in a and RE_GRAFICO.match(texto_forma(a)) for a in partes):
@@ -1699,7 +1716,7 @@ def textos(z, estado, autor=False):
                               if ANCLA.fullmatch(a) and "<xdr:txBody>" in a)
     # (recuadros: «Gráfico N⏎título» es el título de cada gráfico, no el «Gráfico NN» y el título de la plantilla)
     separado = None
-    if not recuadro:
+    if not recuadro or grafico_y_titulo_con_panel(partes):
         partes, separado = separar_grafico_y_titulo(partes, caja, alto_pastilla)
     if isinstance(separado, tuple):
         detalle.append(f"Aviso: «{separado[0]}» iba en la misma línea que el título: separado en su propio cuadro y "
@@ -1717,12 +1734,15 @@ def textos(z, estado, autor=False):
     # Recuadro sin la cabecera «Recuadro N» y con «Gráfico N» y su título arriba (Rec_IA2025_1.5: el autor no la puso):
     # como en el .ai, «Gráfico N» con el número del archivo («_G1» → 1; el autor puso «Gráfico 2.5.1» y «2.5.1.a») y el
     # título, los dos en Roboto Regular 8 pt; los paneles con ese número (petición del usuario, 2026-12-09)
-    sin_cabecera = (recuadro and not any(t == "cabecera" for t, _ in tipos.values())
-                    and any(t == "grafico" for t, _ in tipos.values()))
-    if sin_cabecera:
+    # (también con la cabecera «Box N» que añade el traductor inglés encima, a veces con el título de relleno «XXXX»:
+    # RecIng_IA2025_1.5, 2.1_G2; como en el .ai, que no la lleva; petición del usuario, 2026-12-09)
+    grafico_suelto = recuadro and any(t == "grafico" for t, _ in tipos.values())
+    sin_cabecera = grafico_suelto and not any(t == "cabecera" for t, _ in tipos.values())
+    if grafico_suelto:
         g_archivo = re.search(r'_G(\d+)(?![\d-])', Path(estado.get("origen", "")).stem)
         if g_archivo and numero_viejo != g_archivo.group(1):
             numero_nuevo = g_archivo.group(1)
+    if sin_cabecera:
         detalle.append("Aviso: recuadro sin la cabecera «⟪Recuadro N⟫» y su título (el autor no la puso): «Gráfico N» y "
                        "su título, en Roboto Regular 8 pt, como en el .ai")
     if numero_nuevo and numero_viejo == numero_nuevo:
@@ -1745,9 +1765,9 @@ def textos(z, estado, autor=False):
         elif tipo == "grafico":
             hechos.add("grafico")
             a = con_marco(a, marco_grafico, filas)
-            if sin_cabecera:
+            if grafico_suelto:
                 a = fijar_letra(a, 800, ROBOTO)
-            detalle.append(f"Gráfico NN «{corto}»: Roboto Regular {'8' if sin_cabecera else '7'} pt, marco y posición de la "
+            detalle.append(f"Gráfico NN «{corto}»: Roboto Regular {'8' if grafico_suelto else '7'} pt, marco y posición de la "
                            "plantilla")
             if numero_nuevo:
                 a = renumerar_grafico(a, numero_nuevo)
@@ -1755,9 +1775,9 @@ def textos(z, estado, autor=False):
         elif tipo == "titulo":
             hechos.add("titulo")
             a = con_marco(a, marco_titulo, filas, final_regular=FINAL_TITULO)
-            if sin_cabecera:
+            if grafico_suelto:
                 a = fijar_letra(a, 800, ROBOTO, quitar_negrita=True)
-            detalle.append(f"Título «{corto}»: Roboto {'Regular 8' if sin_cabecera else 'Medium 8,5'} pt, marco y posición "
+            detalle.append(f"Título «{corto}»: Roboto {'Regular 8' if grafico_suelto else 'Medium 8,5'} pt, marco y posición "
                            "de la plantilla")
             final = FINAL_TITULO.search(html.unescape(texto))
             if final:
@@ -1789,7 +1809,7 @@ def textos(z, estado, autor=False):
             if numero and re.fullmatch(r'\d+(?:\.\d+)*', numero) and RE_SOLO_LETRA.match(html.unescape(texto_forma(a))):
                 a = numerar_panel(a, numero)
                 con_numero = [f"con el número del gráfico: «⟪{html.unescape(texto_forma(a)).strip()[:30]}⟫»"]
-            elif sin_cabecera and numero:
+            elif grafico_suelto and numero:
                 # Solo el número del gráfico («4  Variación…», 1.5_G4): con la letra, «4.a», como en el .ai
                 solo = re.match(r'\s*(\d+(?:\.\d+)*)\.?[ \t\u00a0]+(?=[^\W\d_])', html.unescape(texto_forma(a)))
                 if solo and solo.group(1) in (numero, numero_viejo):
@@ -2566,6 +2586,8 @@ INICIO_SIN_TITULO_PANEL = 50.57
 BAJADA_SOLO_SIN_TITULO = 3 * 72 / 25.4   # un solo gráfico sin título de panel: todo 3 mm más abajo
 INTERLINEA_TITULO_PANEL = 9.6
 MM = 72 / 25.4
+# Lo que va de la cabecera del recuadro («Box N» y su título) a «Gráfico N», en mm (como en el Rec 1.1 del autor)
+DEBAJO_CABECERA = 6
 SUBIDA_GRAFICO = 0.5 * MM
 ENTRE_PANELES = 8.5 * MM
 HASTA_FUENTES = 5 * MM
@@ -4093,7 +4115,20 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
         # Recuadros: la cabecera («Recuadro N» y su título) se queda donde la puso el autor; los gráficos empiezan
         # debajo de ella (Rec_EconomiaLatinoamericana_1_G1: «Gráfico 1» se montaba sobre la cabecera)
         cabecera = [i for i, (t, _) in tipos.items() if t == "cabecera"]
-        if cabecera:
+        sueltos = sorted((i for i, (t, _) in tipos.items() if t in ("grafico", "titulo")), key=lambda i: caja(partes[i])[1])
+        if cabecera and sueltos and any(tipos[i][0] == "grafico" for i in sueltos):
+            # «Chart N» y el título en sus cuadros, con la cabecera «Box N» (y «XXXX») que añade el traductor inglés
+            # (RecIng_IA2025_1.5): la cabecera se queda como la puso; «Chart N», el título y todo lo demás, debajo
+            fondo_cab = max(caja(partes[i])[1] + caja(partes[i])[3] for i in cabecera)
+            baja = fondo_cab + round(DEBAJO_CABECERA * MM * EMU_PT) - caja(partes[sueltos[0]])[1]
+            if baja > 0:
+                for i in sueltos:
+                    xa, ya, wa, ha = caja(partes[i])
+                    partes[i] = colocar(partes[i], xa, ya + baja, wa, ha)
+                fondo_pastilla += baja / EMU_PT
+                detalle.append(f"Cabecera del recuadro sin tocar: «Gráfico N», el título y los paneles "
+                               f"{baja / EMU_PT / MM:.1f} mm más abajo, debajo de ella".replace(".", ","))
+        elif cabecera:
             fondo_cab = max(caja(partes[i])[1] + caja(partes[i])[3] for i in cabecera) / EMU_PT
             if fondo_cab > fondo_pastilla + crece:
                 detalle.append(f"Cabecera del recuadro sin tocar: los gráficos empiezan debajo de ella, a "
@@ -4866,9 +4901,9 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
             # FUENTES, a lo ancho de las dos columnas, debajo de la última fila
             x1, ancho_util = completo
             fondo = max(fondo_filas.values())
-        # Recuadro sin la cabecera «Recuadro N» (Rec_IA2025_1.5): «Gráfico N» y su título, alineados a la izquierda con
+        # Recuadro con «Gráfico N» y su título en sus cuadros (Rec_IA2025_1.5; con o sin cabecera): alineados a la izquierda con
         # los títulos de panel y FUENTES, donde empiezan ellos (x1), como en el .ai (petición del usuario, 2026-12-09)
-        if recuadro and not cabecera:
+        if recuadro and (not cabecera or any(t == "grafico" for t, _ in tipos.values())):
             for i, (t, _) in tipos.items():
                 if t in ("grafico", "titulo"):
                     a = partes[i]
@@ -11416,6 +11451,14 @@ def clase_fuente(texto):
     return None if not m else "nota" if m.group(1).upper().startswith("NOT") else "fuente"
 
 
+def mismo_rotulo(a, b):
+    """¿El mismo número de panel? «2.a» y «2.a»; también «2.a» y «2.» (RecIng_IA2025_2.1_G2: el español, un solo
+    panel, sin letra; el inglés, «2.a», como en el .ai)."""
+    a, b = a.rstrip("."), b.rstrip(".")
+    return a == b or (re.fullmatch(r'\d+(?:\.\d+)*', a) and b in (a + ".a", a + "a")) \
+        or (re.fullmatch(r'\d+(?:\.\d+)*', b) and a in (b + ".a", b + "a"))
+
+
 def emparejar_por_sitio(mios, suyos, pares_g, gs, gm):
     """Para la traducción (el mismo gráfico en el otro idioma): los textos no se parecen, así que se emparejan por
     lo que son y por dónde están. FUENTES con SOURCES, «Gráfico N» con «Chart N», el título de panel «1.a» con el
@@ -11445,8 +11488,13 @@ def emparejar_por_sitio(mios, suyos, pares_g, gs, gm):
                 r = 0.95 if fa == fb else 0
             elif RE_GRAFICO.match(t["texto"]) and RE_GRAFICO.match(u["texto"]):
                 r = 0.95
-            elif ra and rb and t["donde"] == "hoja" and ra.group(1).rstrip(".") == rb.group(1).rstrip("."):
+            elif ra and rb and t["donde"] == "hoja" and mismo_rotulo(ra.group(1), rb.group(1)):
                 r = 0.97
+            elif (ra and rb and t["donde"] == "hoja" == u["donde"] and re.search(r'[a-z]$', ra.group(1).rstrip("."))
+                  and ra.group(1).rstrip(".")[-1] == rb.group(1).rstrip(".")[-1]):
+                # La misma letra con otro número («1.a» y «2.5.1.a»: el EXCEL español del Rec 1.5, con el número del
+                # autor): título de panel con título de panel, no con el título del gráfico que tenga más cerca
+                r = 0.9
             elif mismo and texto_comparable(t["texto"]).strip() and texto_comparable(t["texto"]) == texto_comparable(u["texto"]):
                 # El mismo texto en los dos idiomas («2025», «0-1»): pareja aunque esté lejos (G21 de Economía
                 # Latinoamericana en inglés: el título del eje, 42 mm más a la derecha)
@@ -11939,14 +11987,38 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
             for t in lado["textos"]:
                 t["panel"] = t["g"] if t["donde"] == "grafico" else panel_de_texto(t["caja"], lado["graficos"])
         mios, suyos = yo["textos"], el["textos"]
-        pares_t = (emparejar_por_sitio(mios, suyos, pares_g, gs, gm) if traduccion
+        # La cabecera «Box N» (y el título de relleno «XXXX») que añade el traductor inglés y el modelo no tiene
+        # (RecIng_IA2025_1.5, 2.1_G2; petición del usuario, 2026-12-09): se queda donde está, como la dejó el paso 1, y
+        # todo lo demás va al sitio del modelo, pero debajo de ella
+        cabecera_mia, baja_cabecera, cab_yo = set(), 0, {}
+        if traduccion:
+            caja_yo = medidas_hoja(z, yo["dibujo"])
+            cab_yo = cabecera_recuadro(yo["partes"], caja_yo, [(g["i"], g["caja"]) for g in gs])
+            caja_el = medidas_hoja(zm, el["dibujo"])
+            cab_el = cabecera_recuadro(el["partes"], caja_el, [(g["i"], g["caja"]) for g in gm])
+            # (solo si el modelo empieza por «Gráfico N»: si arriba lleva el título del recuadro sin «Recuadro N», esa es la
+            # pareja de la cabecera inglesa y se empareja como siempre; Rec_IA2025_2.2_G1)
+            arriba_el = min((u for u in suyos if u["donde"] == "hoja" and u["caja"][0] < 170 * 36000),
+                            key=lambda u: u["caja"][1], default=None)
+            if (cab_yo and not cab_el and arriba_el
+                    and RE_TITULO_EN_GRAFICO.match(html.unescape(arriba_el["texto"]).strip())):
+                cabecera_mia = {a for a, t in enumerate(mios) if t["donde"] == "hoja" and t["i"] in cab_yo}
+                fondo_cab = max(caja_yo(yo["partes"][i])[1] + caja_yo(yo["partes"][i])[3] for i in cab_yo)
+                arriba_m = min([u["caja"][1] for u in suyos if u["donde"] == "hoja"] + [g["caja"][1] for g in gm])
+                baja_cabecera = max(0, fondo_cab + round(DEBAJO_CABECERA * MM * EMU_PT) - arriba_m)
+                mm_c = f"{baja_cabecera / 36000:.1f}".replace(".", ",")
+                detalle.append(f"Cabecera del recuadro («{recortar(mios[min(cabecera_mia)]['texto'])}»), que el modelo no "
+                               f"tiene: se queda donde está; lo demás, como en el modelo y {mm_c} mm más abajo, debajo de ella")
+        pares_t = (emparejar_por_sitio([t if a not in cabecera_mia else dict(t, donde="cabecera") for a, t in enumerate(mios)],
+                                       suyos, pares_g, gs, gm) if traduccion
                    else emparejar_textos(mios, suyos, pares_g))
+        pares_t = [(a, b) for a, b in pares_t if a not in cabecera_mia]
         if traduccion:
             # (títulos de panel emparejados por su sitio con otro número: G1 de Perú en inglés, «1.a» dos veces)
             for a_, b_ in pares_t:
                 ra = RE_ROTULO_PANEL.match(html.unescape(mios[a_]["texto"]))
                 rb = RE_ROTULO_PANEL.match(html.unescape(suyos[b_]["texto"]))
-                if ra and rb and ra.group(1).rstrip(".") != rb.group(1).rstrip("."):
+                if ra and rb and not mismo_rotulo(ra.group(1), rb.group(1)):
                     detalle.append(f"Aviso: «{recortar(mios[a_]['texto'])}» está en el sitio del «{rb.group(1)}» del "
                                    f"otro idioma: ¿número de panel equivocado del autor?")
         destino = {a: suyos[b]["caja"] for a, b in pares_t}
@@ -11973,6 +12045,13 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 emparejados.add(c)
                 detalle.append(f"«{recortar(mios[c]['texto'])}» y el título, en la caja de «{recortar(suyos[b]['texto'])}» del "
                                "otro idioma: el título, una línea más abajo")
+        cab_suelta = {}
+        if traduccion and cab_yo and not cabecera_mia:
+            emparejados = {a for a, _ in pares_t}
+            cab_mios = [a for a, t in enumerate(mios) if t["donde"] == "hoja" and t["i"] in cab_yo]
+            con_pareja = [a for a in cab_mios if a in emparejados]
+            if con_pareja:
+                cab_suelta = {a: con_pareja[0] for a in cab_mios if a not in emparejados}
         movidos, crecen = 0, []
         # Lo que se desplaza cada panel (para los textos sin pareja: se mueven con su panel)
         desplaza = {k: (el["graficos"][b]["caja"][0] - gs[k]["caja"][0], el["graficos"][b]["caja"][1] - gs[k]["caja"][1])
@@ -12030,9 +12109,18 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 if t["donde"] == "hoja" and suyo["donde"] == "grafico":
                     # En el modelo va dentro del gráfico, con otro cuadro: el sitio del modelo y su propio tamaño
                     w, h = max(w, t["caja"][2]), t["caja"][3]
+            elif a in cabecera_mia:
+                continue
+            elif a in cab_suelta:
+                # «Box N» sin pareja, con su título emparejado (Rec_IA2025_1.4_G2: el modelo lleva el título del recuadro
+                # sin «Recuadro N»): con su título, a la misma distancia que aquí
+                c = cab_suelta[a]
+                xc, yc = destino[c][:2]
+                x, y, w, h = (t["caja"][0] + xc - mios[c]["caja"][0], t["caja"][1] + yc - mios[c]["caja"][1],
+                              t["caja"][2], t["caja"][3])
             elif t["donde"] == "hoja":
                 dx, dy = desplaza.get(t["panel"], (0, 0))
-                x, y, w, h = t["caja"][0] + dx, t["caja"][1] + dy, t["caja"][2], t["caja"][3]
+                x, y, w, h = t["caja"][0] + dx, t["caja"][1] + dy - baja_cabecera, t["caja"][2], t["caja"][3]
                 detalle.append(f"Aviso: «{recortar(t['texto'])}» no está en el modelo: se mueve con su panel")
             elif RE_TEXTO_DE_MUESTRA.match(t["texto"]):
                 # Texto de muestra del autor («Unidades» en el G3 de México; no está en el .ai): fuera
@@ -12057,6 +12145,18 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
             for i, c in list(nuevas_cajas.items()):
                 if c[1] >= limite - 36000:
                     nuevas_cajas[i] = (c[0], c[1] + extra, c[2], c[3])
+        if cab_suelta:
+            arriba_cab = min(mios[a]["nueva"][1] for a in cab_suelta if "nueva" in mios[a])
+            if arriba_cab < 0:
+                baja_cabecera = -arriba_cab
+                detalle.append(f"«{recortar(mios[min(cab_suelta)]['texto'])}» (no está en el modelo), encima de su título; todo "
+                               f"{baja_cabecera / 36000:.1f}".replace(".", ",") + " mm más abajo para que quepa")
+        if baja_cabecera:
+            for t in mios:
+                if "nueva" in t:
+                    t["nueva"] = (t["nueva"][0], t["nueva"][1] + baja_cabecera, t["nueva"][2], t["nueva"][3])
+            for i, c in list(nuevas_cajas.items()):
+                nuevas_cajas[i] = (c[0], c[1] + baja_cabecera, c[2], c[3])
         # Si lo de abajo (FUENTES y notas) se sale de la retícula, las filas de paneles se achican lo justo y todo sube
         # (decisión del usuario, 2026-12-02: el pie de CARD es más largo que el de Argentina)
         ret_a = next((a for a in yo["partes"] if ANCLA.fullmatch(a) and es_reticula(a)), None)
@@ -12110,7 +12210,10 @@ def igualar_modelo(trabajo, pid=None, ruta_modelo=None, traduccion=False):
                 movidos += 1
         # Flechas y líneas: donde las puso el autor, movidas con su panel
         for f in yo["sueltas"]:
-            dx, dy = desplaza.get(panel_de_texto(f["caja"], gs), (0, 0))
+            k_f = panel_de_texto(f["caja"], gs)
+            dx, dy = desplaza.get(k_f, (0, 0))
+            # (debajo de la cabecera inglesa, como su panel)
+            dy += baja_cabecera if k_f in desplaza else 0
             dy -= subida(f["caja"][1] + dy)
             if dx or dy:
                 x, y, w, h = f["caja"]
