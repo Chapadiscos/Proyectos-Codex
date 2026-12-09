@@ -741,7 +741,7 @@ final class Taller: ObservableObject {
         var datos: [String: Any] = ["panel": panel, "serie": serie, "cambio": cambio]
         if let valor {
             datos["valor"] = Double(valor.replacingOccurrences(of: ",", with: ".")).map { $0 as Any } ?? valor
-            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras"].contains(cambio) { datos["valor"] = valor }
+            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras", "etiquetas_eje"].contains(cambio) { datos["valor"] = valor }
         }
         guard let json = try? JSONSerialization.data(withJSONObject: datos), let texto = String(data: json, encoding: .utf8) else { return }
         hacer(herramientaRetoque, extra: [texto])
@@ -2545,13 +2545,18 @@ struct TarjetaRetoques: View {
     @State private var decimales = "0"
     @State private var accionEje = "quitar"
     @State private var accionValores = "poner"
+    @State private var direccionEtiquetas = "horizontal"
 
+    // (por orden alfabético, agrupadas por lo que cambian: «Línea …», «Marcador …», «Orden …»; petición del usuario,
+    // 2026-12-09)
     static let cambios: [(String, String)] = [
-        ("estilo", "Estilo de la paleta"), ("color", "Color"), ("forma_marcador", "Forma del marcador"),
-        ("tamano_marcador", "Tamaño del marcador"), ("ancho_linea", "Grosor de la línea"), ("trazo", "Trazo de la línea"),
-        ("decimales", "Decimales de las etiquetas"),
-        ("subir", "Subir en el orden"), ("bajar", "Bajar en el orden"), ("linea_base", "Crear la línea base"),
-        ("eje_vertical", "Eje vertical"), ("valor_barras", "Valor sobre cada barra"), ("columna_1", "Sin leyenda: gráfico solo en la columna 1")]
+        ("eje_vertical", "Añadir/quitar eje vertical"), ("color", "Color"), ("linea_base", "Crear la línea base"),
+        ("decimales", "Decimales de las etiquetas"), ("estilo", "Estilo de la paleta"),
+        ("etiquetas_eje", "Girar etiquetas del eje horizontal"),
+        ("ancho_linea", "Línea grosor"), ("trazo", "Línea trazo"),
+        ("forma_marcador", "Marcador forma"), ("tamano_marcador", "Marcador tamaño"),
+        ("bajar", "Orden bajar"), ("subir", "Orden subir"),
+        ("columna_1", "Sin leyenda: gráfico solo en la columna 1"), ("valor_barras", "Valor sobre cada barra")]
     static let formas: [(String, String)] = [
         ("circle", "Círculo"), ("square", "Cuadrado"), ("diamond", "Rombo"), ("triangle", "Triángulo"), ("dash", "Raya"),
         ("x", "Aspa"), ("plus", "Cruz"), ("star", "Asterisco"), ("dot", "Punto"), ("none", "Sin marcador")]
@@ -2590,6 +2595,7 @@ struct TarjetaRetoques: View {
         case "decimales": return decimales
         case "eje_vertical": return accionEje
         case "valor_barras": return accionValores
+        case "etiquetas_eje": return direccionEtiquetas
         default: return nil
         }
     }
@@ -2597,6 +2603,10 @@ struct TarjetaRetoques: View {
     var puedeAplicar: Bool {
         guard taller.trabajo != nil, taller.enCurso == nil, !seriesDelPanel.isEmpty else { return false }
         if (cambio == "subir" || cambio == "bajar") && serie < 0 { return false }
+        if cambio == "etiquetas_eje" {
+            return taller.publicacionActual != nil
+                && taller.pasos.contains { $0.titulo == "Retícula, pastilla y textos" && $0.n <= taller.actual }
+        }
         if cambio == "eje_vertical" || cambio == "columna_1" {
             return taller.publicacionActual != nil
                 && taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
@@ -2739,6 +2749,20 @@ struct TarjetaRetoques: View {
                 Text(accionEje == "quitar"
                      ? "El eje de valores vertical del panel, borrado, sin líneas de división ni marcas; el trazado empieza al principio de la columna y las unidades van a su borde izquierdo. En cualquier gráfico (la serie no importa). Después de «Tamaño y colocación»."
                      : "El eje de valores de la izquierda, a la vista con el formato de la guía, marcas Interior y líneas de división; el trazado deja sitio a sus números y las unidades van a su borde izquierdo. Después de «Tamaño y colocación».")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "etiquetas_eje":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Etiquetas", selection: $direccionEtiquetas) {
+                    Text("Horizontal").tag("horizontal")
+                    Text("Vertical").tag("vertical")
+                    Text("Automático").tag("auto")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 280)
+                Text((direccionEtiquetas == "auto"
+                      ? "Vuelve a la regla de la guía (en horizontal si caben; si no, en vertical de abajo arriba). "
+                      : "Las etiquetas del eje horizontal del panel, " + (direccionEtiquetas == "horizontal" ? "en horizontal" : "en vertical, de abajo arriba") + ", sin medir. ")
+                     + "Para recalcular el alto del gráfico y colocar lo de debajo, la maquetación se rehace desde la copia exacta con los pasos ya hechos: las herramientas y los cambios a mano de después se pierden.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         case "valor_barras":

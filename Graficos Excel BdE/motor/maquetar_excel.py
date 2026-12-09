@@ -1868,7 +1868,8 @@ def textos(z, estado, autor=False):
                        else x2 + w2 - x1 if anchos.get(rid) and sin_leyenda(graf, anchos[rid]) and not lado_textos
                        else w1) / EMU_PT
         trazado = ancho_final - (ancho_numeros_eje(graf, medir) if medir else 0)
-        graf, estilos, especiales = textos_especiales(z, graf, estado["idioma"], hojas_datos, estilos, trazado, medir)
+        graf, estilos, especiales = textos_especiales(z, graf, estado["idioma"], hojas_datos, estilos, trazado, medir,
+                                                      estado.get("direccion_categorias", {}).get(ruta_graf))
         # Barras y líneas con etiquetas en % (fracciones del autor con formato de porcentaje): como las tartas, los
         # datos no se tocan, «%» como unidad y aviso (decisión del usuario, 2026-11-26, G_MemoriaSupervision_1.1)
         quitado_otros = not es_tarta(graf) and etiquetas_con_porcentaje(graf)
@@ -3885,8 +3886,10 @@ def plan_leyendas_fila(z, relaciones, partes, fila, sueltas, medir, comun=True):
     if not con:
         return plan
     firmas = {ig: firma_leyenda(xmls[ig]) for ig in fila}
-    # (sin leyenda común en los recuadros de LATAM: cada gráfico con la suya, como en el .ai)
-    if comun and len({firmas[ig] for ig in con}) == 1:
+    # (sin leyenda común en los recuadros de LATAM: cada gráfico con la suya, como en el .ai; pero si todos los
+    # paneles de la fila llevan la misma leyenda, una sola, común: Rec_IA2025_1.6_G1, petición del usuario, 2026-12-09)
+    repetida = len(con) >= 2 and all(ig in con for ig in fila if firmas[ig])
+    if (comun or repetida) and len({firmas[ig] for ig in con}) == 1:
         # Los paneles sin leyenda: sus series, del mismo tipo y en el mismo orden (el paso 5 les da los colores por
         # orden y tipo: así son los de la leyenda común; 8.2 b)
         tipos_comun = tuple(t for _, t in firmas[con[0]])
@@ -4320,8 +4323,9 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 motivo = None if modo_ley in ("derecha", "derecha_compuesto") else (motivo or "lado a lado")
             if fila_k is None and ig in ley_aparte:
                 motivo = None   # su leyenda es el gráfico de al lado
-            if (fila_k is None and ig in ley_aparte) or (fila_k is not None and modo_ley == "propia"):
-                pass   # (con su leyenda debajo del panel: no va sin leyenda; recuadros LATAM, 2026-12-03)
+            if (fila_k is None and ig in ley_aparte) or (fila_k is not None and modo_ley in ("propia", "comun", "quitar")):
+                pass   # (con su leyenda debajo del panel o la común de la fila: no va sin leyenda; recuadros LATAM,
+                # 2026-12-03; Rec_IA2025_1.6_G1, 2026-12-09)
             elif motivo and horizontal:
                 # Barras horizontales: el trazado se queda en la columna 1 (sus unidades acaban al final de ella)
                 detalle.append(f"Aviso: el panel {n} va sin leyenda (el autor {motivo}): barras horizontales, el "
@@ -5855,10 +5859,31 @@ def paso_fila_plantilla():
     return _paso_fila
 
 
-def direccion_categorias(z, xml, trazado, hojas, medir):
+DIRECCIONES_CATEGORIAS = ("auto", "horizontal", "vertical")
+
+
+def forzar_direccion_categorias(xml, orientacion):
+    """Etiquetas del eje horizontal en la dirección elegida a mano en «Cambios en el gráfico» (retoque «Etiquetas del
+    eje horizontal»; petición del usuario, 2026-12-09, Rec_IA2025_1.6_G1): horizontal o vertical de abajo arriba,
+    sin medir. Devuelve el xml y una nota."""
+    eje = next((e for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', xml, re.S)
+                if re.search(r'<c:axPos val="[bt]"/>', e.group(0)) and '<c:delete val="1"/>' not in e.group(0)), None)
+    if not eje:
+        return xml, None
+    vertical = orientacion == "vertical"
+    nuevo = poner_rotacion(eje_con_txpr(eje.group(0)), ROT_VERTICAL if vertical else "0")
+    return (xml.replace(eje.group(0), nuevo, 1),
+            "etiquetas del eje horizontal en " + ("vertical, de abajo arriba" if vertical else "horizontal")
+            + " (elegido a mano en «Cambios en el gráfico»)")
+
+
+def direccion_categorias(z, xml, trazado, hojas, medir, forzada=None):
     """Etiquetas del eje horizontal (guía, pág. 11): horizontales si caben (nunca en oblicuo); si no caben ni a
     6 pt, verticales de abajo arriba y, si el hueco deja, en 2 o 3 líneas (saltos en las celdas). Devuelve el
-    xml y una nota (o un aviso si no se puede sin cortar texto)."""
+    xml y una nota (o un aviso si no se puede sin cortar texto). Con `forzada` («horizontal» o «vertical»), la
+    elegida a mano."""
+    if forzada in ("horizontal", "vertical"):
+        return forzar_direccion_categorias(xml, forzada)
     # (también los ejes de fechas: el 1.31 panel b salía en oblicuo)
     eje = next((e for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', xml, re.S)
                 if re.search(r'<c:axPos val="[bt]"/>', e.group(0)) and '<c:delete val="1"/>' not in e.group(0)), None)
@@ -5995,7 +6020,7 @@ def ancho_numeros_derecha(xml, medir):
     return 0
 
 
-def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir):
+def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir, forzada=None):
     """Reglas de las págs. 10 y 11 de la guía en un gráfico. Devuelve xml, estilos y las notas."""
     notas = []
     # Fechas del eje
@@ -6120,7 +6145,7 @@ def textos_especiales(z, xml, idioma, hojas, estilos, trazado, medir):
     if nota:
         notas.append(nota)
     # Dirección de las etiquetas del eje horizontal
-    xml, nota = direccion_categorias(z, xml, trazado, hojas, medir)
+    xml, nota = direccion_categorias(z, xml, trazado, hojas, medir, forzada)
     if nota:
         notas.append(nota)
     return xml, estilos, notas
@@ -9609,6 +9634,8 @@ def retocar(trabajo, pid, datos):
     k = int(k)
     if cambio in ("eje_vertical", "valor_barras"):
         return retocar_eje_o_valores(trabajo, pid, int(d["panel"]), cambio, v, k)
+    if cambio == "etiquetas_eje":
+        return direccion_etiquetas(trabajo, pid, ruta_graf, int(d["panel"]), v)
     hechos, fallos = [], []
     if cambio == "linea_base":
         try:
@@ -9684,6 +9711,35 @@ def etiquetas_valor_barra(ser, apiladas, xml=""):
             f'</a:p></c:txPr><c:dLblPos val="{"ctr" if apiladas else "outEnd"}"/><c:showLegendKey val="0"/>'
             '<c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/>'
             '<c:showBubbleSize val="0"/></c:dLbls>')
+
+
+def direccion_etiquetas(trabajo, pid, ruta_graf, panel, orientacion):
+    """Retoque «Etiquetas del eje horizontal» (petición del usuario, 2026-12-09, Rec_IA2025_1.6_G1): en horizontal, en
+    vertical o «auto» (la regla de la guía, pág. 11). Cambia el alto de las categorías y con él el del gráfico y la
+    colocación de lo de debajo: la elección se guarda por gráfico y se rehace la maquetación desde la copia exacta,
+    como al cambiar «Paneles» (las versiones de las herramientas y los cambios a mano de después se pierden)."""
+    orientacion = (orientacion or "auto").lower()
+    if orientacion not in DIRECCIONES_CATEGORIAS:
+        raise Fallo(f"«{orientacion}»: tiene que ser «horizontal», «vertical» o «auto»")
+    estado = leer_estado(trabajo)
+    hechos = [p["titulo"] for p in estado["pasos"][1:estado["actual"] + 1]]
+    if RETICULA_Y_TEXTOS not in hechos:
+        raise Fallo("Primero el paso 1 («Retícula, pastilla y textos»)")
+    elegidas = estado.setdefault("direccion_categorias", {})
+    if orientacion == "auto":
+        elegidas.pop(ruta_graf, None)
+    else:
+        elegidas[ruta_graf] = orientacion
+    guardar_estado(trabajo, estado)
+    rehacer_maquetacion(trabajo, hechos, pid)
+    estado = leer_estado(trabajo)
+    ultimo = estado["pasos"][estado["actual"]]
+    que = {"auto": "según la regla de la guía", "horizontal": "en horizontal", "vertical": "en vertical"}[orientacion]
+    ultimo["detalle"] = [f"Panel {panel}: etiquetas del eje horizontal {que} (elegido en «Cambios en el gráfico»): "
+                         "maquetación rehecha desde la copia exacta para recalcular el alto del gráfico y la colocación "
+                         "de lo de debajo"] + ultimo["detalle"]
+    guardar_estado(trabajo, estado)
+    return {"trabajo": str(trabajo), **estado}
 
 
 def retocar_eje_o_valores(trabajo, pid, panel, cambio, accion, k=-1):
@@ -10180,7 +10236,8 @@ def solo_columna_1(trabajo, pid=None, panel=None):
                     notas_cat.append(f"eje de categorías a {sz / 100:g} pt".replace(".", ",") + (f" ({nota})" if nota else ""))
                 return con_txpr(eje, ["crossAx"], sz, ROBOTO)
             xml = re.sub(r'<c:catAx>.*?</c:catAx>', cuerpo, xml, flags=re.S)
-            xml, nota_cat = direccion_categorias(z, xml, nuevo_w * W, hojas, medir)
+            xml, nota_cat = direccion_categorias(z, xml, nuevo_w * W, hojas, medir,
+                                                 estado.get("direccion_categorias", {}).get(ruta_graf))
             if notas_cat:
                 nota_cat = "; ".join(notas_cat + ([nota_cat] if nota_cat else []))
             cambios[ruta_graf] = xml.encode("utf-8")
