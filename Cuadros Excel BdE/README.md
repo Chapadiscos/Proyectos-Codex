@@ -683,7 +683,8 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   2_C1) ni las regresiones de dos filas por coeficiente (IA 3.3), y en el Memoria 3.2 mezclan las dos mitades.
 - Textos como los publicados (`textos_es` en publicaciones.json; aviso «textos cambiados como los publicados», con
   solo el trozo que cambia): «(puntos porcentuales)» → «(pp)» en IA; «Arabia Saudita» → «Arabia Saudí» en IA, Memoria
-  y LATAM; «EEUU» → «Estados Unidos» solo en los recuadros de LATAM (`textos_es_recuadro`: sus cuadros normales
+  y LATAM; unidades «puntos porcentuales de PIB» → «pp del PIB» en IA (`textos_unidades_es` para la caja de
+  unidades; IA 1.7_C1); «EEUU» → «Estados Unidos» solo en los recuadros de LATAM (`textos_es_recuadro`: sus cuadros normales
   publicados, 03 y 04, dicen «EEUU»). Los retoques de redacción de un solo cuadro («Rebaja del IVA…», «Total de
   hogares» del 1.4_C2) no se generalizan: a mano.
 - IA 1.7_C1 hecho a mano (2026-12-09): línea blanca debajo de la última fila de la cabecera en los recuadros (la

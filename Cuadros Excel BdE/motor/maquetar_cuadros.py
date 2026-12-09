@@ -1673,6 +1673,8 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
     medir_medium = medidor(letra_titulo)
     medir_light = medidor("Roboto-Light.ttf")
     titulo_k = None
+    # (los textos de antes de tocarlos: las unidades repetidas se reconocen aunque las de arriba ya digan «pp del PIB»)
+    originales = list(partes)
     for k, tipo in tipos.items():
         a = partes[k]
         corto = html.unescape(texto_forma(a)).replace("\n", " / ")[:70]
@@ -1745,9 +1747,30 @@ def textos(z, hoja, estado, propuestas=None, pub=None):
         elif tipo == "unidades":
             a = fijar_letra(a, 600, ROBOTO_LIGHT)
             detalle.append(f"Unidades «{corto}»: Roboto Light 6 pt, donde las dejó el autor")
+            # Como las publicadas (`textos_unidades_es` de la publicación: IA 1.7_C1 «puntos porcentuales de PIB» →
+            # «pp del PIB»; petición del usuario, 2026-12-09)
+            if estado.get("idioma", "es") == "es":
+                todo = html.unescape(texto_forma(a))
+                bien = todo
+                for buscar, poner in pub.get("textos_unidades_es", []):
+                    bien = re.sub(buscar, poner, bien)
+                cambiado = None
+                if bien != todo:
+                    # todo el texto en el primer trozo (con su formato) y los demás vacíos
+                    primero = [True]
+
+                    def poner_trozo(m):
+                        nuevo = html.escape(bien, quote=False) if primero[0] else ""
+                        primero[0] = False
+                        return m.group(1) + nuevo + m.group(3)
+                    cambiado = re.sub(r'(<a:t>|<a:t\b[^>]*>)(.*?)(</a:t>)', poner_trozo, a, flags=re.S)
+                if cambiado:
+                    a = cambiado
+                    detalle.append(f"Aviso: unidades como las publicadas: «{todo.strip()}» → «{bien.strip()}»"
+                                   + marca(forma=nombre_forma(a)))
         else:
             normal = lambda x: " ".join(html.unescape(texto_forma(x)).split()).lower()
-            if any(t_ == "unidades" and normal(partes[j]) == normal(a) for j, t_ in tipos.items() if j != k):
+            if any(t_ == "unidades" and normal(originales[j]) == normal(a) for j, t_ in tipos.items() if j != k):
                 # (1.7_C1: el autor repite las unidades sobre la cabecera repetida; el .ai lleva solo las de arriba)
                 detalle.append(f"Aviso: unidades repetidas por el autor más abajo, borradas (como el .ai, solo las de "
                                f"arriba): «{corto}»")
