@@ -772,3 +772,9 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   - Si la última fila es la nota «Este recuadro continúa en la hoja "…"», las filas de debajo que se repiten al
     principio de esa hoja (filas 23-25: «Liberalización del comercio» y sus dos primeras medidas) quedan fuera del
     cuadro, sin tocar, con aviso; así cabe en la retícula con filas de 14/28/40 pt.
+- Retoques: «Color de las líneas» (2026-12-10, usuario: muchas líneas que cambiar a mano). Sobre lo seleccionado en
+  Excel, o sus filas o columnas enteras dentro del cuadro; todas las líneas, solo las horizontales o solo las
+  verticales; a blanca, gris (D9D9D9), gris bloques (A6A6A6), oscura (808080), otro color a elegir, o quitarlas.
+  Cambia también el lado de la celda vecina (es la misma línea); por defecto solo recolorea las que ya hay y, con
+  «También donde no hay línea», pone una fina donde falta. Orden del motor `color_lineas <trabajo> <pub> <selección>
+  <seleccion|filas|columnas> <RGB|quitar> <todas|horizontales|verticales> <0|1>`; deja una versión nueva.

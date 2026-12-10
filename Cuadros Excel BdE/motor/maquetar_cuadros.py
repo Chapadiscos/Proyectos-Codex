@@ -6749,6 +6749,124 @@ def linea_oscura(trabajo, pid=None, filas=""):
 
 
 
+# ---------------------------------------------------------------- herramienta: color de las líneas
+
+COLOR_LINEAS = "Color de las líneas"
+NOMBRES_COLOR_LINEA = {BLANCO: "blanca", BLANCO_MATIZ_2: "gris (blanco matiz 2, D9D9D9)",
+                       LINEA_BLOQUES[1]: "gris entre bloques (A6A6A6)", BLANCO_MATIZ_5: "oscura (blanco matiz 5, 808080)"}
+
+
+def zonas_seleccion(seleccion, c1, f1, c2, f2):
+    """Las zonas de una selección de Excel («$A$16», «$B$5:$D$9», «$16:$18», «$B:$D», varias con «,» o «;») como
+    (col1, fila1, col2, fila2); a una fila o columna entera le falta la otra coordenada: la del cuadro."""
+    zonas = []
+    for zona in re.split(r'[;,]', seleccion.replace("$", "")):
+        zona = zona.strip()
+        if not zona:
+            continue
+        a, _, b = zona.partition(":")
+        b = b or a
+        ma, mb = re.fullmatch(r'([A-Z]*)(\d*)', a), re.fullmatch(r'([A-Z]*)(\d*)', b)
+        if not ma or not mb:
+            continue
+        ca = col_num(ma.group(1)) if ma.group(1) else c1
+        cb = col_num(mb.group(1)) if mb.group(1) else c2
+        fa = int(ma.group(2)) if ma.group(2) else f1
+        fb = int(mb.group(2)) if mb.group(2) else f2
+        zonas.append((min(ca, cb), min(fa, fb), max(ca, cb), max(fa, fb)))
+    return zonas
+
+
+def color_lineas(trabajo, pid=None, seleccion="", ambito="seleccion", color=BLANCO, lados="todas", anadir="0"):
+    """Cambia el color de las líneas (bordes) de las celdas seleccionadas en Excel, o de sus filas o columnas enteras
+    dentro del cuadro (`ambito`: seleccion, filas, columnas): todas, solo las horizontales o solo las verticales
+    (`lados`), de cualquier color a `color` (RGB) o «quitar». Cada línea es la misma que la del lado de la celda vecina:
+    se cambian las dos. Con `anadir` = «1», también pone la línea (fina) donde no la hay. Deja una versión nueva
+    (petición del usuario, 2026-12-10: muchas líneas que cambiar a mano)."""
+    estado = leer_estado(trabajo)
+    requiere(estado, [CELDAS], f"«{COLOR_LINEAS}»")
+    cuadro = next((p.get("cuadro") for p in reversed(estado["pasos"][:estado["actual"] + 1]) if p.get("cuadro")), None)
+    if not cuadro:
+        raise Fallo("No sé dónde está el cuadro: vuelve a hacer el paso «Celdas»")
+    c1, f1, c2, f2 = cuadro["c1"], cuadro["f1"], cuadro["c2"], cuadro["f2"]
+    quitar = color == "quitar"
+    rgb = None if quitar else color.upper().lstrip("#")
+    if not quitar and not re.fullmatch(r'[0-9A-F]{6}', rgb):
+        raise Fallo(f"Color no válido: «{color}»")
+    que_lados = {"todas": ("left", "right", "top", "bottom"), "horizontales": ("top", "bottom"),
+                 "verticales": ("left", "right")}.get(lados)
+    if not que_lados:
+        raise Fallo(f"Lados no válidos: «{lados}»")
+    anadir = anadir in ("1", "true", "si", "sí")
+    celdas_sel = set()
+    for ca, fa, cb, fb in zonas_seleccion(seleccion, c1, f1, c2, f2):
+        if ambito == "filas":
+            ca, cb = c1, c2
+        elif ambito == "columnas":
+            fa, fb = f1, f2
+        ca, fa, cb, fb = max(ca, c1), max(fa, f1), min(cb, c2), min(fb, f2)
+        celdas_sel |= {(c, f) for c in range(ca, cb + 1) for f in range(fa, fb + 1)}
+    if not celdas_sel:
+        raise Fallo(f"Selecciona en Excel alguna celda del cuadro ({ref(c1, f1)}:{ref(c2, f2)})")
+    opuesto = {"left": ("right", -1, 0), "right": ("left", 1, 0), "top": ("bottom", 0, -1), "bottom": ("top", 0, 1)}
+    _, pasos = nombres(trabajo)
+    base = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    hoja = estado.get("hoja") or "Cuadro datos"
+    with zipfile.ZipFile(base) as z:
+        ruta_hoja = hoja_de(z, hoja)
+        hoja_xml = z.read(ruta_hoja).decode("utf-8")
+        _, compartidos = leer_compartidos(z)
+        estilos = Estilos(z.read("xl/styles.xml").decode("utf-8"))
+        todas = celdas_hoja(hoja_xml, compartidos)
+        antes, ahora = {}, {}
+
+        def lados_de(k):
+            if k not in ahora:
+                antes[k] = estilos.borde_de(todas.get(k, {}).get("s", 0))
+                ahora[k] = dict(antes[k])
+            return ahora[k]
+        lineas = 0
+        for (c, f) in sorted(celdas_sel):
+            for lado in que_lados:
+                lado_v, dc, df = opuesto[lado]
+                v = (c + dc, f + df)
+                propio = lados_de((c, f))
+                # (la celda vecina solo si existe: si no, no puede llevar línea)
+                vecino = lados_de(v) if v in todas and v[0] >= 1 and v[1] >= 1 else None
+                hay, hay_v = lado in propio, vecino is not None and lado_v in vecino
+                antes_l = (propio.get(lado), vecino.get(lado_v) if vecino else None)
+                if quitar:
+                    propio.pop(lado, None)
+                    if vecino is not None:
+                        vecino.pop(lado_v, None)
+                else:
+                    if hay:
+                        propio[lado] = (propio[lado][0], rgb)
+                    if hay_v:
+                        vecino[lado_v] = (vecino[lado_v][0], rgb)
+                    if anadir and not hay and not hay_v:
+                        propio[lado] = ("thin", rgb)
+                if antes_l != (propio.get(lado), vecino.get(lado_v) if vecino else None):
+                    lineas += 1
+        nuevos = {k: estilos.variante(todas.get(k, {}).get("s", 0), borde=ahora[k]) for k in ahora if ahora[k] != antes[k]}
+        if not nuevos:
+            raise Fallo("No hay nada que cambiar: las líneas de lo seleccionado ya son así"
+                        + ("" if anadir or quitar else " (o no tienen línea: marca «También donde no hay línea»)"))
+        hoja_xml = con_estilo(hoja_xml, nuevos)
+        cambios = {ruta_hoja: hoja_xml.encode("utf-8"), "xl/styles.xml": estilos.resultado().encode("utf-8")}
+    filas_t = sorted({f for _, f in celdas_sel})
+    cols_t = sorted({c for c, _ in celdas_sel})
+    donde = (f"filas {filas_t[0]}-{filas_t[-1]}" if len(filas_t) > 1 else f"fila {filas_t[0]}") + ", " + \
+            (f"columnas {ref(cols_t[0], 1)[:-1]}-{ref(cols_t[-1], 1)[:-1]}" if len(cols_t) > 1 else f"columna {ref(cols_t[0], 1)[:-1]}")
+    que = {"todas": "Líneas", "horizontales": "Líneas horizontales", "verticales": "Líneas verticales"}[lados]
+    nombre = "quitadas" if quitar else NOMBRES_COLOR_LINEA.get(rgb, f"#{rgb}")
+    detalle = [f"{que} {'quitadas' if quitar else 'en ' + nombre}"
+               + {"seleccion": " en lo seleccionado", "filas": " en las filas enteras", "columnas": " en las columnas enteras"}.get(ambito, "")
+               + f" ({donde}; {lineas} lado{'s' if lineas != 1 else ''} de celda" + (", también donde no había línea" if anadir and not quitar else "") + ")"
+               + marca(list(dict.fromkeys([ref(cols_t[0], filas_t[0]), ref(cols_t[-1], filas_t[-1])])))]
+    return nuevo_paso(trabajo, COLOR_LINEAS, cambios, detalle, cuadro)
+
+
 # ---------------------------------------------------------------- herramienta: aplicar una propuesta de un aviso
 
 PROPUESTA_APLICADA = "Propuesta aplicada"
@@ -8349,7 +8467,7 @@ def dibujo_de_hoja_ruta(z_ruta, hoja):
 
 ORDENES = {"empezar": empezar, "recuadro": recuadro, "estado": estado_con_modelo, "ir": ir, "reiniciar": reiniciar,
            "paso1": paso1, "paso2": paso2,
-           "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "ajustar_alto": ajustar_alto, "ajustar_ancho": ajustar_ancho, "aplicar": aplicar,
+           "paso3": paso3, "paso4": paso4, "letra7": letra7, "letra65": letra65, "letra6": letra6, "modelo": igualar_modelo, "actualizar": actualizar_idioma, "traduccion": traduccion, "linea_oscura": linea_oscura, "color_lineas": color_lineas, "ajustar_alto": ajustar_alto, "ajustar_ancho": ajustar_ancho, "aplicar": aplicar,
            "comparar": comparar, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info, "publicaciones": lambda: {},
            "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas}
 

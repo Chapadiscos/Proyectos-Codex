@@ -175,6 +175,12 @@ let herramientaLineaOscura = PasoMaquetacion(id: 0, titulo: "Línea oscura sobre
     detalle: "Para separar conceptos: selecciona en Excel una celda de cada fila que empieza un concepto nuevo (varias con ⌘) y pulsa aquí; la línea oscura (blanco matiz 5) va encima de esas filas, en todo el ancho del cuadro. Deja una versión nueva (⌘← para quitarla)",
     icono: "line.3.horizontal.decrease", orden: "linea_oscura")
 
+/// Herramienta: color de las líneas de lo seleccionado en Excel, o de sus filas o columnas enteras (petición del
+/// usuario, 2026-12-10: muchas líneas que cambiar a mano)
+let herramientaColorLineas = PasoMaquetacion(id: 0, titulo: "Color de las líneas",
+    detalle: "Selecciona en Excel celdas del cuadro (varias con ⌘), elige dónde y qué líneas, y pulsa un color: cambia el color de sus líneas (también el lado de la celda vecina, que es la misma línea). Deja una versión nueva (⌘← para quitarla)",
+    icono: "square.dashed", orden: "color_lineas")
+
 let pasosMaquetacion = [
     PasoMaquetacion(id: 1, titulo: "Retícula, pastilla y textos",
                     detalle: "Retícula y pastilla de la hoja «Cuadro» del archivo de retículas, en A1 y al fondo, con la pastilla en el matiz 1 de la publicación; Cuadro N (Roboto Regular 7 pt) y título (Roboto Medium 8,5 pt) con el marco de la plantilla: letras entre paréntesis, «(cont.)» o «(cont'd)» al final de párrafo en Regular y, si el título ocupa más líneas, la pastilla crece; unidades en Roboto Light 6 pt; FUENTES en Roboto Light 7 pt con las reglas de Gráficos (rótulo, notas con letra, punto final) en el ancho de la plantilla",
@@ -1728,7 +1734,7 @@ final class Taller: ObservableObject {
 
     /// Una herramienta del motor sobre lo seleccionado en Excel (en la copia de trabajo abierta): línea oscura, ajustar
     /// alto o ancho (petición del usuario, 2026-12-09)
-    func conSeleccion(_ herramienta: PasoMaquetacion) {
+    func conSeleccion(_ herramienta: PasoMaquetacion, extra: [String] = []) {
         guard let trabajo else { return }
         let guion = """
         on run argv
@@ -1752,7 +1758,7 @@ final class Taller: ObservableObject {
             }
             self.anotar(id, "Selección en Excel: \(r.texto.replacingOccurrences(of: "$", with: ""))")
             guard await self.recogerAMano(id, trabajo) else { return false }
-            guard let resp = await self.llamarMotor([herramienta.orden, trabajo.path, self.publicacion, r.texto], registro: id) else { return false }
+            guard let resp = await self.llamarMotor([herramienta.orden, trabajo.path, self.publicacion, r.texto] + extra, registro: id) else { return false }
             self.aplicar(resp)
             if let p = self.pasoActual { self.anotar(id, self.resumen(p.detalle, version: p.n)) }
             return await self.mostrar(id)
@@ -2477,6 +2483,9 @@ struct TarjetaRetoques: View {
                 }
             }
             .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
+            // Color de las líneas de la selección, o de sus filas o columnas enteras (petición del usuario, 2026-12-10)
+            AccionLineas(color: .purple) { taller.conSeleccion(herramientaColorLineas, extra: $0) }
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
             if taller.trabajo != nil && !celdasHechas {
                 Text("Se activa después del paso 2 «Celdas».").font(.caption).foregroundStyle(.secondary)
             }
@@ -2744,6 +2753,84 @@ struct AccionLetra: View {
         }
         .padding(6)
         .opacity(activa ? 1 : 0.45)
+    }
+}
+
+/// Recuadro de «Color de las líneas»: dónde (lo seleccionado, sus filas o sus columnas enteras), qué líneas (todas,
+/// horizontales o verticales) y un botón por color (los de las guías, otro a elegir o quitarlas)
+struct AccionLineas: View {
+    let color: Color
+    let hacer: ([String]) -> Void
+    @AppStorage("lineasAmbito") private var ambito = "seleccion"
+    @AppStorage("lineasLados") private var lados = "todas"
+    @AppStorage("lineasAnadir") private var anadir = false
+    @State private var otro = Color(red: 0.75, green: 0.75, blue: 0.75)
+    @Environment(\.isEnabled) private var activa
+
+    static let colores: [(String, String)] = [("Blanca", "FFFFFF"), ("Gris", "D9D9D9"), ("Gris bloques", "A6A6A6"), ("Oscura", "808080")]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: herramientaColorLineas.icono)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.13)))
+                .foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(herramientaColorLineas.titulo).font(.system(size: 13, weight: .semibold))
+                Text(herramientaColorLineas.detalle)
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("", selection: $ambito) {
+                    Text("Selección").tag("seleccion")
+                    Text("Filas enteras").tag("filas")
+                    Text("Columnas enteras").tag("columnas")
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                .help("Lo seleccionado en Excel, o las filas o columnas enteras del cuadro en las que hay algo seleccionado")
+                Picker("", selection: $lados) {
+                    Text("Todas").tag("todas")
+                    Text("Horizontales").tag("horizontales")
+                    Text("Verticales").tag("verticales")
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                Toggle("También donde no hay línea", isOn: $anadir)
+                    .toggleStyle(.checkbox).font(.system(size: 11))
+                    .help("Sin marcar, solo cambia el color de las líneas que ya hay; marcado, pone también una línea fina donde no la hay")
+                HStack(spacing: 6) {
+                    ForEach(Self.colores, id: \.1) { c in
+                        boton(c.0, muestra: colorHex(c.1)) { pedir(c.1) }
+                    }
+                    ColorPicker("", selection: $otro, supportsOpacity: false).labelsHidden().frame(width: 26)
+                        .help("Otro color: elígelo aquí y pulsa «Otro»")
+                    boton("Otro", muestra: otro) { pedir(hexDe(otro)) }
+                    boton("Quitar", muestra: nil) { pedir("quitar") }
+                }
+            }
+            Spacer(minLength: 2)
+        }
+        .padding(6)
+        .opacity(activa ? 1 : 0.45)
+    }
+
+    private func pedir(_ c: String) { hacer([ambito, c, lados, anadir ? "1" : "0"]) }
+
+    private func boton(_ titulo: String, muestra: Color?, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            HStack(spacing: 4) {
+                if let muestra {
+                    RoundedRectangle(cornerRadius: 2).fill(muestra).frame(width: 11, height: 11)
+                        .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.secondary.opacity(0.6), lineWidth: 0.5))
+                } else {
+                    Image(systemName: "slash.circle").font(.system(size: 10))
+                }
+                Text(titulo).font(.system(size: 11.5, weight: .semibold))
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(color.opacity(0.13)))
+            .foregroundStyle(color)
+        }
+        .buttonStyle(.plain)
     }
 }
 
