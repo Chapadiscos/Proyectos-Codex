@@ -739,7 +739,7 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
     color de la página de los recuadros de la publicación (`fondo_recuadro` en `publicaciones.json`: IA y Memoria
     DCE9EF, LATAM Economía F9F8F9, medidos en los PDF publicados; si no lo tiene, su pastilla). Las celdas sin
     relleno lo dejan ver y las coloreadas lo tapan. El PNG va a la carpeta de Office. Si el color es casi blanco (todos
-    los canales ≥ F0: LATAM), se enseña en gris D9D9D9, para distinguir las transparentes de las blancas (usuario,
+    los canales ≥ F0: LATAM), se enseña en amarillo claro FFE999 (el gris D9D9D9 no dejaba ver las líneas grises), para distinguir las transparentes de las blancas (usuario,
     2026-12-10: «no muestra ningún color de fondo»).
   - Los dos son solo para ver: no dejan versión, el libro sigue «guardado», al cambiar de versión desaparecen y la
     app los quita antes de recoger cambios a mano o terminar. No guardar con ⌘S con ellos puestos.

@@ -1848,12 +1848,12 @@ final class Taller: ObservableObject {
     }
 
     /// El color con el que se ve el fondo en Excel: el de la página, salvo si es casi blanco (LATAM, #F9F8F9), que no
-    /// deja distinguir las celdas transparentes de las blancas: entonces un gris claro (petición del usuario, 2026-12-10)
+    /// deja distinguir las celdas transparentes de las blancas: entonces un amarillo claro, que contrasta con las líneas grises y la cabecera (petición del usuario, 2026-12-10)
     var colorFondoVista: String {
         let hex = colorFondo
         guard let v = UInt32(hex, radix: 16) else { return hex }
         let canales = [(v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]
-        return canales.allSatisfy { $0 >= 0xF0 } ? "D9D9D9" : hex
+        return canales.allSatisfy { $0 >= 0xF0 } ? "FFE999" : hex
     }
 
     private static let guionVista = """
@@ -1952,7 +1952,7 @@ final class Taller: ObservableObject {
             guard r == "ok" else { return false }
             self.fondoPuesto = poner
             self.anotar(id, poner ? "Fondo #\(hex) detrás de las celdas, solo para verlo: las celdas transparentes lo dejan ver, como el fondo del recuadro en la página; las que tienen relleno lo tapan."
-                                  + (casiBlanco ? " (El de la página, #\(self.colorFondo), es casi blanco: se enseña en gris para distinguir las celdas transparentes de las blancas.)" : "")
+                                  + (casiBlanco ? " (El de la página, #\(self.colorFondo), es casi blanco: se enseña en amarillo claro para distinguir las celdas transparentes de las blancas y de las líneas grises.)" : "")
                                   + " No guardes el libro (⌘S) así; «Quitar fondo» o cambiar de versión lo quita."
                                   : "Fondo quitado.")
             return true
