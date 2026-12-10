@@ -643,7 +643,7 @@ Como en Gráficos:
 - **Recuadro o no**: por el nombre («Rec_…», «RecIng_…», «Recuadro», «Box»…), por un cuadro de texto «Recuadro N» o
   por una celda. La app lo enseña antes del paso 1 (Automático / Sí / No; `recuadro <trabajo> <auto|si|no>` rehace
   los pasos hechos).
-- **Maqueta**: la pastilla, en blanco (las posiciones dependen de ella); el título en Roboto Regular 8,5 y negro; la
+- **Maqueta**: la pastilla, sin relleno (antes en blanco; las posiciones dependen de ella); el título en Roboto Regular 8,5 y negro; la
   cabecera del recuadro («Recuadro N» y el texto en mayúsculas de debajo) no se toca y «Cuadro N», el título y el
   cuadro van 6 mm por debajo. Ancho, el de la plantilla (165 mm; decisión del usuario).
 - **Tablas apiladas** («1.a», «1.b», IA 2.3_C1 y C2): cada tabla con los pasos 2-4 y los anchos de la primera; los
