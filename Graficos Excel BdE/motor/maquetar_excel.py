@@ -642,7 +642,16 @@ def paso1(trabajo, pid):
     reescribir_zip(previo, intermedio, cambios)
     with zipfile.ZipFile(intermedio) as z:
         cambios_textos, detalle_textos = textos(z, estado, es_recuadro(trabajo, pid) == "autor")
-    return nuevo_paso(trabajo, RETICULA_Y_TEXTOS, {**cambios0, **cambios, **cambios_textos},
+    # Llamadas «(a) (b)» y guion normal en todos los textos de la hoja del gráfico (reglas_comunes)
+    final = io.BytesIO()
+    reescribir_zip(intermedio, final, cambios_textos)
+    with zipfile.ZipFile(final) as z:
+        cambios_reglas, hechos_reglas = reglas_comunes_hoja(z)
+    if hechos_reglas:
+        detalle_textos = detalle_textos + ["Llamadas a nota «(a) (b)», sin coma, y guion normal (no el duro): "
+                                           + "; ".join(hechos_reglas[:6])
+                                           + (f" y {len(hechos_reglas) - 6} más" if len(hechos_reglas) > 6 else "")]
+    return nuevo_paso(trabajo, RETICULA_Y_TEXTOS, {**cambios0, **cambios, **cambios_textos, **cambios_reglas},
                       aviso_separador_ingles(estado) + detalle0 + detalle + detalle_textos)
 
 
@@ -1627,6 +1636,57 @@ def cont_al_titulo(partes, tipos, idioma="es"):
     return partes, f"Aviso: «{escrito}» quitado del número del gráfico y puesto al final del título"
 
 
+def palabras_de(texto):
+    return set(re.findall(r'[^\W\d_]+', unicodedata.normalize("NFC", texto).lower()))
+
+
+def grafico_n_sin_subtitulo(partes, tipos, caja):
+    """Recuadro de un solo gráfico con su título arriba y, aparte, el «Gráfico N⏎subtítulo» que el autor tenía dentro
+    del gráfico (vinculado a una celda de datos), cuyo subtítulo repite el título con menos palabras
+    (Rec_MemoriaSupervision_3.2_G2: «Cuota de mercado de las cooperativas por sector de actividad» y «Gráfico 2⏎Cuota
+    de mercado por sector de actividad»; el .ai lleva «Gráfico 2» y el primero, sin título de panel). Ese cuadro se
+    queda en «Gráfico N», sin vínculo, y es el «Gráfico NN» del gráfico. Devuelve (partes, tipos, aviso o None)."""
+    graficos = [i for i, a in enumerate(partes) if ANCLA.fullmatch(a) and "<c:chart " in a
+                and tipos.get(i, ("",))[0] != "fuera" and not fuera_de_reticula(partes, caja)(a)]
+    titulos = [i for i, (t, _) in tipos.items() if t == "titulo"]
+    con_n = [i for i, (t, _) in tipos.items() if t == "panel"
+             and RE_TITULO_EN_GRAFICO.match(html.unescape(texto_forma(partes[i])).strip())]
+    if len(graficos) != 1 or len(titulos) != 1 or len(con_n) != 1 or any(t == "grafico" for t, _ in tipos.values()):
+        return partes, tipos, None
+    k = con_n[0]
+    texto = html.unescape(texto_forma(partes[k])).strip()
+    numero, _, sub = texto.partition("\n")
+    titulo = html.unescape(texto_forma(partes[titulos[0]])).strip()
+    if not RE_GRAFICO.match(numero) or not sub.strip() or not palabras_de(sub) <= palabras_de(titulo):
+        return partes, tipos, None
+    a = sin_vinculo(partes[k])
+    cuerpo = re.search(r'<xdr:txBody>.*?</xdr:txBody>', a, re.S).group(0)
+    parrafos = re.findall(r'<a:p>.*?</a:p>|<a:p/>', cuerpo, re.S)
+    primero = next(q for q in parrafos if texto_forma(q).strip())
+    # Del primer párrafo, hasta el primer salto de línea (lo de después y los demás párrafos, fuera)
+    corte, visto = [], False
+
+    def trozo(m):
+        nonlocal visto
+        if visto:
+            return ""
+        t = html.unescape(m.group(2))
+        if "\n" in t or "\r" in t:
+            visto = True
+            t = re.split(r'[\r\n]', t)[0]
+        return m.group(1) + html.escape(t.rstrip() if visto else t, quote=False) + m.group(3)
+    nuevo = re.sub(r'(<a:t>)([^<]*)(</a:t>)', trozo, primero)
+    nuevo = re.sub(r'<a:r>(?:(?!</a:r>).)*<a:t></a:t></a:r>', "", nuevo, flags=re.S)
+    inicio = cuerpo.index(parrafos[0])
+    cuerpo_nuevo = cuerpo[:inicio] + nuevo + cuerpo[inicio + len("".join(parrafos)):]
+    partes = partes[:k] + [a.replace(cuerpo, cuerpo_nuevo)] + partes[k + 1:]
+    tipos = dict(tipos)
+    tipos[k] = ("grafico", None)
+    return partes, tipos, (f"Aviso: «{numero.strip()}⏎{sub.strip()[:50]}» (del autor, dentro del gráfico) repetía el título "
+                           f"«{titulo[:50]}» con menos palabras: queda «{numero.strip()}» y es el número del gráfico; "
+                           "«" + sub.strip()[:50] + "» quitado (y su vínculo a la celda)")
+
+
 def separar_panel_del_titulo(partes, caja):
     """«Chart 1⏎título⏎⏎1.a  título del panel» en un solo cuadro (RecIng_IA2025_3.3_G1; en español, «1.a» va en el
     suyo): el título de panel, desde su párrafo, a su propio cuadro, debajo. Devuelve (partes, texto del panel o None)."""
@@ -1784,6 +1844,10 @@ def textos(z, estado, autor=False):
     elif separado:
         detalle.append(f"«{separado}» iba en el mismo cuadro que el título: separado en su propio cuadro")
     tipos = clasificar_textos(partes, caja, alto_pastilla, ancho_ret, recuadro)
+    if recuadro:
+        partes, tipos, nota_n = grafico_n_sin_subtitulo(partes, tipos, caja)
+        if nota_n:
+            detalle.append(nota_n)
     partes, nota_cont = cont_al_titulo(partes, tipos, estado.get("idioma", "es"))
     if nota_cont:
         detalle.append(nota_cont)
@@ -2387,9 +2451,9 @@ def maquetar_fuentes(ancla, idioma, solo_notas=False):
                     abierta[0] = False
                 else:
                     salida.append(c)
-            texto, n = re.subn(r"(\d)(?:[ \u202f]?)%", "\\1\u00a0%", "".join(salida))
+            texto, n = re.subn(r"(\d)(?:[ \u00a0\u202f\u2009]?)%", "\\1" + ESPACIO_PORCENTAJE + "%", "".join(salida))
         else:
-            texto, n = re.subn(r"(\d)[ \u00a0\u202f]+%", r"\1%", texto)
+            texto, n = re.subn(r"(\d)[ \u00a0\u202f\u2009\u200a]+%", r"\1%", texto)
         cuenta["porcentajes"] += n
         return texto
     lineas = [[(r, ortotipografia(t)) for r, t in linea] for linea in lineas_de(ancla)]
@@ -3487,7 +3551,7 @@ def sobresale_etiqueta(ser, propia, etiquetas, v, xml, medir, W):
     eje_v = next((e for e in re.findall(r'<c:valAx>.*?</c:valAx>', xml, re.S)
                   if re.search(r'<c:axId val="(\d+)"/>', e).group(1) in ids), "")
     v = v / factor_unidades(eje_v)
-    texto = f"{v:,.{dec}f}".replace(",", " ").replace(".", ",").replace(" ", ".") + ("\u00a0%" if "%" in primera else "")
+    texto = f"{v:,.{dec}f}".replace(",", " ").replace(".", ",").replace(" ", ".") + (ESPACIO_PORCENTAJE + "%" if "%" in primera else "")
     sz = re.search(r'<a:defRPr\b[^>]*\bsz="(\d+)"', propia) or re.search(r'<a:defRPr\b[^>]*\bsz="(\d+)"', general)
     ancho = medir(texto, int(sz.group(1)) / 100 if sz else 6)
     pos = re.search(r'<c:dLblPos val="(\w+)"/>', propia) or re.search(r'<c:dLblPos val="(\w+)"/>', general)
@@ -5488,7 +5552,7 @@ def escala_derecha(texto, idioma):
 
 def nombre_leyenda(texto, idioma):
     """Las reglas de los nombres de las series: minúscula salvo siglas, escala derecha y trimestres."""
-    return trimestres(escala_derecha(en_minuscula(texto, idioma), idioma), idioma)
+    return reglas_comunes(trimestres(escala_derecha(en_minuscula(texto, idioma), idioma), idioma))
 
 
 def celdas_de_rango(f):
@@ -6386,7 +6450,7 @@ def decimal_cero(xml, ser, h):
     if sin == codigo:
         return None
     ejemplo = max(vistos, key=abs)
-    texto = f"{ejemplo:,.{d}f}".replace(",", " ").replace(".", ",").replace(" ", ".") + ("\u00a0%" if f == 100 else "")
+    texto = f"{ejemplo:,.{d}f}".replace(",", " ").replace(".", ",").replace(" ", ".") + (ESPACIO_PORCENTAJE + "%" if f == 100 else "")
     return sin, codigo, texto
 
 
@@ -6604,6 +6668,69 @@ def areas_sin_fondo(xml):
     return xml, hechos
 
 
+# Reglas de todos los gráficos y cuadros (usuario, 2026-12-10, al comparar los EXCEL terminados con los .ai publicados;
+# las mismas en Cuadros): espacio fino U+200A entre cifra y «%» (el de los .ai; antes, el de no separación), llamadas a
+# nota separadas por un espacio y sin coma («(a), (b)», «(a, b)», «(a y b)» → «(a) (b)») y guion normal, no el duro
+# U+2011 («Case‑Shiller» → «Case-Shiller»)
+ESPACIO_PORCENTAJE = "\u200a"
+RE_LLAMADAS_JUNTAS = re.compile(r'\(([a-p](?:(?:\s*,\s*|\s+(?:y|and)\s+)[a-p])+)\)')
+RE_LLAMADAS_SEGUIDAS = re.compile(r'(\([a-p]\))\s*,?\s*(?=\([a-p]\))')
+
+
+def reglas_comunes(texto):
+    """Llamadas «(a) (b)» y guion normal (ver ESPACIO_PORCENTAJE)."""
+    texto = texto.replace("\u2011", "-")
+    texto = RE_LLAMADAS_JUNTAS.sub(
+        lambda m: " ".join(f"({l})" for l in re.split(r'\s*,\s*|\s+(?:y|and)\s+', m.group(1))), texto)
+    return RE_LLAMADAS_SEGUIDAS.sub(r"\1 ", texto)
+
+
+def reglas_comunes_xml(xml):
+    """`reglas_comunes` en cada párrafo (<a:p>) de un dibujo o de un gráfico, aunque la llamada vaya repartida en
+    varias carreras (lo nuevo va en la carrera de lo que sustituye, sin mover el formato). Devuelve (xml, hechos)."""
+    hechos = []
+
+    def parrafo(m):
+        p = m.group(0)
+        trozos = list(re.finditer(r'(<a:t(?:\s[^>]*)?>)([^<]*)(</a:t>)', p))
+        textos_t = [html.unescape(t.group(2)) for t in trozos]
+        antes = "".join(textos_t)
+        despues = reglas_comunes(antes)
+        if despues == antes:
+            return p
+        dueno = [k for k, t in enumerate(textos_t) for _ in t]
+        nuevo_dueno = []
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, antes, despues, autojunk=False).get_opcodes():
+            if op == "equal":
+                nuevo_dueno += dueno[i1:i2]
+            elif op != "delete":
+                k = dueno[i1] if op == "replace" or i1 == 0 else dueno[i1 - 1]
+                nuevo_dueno += [k] * (j2 - j1)
+        nuevos = [""] * len(textos_t)
+        for c, k in zip(despues, nuevo_dueno):
+            nuevos[k] += c
+        it = iter(nuevos)
+        i = next((k for k, (x, y) in enumerate(zip(antes, despues)) if x != y), min(len(antes), len(despues)))
+        de = max(0, i - 30)
+        hechos.append(f"«{'…' * (de > 0)}{antes[de:i + 12]}…» → «{'…' * (de > 0)}{despues[de:i + 12]}…»")
+        return re.sub(r'(<a:t(?:\s[^>]*)?>)([^<]*)(</a:t>)',
+                      lambda t: t.group(1) + html.escape(next(it), quote=False) + t.group(3), p)
+    return re.sub(r'<a:p>.*?</a:p>', parrafo, xml, flags=re.S), hechos
+
+
+def reglas_comunes_hoja(z):
+    """`reglas_comunes_xml` en los textos de la hoja del gráfico: sus formas y sus gráficos. {ruta: bytes}, hechos."""
+    cambios, hechos = {}, []
+    ruta = dibujo_de_hoja(z, HOJA_GRAFICO)
+    rutas = [ruta] + [d for t, d in rels(z, ruta).values() if t.endswith("/chart") and d in z.namelist()]
+    for r in rutas:
+        xml, h = reglas_comunes_xml(z.read(r).decode("utf-8"))
+        if h:
+            cambios[r] = xml.encode("utf-8")
+            hechos += h
+    return cambios, hechos
+
+
 def orto_texto(texto, idioma):
     """Las reglas de FUENTES para un texto suelto (etiquetas de datos, petición del usuario, 2026-11-25): en
     castellano comillas angulares («¨», «“», «"» de apertura → «; «”», «"» de cierre → ») y espacio de no separación
@@ -6619,10 +6746,10 @@ def orto_texto(texto, idioma):
                 abierta = False
             else:
                 salida.append(c)
-        texto = re.sub(r"(\d)(?:[ \u202f]?)%", "\\1\u00a0%", "".join(salida))
+        texto = re.sub(r"(\d)(?:[ \u00a0\u202f\u2009]?)%", "\\1" + ESPACIO_PORCENTAJE + "%", "".join(salida))
     else:
-        texto = re.sub(r"(\d)[ \u00a0\u202f]+%", r"\1%", texto)
-    return re.sub(r"(?<=\S) {2,}(?=\S)", " ", texto)
+        texto = re.sub(r"(\d)[ \u00a0\u202f\u2009\u200a]+%", r"\1%", texto)
+    return re.sub(r"(?<=\S) {2,}(?=\S)", " ", reglas_comunes(texto))
 
 
 def texto_de_etiqueta(texto, idioma):

@@ -849,13 +849,13 @@ def maquetar_fuentes(ancla, idioma, pub=None):
                     abierta[0] = False
                 else:
                     salida.append(c)
-            texto, n = re.subn(r"(\d)(?:[ \u202f]?)%", "\\1\u00a0%", "".join(salida))
+            texto, n = re.subn(r"(\d)(?:[ \u00a0\u202f\u2009]?)%", "\\1" + ESPACIO_PORCENTAJE + "%", "".join(salida))
             # Textos como los publicados (LATAM/Indicadores: «inferiores a 3 dólares» → «a tres dólares»)
             for buscar, poner in (pub or {}).get("textos_notas_es", []):
                 texto, k = re.subn(buscar, poner, texto)
                 cuenta["textos"] = cuenta.get("textos", 0) + k
         else:
-            texto, n = re.subn(r"(\d)[ \u00a0\u202f]+%", r"\1%", texto)
+            texto, n = re.subn(r"(\d)[ \u00a0\u202f\u2009\u200a]+%", r"\1%", texto)
         cuenta["porcentajes"] += n
         return texto
     lineas = [[(r, ortotipografia(t)) for r, t in linea] for linea in lineas_de(ancla)]
@@ -4356,7 +4356,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         la publicación (LATAM/Indicadores: «Average» → «Promedio», «PIB (m. USD)» → «PIB (mm de dólares)»…); en
         inglés, «%» pegado a la cifra y las de `textos_en` («Average⏎2000-2009»), como los PDF en inglés."""
         if idioma != "es":
-            nuevo = re.sub(r'(\d)[ \u00a0\u202f]+%', r'\1%', t)
+            nuevo = re.sub(r'(\d)[ \u00a0\u202f\u2009\u200a]+%', r'\1%', t)
             for buscar, poner in pub.get("textos_" + idioma, []):
                 nuevo = re.sub(buscar, poner, nuevo)
             if nuevo != t:
@@ -4438,19 +4438,19 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             if idioma == "es":
                 # Porcentajes con punto decimal dentro de un texto: «0.10%» → «0,10 %» (con uno o dos decimales no
                 # pueden ser millares; IA 3.2_C1, como el PDF)
-                con_espacio = re.sub(r'(?<![\d.,])(\d+)\.(\d{1,2})(?=[ \u00a0\u202f]?%)', r'\1,\2', con_espacio)
+                con_espacio = re.sub(r'(?<![\d.,])(\d+)\.(\d{1,2})(?=[ \u00a0\u202f\u2009\u200a]?%)', r'\1,\2', con_espacio)
             # (solo en los recuadros: en LATAM/Indicadores 02 los espacios de «  I S» van a propósito)
             if f <= fin_cab and c > primera and (pub or {}).get("_recuadro") and con_espacio != con_espacio.lstrip(" "):
                 # Espacios del autor delante de un texto de la cabecera: lo descentraban (IA 3.2_C1, « (PD ≤ 0.10%)»)
                 con_espacio = con_espacio.lstrip(" ")
             if con_espacio != t:
                 cambios_txt.append(f"«{t.strip()[:20]}» → «{con_espacio.strip()[:20]}»")
-            con_por = textos_es(re.sub(r'(\d)[ \u202f]?%', '\\1\u00a0%', con_espacio) if idioma == "es" else con_espacio)
+            con_por = textos_es(re.sub(r'(\d)[ \u00a0\u202f\u2009]?%', '\\1' + ESPACIO_PORCENTAJE + '%', con_espacio) if idioma == "es" else con_espacio)
             corregido, tipos_c = corregir_texto(con_por, idioma, cabecera=f <= fin_cab, provincias=f > fin_cab)
             if tipos_c:
                 correcciones.append(f"{ref(c, f)} «{con_por.strip()[:35]}» → «{corregido.strip()[:35]}» ({', '.join(tipos_c)})")
                 con_por = corregido
-            if con_por != con_espacio and idioma == "es" and re.search(r'\d[ \u202f]?%', con_espacio):
+            if con_por != con_espacio and idioma == "es" and re.search(r'\d[ \u00a0\u202f\u2009]?%', con_espacio):
                 porcentajes.append(ref(c, f))   # (solo si había un «%»: «m. USD» → «M$» no lo es, LATAM 1_C2)
             if con_por != t:
                 nuevo = t = con_por
@@ -4544,7 +4544,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             t = x["texto"]
             if not t.strip() or ancho_col(c) == 0 or x["numero"] or indice_rico(x, compartidos) is not None:
                 continue
-            nuevo = textos_es(re.sub(r'(\d)[ \u202f]?%', '\\1\u00a0%', t) if idioma == "es" else t)
+            nuevo = textos_es(re.sub(r'(\d)[ \u00a0\u202f\u2009]?%', '\\1' + ESPACIO_PORCENTAJE + '%', t) if idioma == "es" else t)
             cp = RE_CIFRA_P.fullmatch(nuevo) if pub.get("quitar_p") else None
             if cp:
                 # «25784 (p)» → «25.784» y la cabecera de su tablita, «2026 (p)» (PDF de CARD)
@@ -4557,7 +4557,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 nuevo = con_millares(nuevo) if re.fullmatch(r'\s*-?\d+(?:,\d+)?\s*', nuevo) else nuevo
             if nuevo != t:
                 nuevos_textos[(c, f)] = nuevo
-                if re.search(r'\d[ \u202f]?%', t):
+                if re.search(r'\d[ \u00a0\u202f\u2009]?%', t):
                     porcentajes.append(ref(c, f))
     # Palabras en cursiva de la publicación (LATAM/Indicadores: «ARA *metrics*», «*Tier* 1», como los PDF)
     if pub.get("cursivas") and idioma == "es":
@@ -6466,12 +6466,35 @@ LUGARES_Y_INSTITUCIONES = {
 ROMANOS_RE = re.compile(r'(?=[IVXLC]+$)M*(C[MD]|D?C{0,3})(X[CL]|L?X{0,3})(I[XV]|V?I{0,3})$')
 
 
+# Reglas de todos los gráficos y cuadros (usuario, 2026-12-10, al comparar los EXCEL terminados con los .ai publicados;
+# las mismas en Gráficos): espacio fino U+200A entre cifra y «%» (el de los .ai; antes, el de no separación), llamadas
+# a nota separadas por un espacio y sin coma («(a), (b)», «(a, b)», «(a y b)» → «(a) (b)») y guion normal, no el duro
+# U+2011 («Case‑Shiller» → «Case-Shiller»)
+ESPACIO_PORCENTAJE = "\u200a"
+RE_LLAMADAS_JUNTAS = re.compile(r'\(([a-p](?:(?:\s*,\s*|\s+(?:y|and)\s+)[a-p])+)\)')
+RE_LLAMADAS_SEGUIDAS = re.compile(r'(\([a-p]\))\s*,?\s*(?=\([a-p]\))')
+
+
+def llamadas_sin_coma(texto):
+    texto = RE_LLAMADAS_JUNTAS.sub(
+        lambda m: " ".join(f"({l})" for l in re.split(r'\s*,\s*|\s+(?:y|and)\s+', m.group(1))), texto)
+    return RE_LLAMADAS_SEGUIDAS.sub(r"\1 ", texto)
+
+
 def corregir_texto(texto, idioma="es", cabecera=False, provincias=False):
     """Las correcciones ortotipográficas automáticas; devuelve el texto y la lista de lo que ha cambiado."""
     cambios = []
     nuevo = trimestres(texto, idioma)
     if nuevo != texto:
         cambios.append("trimestres")
+    n2 = llamadas_sin_coma(nuevo)
+    if n2 != nuevo:
+        cambios.append("llamadas «(a) (b)»")
+    nuevo = n2
+    n2 = nuevo.replace("\u2011", "-")
+    if n2 != nuevo:
+        cambios.append("guion normal")
+    nuevo = n2
     if idioma != "en":
         n2 = re.sub(r'\bEE\.\s?UU\.?', "EEUU", nuevo)
         if n2 != nuevo:
@@ -8436,10 +8459,10 @@ def reglas_texto(t, idioma_, pub):
     """Las reglas de texto del idioma en una celda: en castellano, espacio que no parte línea antes de «%», «% (» y
     `textos_es`; en inglés (u otro), «%» pegado y `textos_<idioma>`."""
     if idioma_ == "es":
-        nuevo = re.sub(r'(\d)[ \u202f]?%', '\\1\u00a0%', t)
+        nuevo = re.sub(r'(\d)[ \u00a0\u202f\u2009]?%', '\\1' + ESPACIO_PORCENTAJE + '%', t)
         nuevo = re.sub(r'%\(', '% (', nuevo)
     else:
-        nuevo = re.sub(r'(\d)[ \u00a0\u202f]+%', r'\1%', t)
+        nuevo = re.sub(r'(\d)[ \u00a0\u202f\u2009\u200a]+%', r'\1%', t)
     for buscar, poner in pub.get("textos_" + idioma_, []):
         nuevo = re.sub(buscar, poner, nuevo)
     return nuevo

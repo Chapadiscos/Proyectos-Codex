@@ -211,6 +211,15 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
        letra se reconocen escritas «a.», «a:» (G_IA2025_1.17) o «a» + tabulador. Tras una nota con letra, un párrafo
        que empieza por la letra siguiente y un espacio («b No hay…», CARD 4 de LATAM) también es nota, con aviso;
        con otra letra no, que puede ser una palabra («a», «y»).
+     - Recuadro de un solo gráfico con su título arriba y, aparte, el «Gráfico N⏎subtítulo» que el autor tenía dentro
+       del gráfico (vinculado a una celda) cuyo subtítulo repite el título con menos palabras
+       (Rec_MemoriaSupervision_3.2_G2): queda «Gráfico N», sin vínculo, como «Gráfico NN»; el subtítulo se quita, con
+       aviso (`grafico_n_sin_subtitulo`, 2026-12-10). Antes el título se tomaba como general y «Gráfico 2⏎…» como panel.
+     - Reglas comunes a Gráficos y Cuadros (usuario, 2026-12-10, al comparar con los .ai publicados): espacio fino
+       U+200A entre cifra y «%» (antes, el de no separación), llamadas «(a) (b)» sin coma («(a), (b)», «(a, b)»,
+       «(a y b)») y guion normal en vez del duro U+2011. El «%» en FUENTES, etiquetas y medidas; las llamadas y el
+       guion, al final del paso 1 en todos los textos de la hoja del gráfico (`reglas_comunes_hoja`, aunque la llamada
+       vaya en varias carreras), y en nombres de serie y etiquetas (`nombre_leyenda`, `orto_texto`).
      - Texto de las etiquetas de datos con las reglas de FUENTES (`orto_texto`, `etiquetas_ortotipografia`;
        petición del usuario, 2026-11-25): en castellano comillas angulares y espacio de no separación entre cifra y
        % («10 %»); en inglés sin espacio; sin espacios dobles. El escrito en la etiqueta y el que sale de celdas

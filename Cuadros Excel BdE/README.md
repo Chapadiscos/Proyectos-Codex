@@ -228,7 +228,10 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
      entidades); aviso con la propuesta («Industria manufacturera») para revisarla (decisión del usuario, 2026-11-17).
      La lista de nombres propios incluye provincias, comunidades e instituciones (Banco, Central, Europeo…); tras un
      punto que cierra frase se respeta la mayúscula, tras una abreviatura («Act.») no.
-   - «7%» → «7 %» en las celdas (espacio que no parte línea; TERMINADO 1.2), como en FUENTES.
+   - «7%» → «7 %» en las celdas, como en FUENTES. Desde el 2026-12-10, con espacio fino U+200A, el de los .ai
+     publicados (antes, el de no separación); también «(a), (b)», «(a, b)» o «(a y b)» → «(a) (b)» y guion normal
+     en vez del duro U+2011, en `corregir_texto`. Reglas comunes a Gráficos y Cuadros (ver «Maquetacion Graficos
+     Cuadros BdE»).
    - **Correcciones ortotipográficas** (decisión del usuario, 2026-11-17), en celdas, título, unidades y FUENTES,
      con aviso en rojo para revisarlas: trimestres como en Gráficos (es «I TR 2024», en «Q1 2024»), «EE.UU.» →
      «EEUU», «Mb/d» → «mb/d», años abreviados «1973–74» → «1973–1974» y, en la cabecera, minúscula en las palabras
