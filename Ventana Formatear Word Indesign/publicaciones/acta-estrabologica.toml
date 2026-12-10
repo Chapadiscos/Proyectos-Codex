@@ -194,7 +194,7 @@ espacio_tras_vinetas = 13.5
 "Dorado"    = "Dra. Ana Dorado López-Rosado"
 "Merchante" = "Dra. Mila Merchante Alcántara"
 "Seijas"    = "Dra. Olga Seijas Leal"
-"Tejedor"   = "Dr. J. Tejedor Fraile"
+"Tejedor"   = "Dr. Jaime Tejedor Fraile"
 
 [secciones.comentarios.comentarios]
 # Párrafo de la portadilla de la sección con la lista de comentaristas: se rellena al importar
