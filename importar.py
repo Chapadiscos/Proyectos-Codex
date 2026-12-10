@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Fase 2: importa un Word a una copia de la maqueta base en InDesign.
+
+    python3 importar.py "Documentos Word/Capitulo 5"
+    python3 importar.py "Documentos Word/Capitulo 5" --solo-preparar   # sin abrir InDesign
+    python3 importar.py texto.docx tablas.docx       # varios Word del mismo capítulo
+
+Con varios Word, el de texto es el que más texto tiene; de los demás (tablas y figuras en un
+Word aparte) se toman las tablas, las figuras y sus pies, y el resto de su texto va al final
+con una duda. El nombre del capítulo es el de la carpeta de los Word.
+
+Deja en salida/<capítulo>/ el .indd, los ICML y las imágenes que solo estaban dentro del
+Word. Es una galerada: el texto va con los estilos de la maqueta (título y autores al
+principio; la portadilla se monta a mano desde la Biblioteca); las dudas, resaltadas con
+texto condicional (una condición por tipo); figuras y tablas, en la mesa de trabajo junto a
+la página donde se citan por primera vez.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unicodedata
+import zipfile
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+
+from formatear.docx import Documento, Trozo   # noqa: E402
+from formatear.clasificar import Elemento, clasificar, renumerar_referencias    # noqa: E402
+from formatear import figuras, icml, publicacion    # noqa: E402
+
+
+def leer_words(docxs, conf):
+    """Clasifica cada Word y los junta: primero el de texto (el que más texto tiene) y detrás los
+    demás. De esos, lo que no es tabla ni figura va con una duda. Devuelve (elementos, modo,
+    origen), con origen = {id(elemento): Documento} para sacar las imágenes de cada Word."""
+    r = conf.get('reglas', {})
+    opciones = dict(negritas_con_vineta=r.get('negritas_con_vineta', 'auto'),
+                    ladillos_mayusculas=r.get('ladillos_mayusculas', False),
+                    ladillos_estilo_word=r.get('ladillos_estilo_word', False),
+                    ladillos_numerados=r.get('ladillos_numerados', False),
+                    quitar_filiaciones=r.get('quitar_filiaciones', True),
+                    capitulo_a_titulo=r.get('capitulo_a_titulo', False),
+                    ladillos_sin_numero=r.get('ladillos_sin_numero', False),
+                    casos_por_columnas=r.get('casos_por_columnas', False),
+                    casos_por_figuras=r.get('casos_por_figuras', False),
+                    pies_video=r.get('pies_video', False))
+    if r.get('varios_words') == 'seguidos':
+        return words_seguidos(docxs, conf, opciones)
+    leidos = []
+    for d in docxs:
+        doc = Documento(d)
+        els, modo = clasificar(doc, **opciones)
+        texto = sum(len(e.texto) for e in els if e.papel not in icml.FUERA_DEL_TEXTO)
+        leidos.append((texto, d, doc, els, modo))
+    leidos.sort(key=lambda x: -x[0])
+    if r.get('cabecera'):
+        # La cabecera del artículo (título, resumen…) solo en el Word de texto.
+        texto, d, doc, _, _ = leidos[0]
+        leidos[0] = (texto, d, doc) + clasificar(doc, cabecera=r['cabecera'], **opciones)
+    elementos, origen = [], {}
+    for k, (_, d, doc, els, _) in enumerate(leidos):
+        for e in els:
+            if k and e.papel not in icml.FUERA_DEL_TEXTO and e.texto.strip():
+                e.dudas.append('Venía en el Word aparte «%s» (no es tabla ni figura): ¿dónde va?' % os.path.basename(d))
+            origen[id(e)] = doc
+        elementos += els
+    return elementos, leidos[0][4], origen, [x[1] for x in leidos]
+
+
+def _sin_tildes(x):
+    return ''.join(c for c in unicodedata.normalize('NFD', x) if unicodedata.category(c) != 'Mn').lower()
+
+
+def comentarista_de(docx, conf):
+    """Nombre completo del comentarista según el nombre del Word («Dra Seijas.docx») y la tabla
+    [comentaristas] de la configuración («Seijas» = "Dra. Olga Seijas Leal")."""
+    archivo = os.path.splitext(os.path.basename(docx))[0]
+    palabras = set(re.findall(r'\w+', _sin_tildes(archivo)))
+    for clave, nombre in conf.get('comentaristas', {}).items():
+        if set(re.findall(r'\w+', _sin_tildes(clave))) <= palabras:
+            return {'archivo': archivo, 'nombre': nombre}
+    return {'archivo': archivo, 'nombre': ''}
+
+
+def words_seguidos(docxs, conf, opciones):
+    """Varios Word que van uno detrás de otro, en el orden de sus nombres (los comentaristas de
+    «Comentarios a la literatura»): cada uno con su cabecera, sin dudas de «Word aparte»."""
+    r = conf.get('reglas', {})
+    # Por apellido: sin el tratamiento del principio («Dra Seijas» → «seijas»)
+    docxs = sorted(docxs, key=lambda d: re.sub(r'^(dra?|dr)\.?\s+', '', _sin_tildes(os.path.basename(d))))
+    elementos, origen, modo = [], {}, 'auto'
+    for d in docxs:
+        doc = Documento(d)
+        els, m = clasificar(doc, cabecera=r.get('cabecera', ''), comentarista=comentarista_de(d, conf), **opciones)
+        modo = modo if elementos else m
+        for e in els:
+            origen[id(e)] = doc
+        elementos += els
+    return elementos, modo, origen, docxs
+
+
+def docx_gemelo(doc):
+    """El .docx con el mismo nombre que el .doc, en su carpeta (sin contar espacios al final:
+    «Artículo    .doc» y «Artículo.docx»)."""
+    base = os.path.splitext(os.path.basename(doc))[0].strip()
+    carpeta = os.path.dirname(os.path.abspath(doc))
+    return next((os.path.join(carpeta, f) for f in sorted(os.listdir(carpeta))
+                 if f.lower().endswith('.docx') and not f.startswith(('~$', '.'))
+                 and os.path.splitext(f)[0].strip() == base), None)
+
+
+def convertir_doc(doc, destino_dir):
+    """Un .doc (Word 97-2003) pasado a .docx con textutil, de macOS (Word no: se quedaría
+    esperando con un diálogo mientras se trabaja en él). textutil escribe los hipervínculos
+    como texto («HYPERLINK "mailto:…"»): se quitan."""
+    carpeta = os.path.join(destino_dir, 'Word convertido')
+    os.makedirs(carpeta, exist_ok=True)
+    destino = os.path.join(carpeta, os.path.splitext(os.path.basename(doc))[0] + '.docx')
+    r = subprocess.run(['textutil', '-convert', 'docx', '-output', destino, doc], capture_output=True, text=True)
+    if r.returncode or not os.path.exists(destino):
+        sys.exit('No se pudo convertir %s: %s' % (os.path.basename(doc), r.stderr.strip()))
+    with zipfile.ZipFile(destino) as z:
+        partes = {n: z.read(n) for n in z.namelist()}
+    xml = partes['word/document.xml'].decode('utf-8')
+    # Algunos .doc (grandes, con muchas imágenes…) textutil no los entiende y los vuelca como
+    # texto: la cabecera binaria del archivo («ÐÏà¡±á» leída como Mac Roman, «–œ‡°±·») al
+    # principio y los acentos cambiados («ReuniÛn»).
+    texto = ''.join(re.findall(r'<w:t[^>]*>([^<]*)', xml[:200000]))
+    if '‡°±' in texto[:2000] or len(re.findall(r'[a-z][ÛÒÌÈ˙·][a-z]', texto)) > 20:
+        os.unlink(destino)
+        sys.exit('No se puede convertir «%s»: macOS no entiende este .doc y saldría sin formato y con los '
+                 'acentos cambiados. Ábrelo en Word, guárdalo como .docx (Archivo > Guardar como > '
+                 'Documento de Word .docx) e importa ese.' % os.path.basename(doc))
+    xml = re.sub(r'(<w:t[^>]*>)\s*HYPERLINK\s+"[^"]*"(?:\s*\\\w\s*"[^"]*")*\s*(</w:t>)', r'\1\2', xml)
+    partes['word/document.xml'] = xml.encode('utf-8')
+    with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n, datos in partes.items():
+            z.writestr(n, datos)
+    return destino
+
+
+def carpeta_del_numero(docxs, conf):
+    """Revista con [salida] (Acta Estrabológica): el documento va a la carpeta del número en el
+    servidor. El número sale de la ruta de los Word (alguna carpeta de encima se llama como
+    «numero», p. ej. «ACTA ESTRABOLOGICA 2026 N.2») y la carpeta es <carpeta>/<ese nombre>.
+    None si la publicación no lo pide; error si no se encuentra."""
+    sal = conf.get('salida', {})
+    if not sal.get('carpeta'):
+        return None
+    d = os.path.dirname(os.path.abspath(docxs[0]))
+    while d != os.path.dirname(d):
+        if re.fullmatch(sal.get('numero', '.+'), os.path.basename(d), re.I):
+            destino = os.path.join(sal['carpeta'], os.path.basename(d))
+            if not os.path.isdir(destino):
+                sys.exit('No existe la carpeta del número en el servidor: %s' % destino)
+            return destino
+        d = os.path.dirname(d)
+    sys.exit('Los Word no están dentro de la carpeta de un número («%s»): no sé dónde guardar el documento'
+             % sal.get('numero', ''))
+
+
+def apartar_anterior(ruta):
+    """Si ya hay un documento con ese nombre (en la carpeta del número), a la Papelera."""
+    if not os.path.exists(ruta):
+        return
+    r = subprocess.run(['osascript', '-e', 'tell application "Finder" to delete (POSIX file %s as alias)' % texto_applescript(ruta)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('Ya existe %s y no lo he podido mandar a la Papelera: %s' % (ruta, r.stderr.strip()))
+    print('El documento anterior con ese nombre está en la Papelera: %s' % os.path.basename(ruta))
+
+
+# Papeles de la cabecera del artículo que van a la tabla de la portadilla ([portadilla] tabla)
+CABECERA = ('titulo', 'titulo_ing', 'autores', 'centro', 'comunicacion', 'titulo_resumen', 'resumen',
+            'abstract', 'palabras_clave', 'palabras_clave_en')
+PARTICULAS = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'da', 'do', 'dos', 'das', 'van', 'von', 'di', 'el'}
+
+
+def un_parrafo(els):
+    """Las filiaciones en un solo párrafo, separadas por salto de línea forzado (U+2028 en el
+    ICML): el estilo del pie de la portadilla lleva filete encima y saldría en cada una."""
+    if len(els) < 2:
+        return els
+    trozos = []
+    for k, e in enumerate(els):
+        if k:
+            trozos.append(Trozo('\u2028'))
+        trozos += e.trozos
+    return [Elemento(els[0].papel, trozos, origen=els[0].origen, procedencia=els[0].procedencia,
+                     dudas=[d for e in els for d in e.dudas], notas=['filiaciones juntadas con salto de línea forzado'])]
+
+
+def abreviar_autores(e):
+    """Autores de la cornisa, como en la revista: «José Alberto Reche Sainz¹, Federico G. Velez⁵»
+    → «J. A. Reche Sainz, F. G. Velez». Nombres de pila = las palabras de delante (las iniciales
+    siempre) mientras queden más de dos apellidos posibles; las partículas («de Molina») van con
+    el apellido."""
+    texto = ''.join(t.texto for t in e.trozos if t.pos != 'sup')
+    res = []
+    for nombre in re.split(r'\s*,\s*|\s+y\s+|\s*;\s*', texto.strip().rstrip('.')):
+        pal = nombre.split()
+        if not pal:
+            continue
+        pila = [pal[0]]
+        k = 1
+        while k < len(pal) - 1:
+            resto = [p for p in pal[k:] if p.lower() not in PARTICULAS]
+            if re.fullmatch(r'[A-ZÁÉÍÓÚÑ]\.(?:-?[A-ZÁÉÍÓÚÑ]\.)?', pal[k]) or len(resto) > 2:
+                pila.append(pal[k])
+                k += 1
+            else:
+                break
+        iniciales = ' '.join(p if p.endswith('.') else '-'.join(x[0] + '.' for x in p.split('-')) for p in pila)
+        res.append(iniciales + ' ' + ' '.join(pal[k:]))
+    return ', '.join(res)
+
+
+def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
+    """carpeta_indd: dónde van el documento y sus imágenes (Enlaces) si no es destino_dir (el
+    ICML y el manifiesto se quedan siempre en destino_dir)."""
+    os.makedirs(destino_dir, exist_ok=True)
+    enlaces = os.path.join(carpeta_indd or destino_dir, 'Enlaces')
+    carpeta = os.path.dirname(os.path.abspath(docxs[0]))      # la de los Word originales: figuras
+    convertidos = {}
+    for k, d in enumerate(docxs):
+        gemelo = d.lower().endswith('.doc') and docx_gemelo(d)
+        if gemelo:
+            print('Hay un .docx con el mismo nombre: se importa ese, no el .doc (%s)' % os.path.basename(gemelo))
+            docxs[k] = gemelo
+    for d in docxs:
+        if d.lower().endswith('.doc'):
+            convertidos[convertir_doc(d, destino_dir)] = d
+    docxs = [next((c for c, o in convertidos.items() if o == d), d) for d in docxs]
+    elementos, modo, origen, docxs = leer_words(docxs, conf)
+    # Figuras y tablas con el número del capítulo actual (el de la carpeta: «Capitulo 15»), aunque
+    # el Word traiga el de antes; los archivos de imagen se buscan con el número del Word.
+    viejo = nuevo = None
+    m_cap = re.search(r'\d+', nombre or '')
+    if conf.get('reglas', {}).get('renumerar_figuras') and m_cap:
+        nuevo = m_cap.group(0)
+        viejo = renumerar_referencias(elementos, nuevo)
+        if viejo:
+            print('Figuras y tablas: el Word las numera como capítulo %s; renumeradas como %s.x' % (viejo, nuevo))
+
+    def numero_nuevo(n):
+        return nuevo + n[len(viejo):] if viejo and n.startswith(viejo + '.') else n
+    gen = icml.Generador(conf)
+    por_id = figuras.indice_archivos(carpeta)
+
+    def escribir(nombre_archivo, contenido):
+        ruta = os.path.join(destino_dir, nombre_archivo)
+        with open(ruta, 'w', encoding='utf-8') as f:
+            f.write(contenido)
+        return ruta
+
+    def extraer(e, prefijo):
+        """Las imágenes incrustadas de un elemento, sacadas de su Word a Enlaces/."""
+        os.makedirs(enlaces, exist_ok=True)
+        doc, res = origen[id(e)], []
+        for k, r in enumerate(e.imagenes):
+            if not r:                   # imagen perdida al convertir el .doc
+                continue
+            ext = os.path.splitext(r)[1] or '.png'
+            destino = os.path.join(enlaces, '%s_%d%s' % (prefijo, k + 1, ext))
+            while os.path.exists(destino) and destino in usados:      # dos Word con el mismo párrafo
+                destino = destino.replace(ext, '_b' + ext)
+            usados.add(destino)
+            with open(destino, 'wb') as f:
+                f.write(doc.imagen(r))
+            res.append(destino)
+        return res
+
+    usados = set()
+
+    # Archivos sueltos sin «Figura N» en el nombre: se reparten por su nombre entre las figuras
+    # sin número y las imágenes sin pie (figuras.por_nombre), cada uno una sola vez.
+    # (Sin el PDF del propio Word, que suele venir en la carpeta.)
+    propios = [os.path.splitext(os.path.basename(d))[0].strip() for d in docxs]
+    libres = [a for a in por_id.get(None, []) if os.path.splitext(a)[0].strip() not in propios]
+
+    def texto_vecino(k, paso):
+        """El párrafo de texto anterior (paso -1) o siguiente (+1) al elemento k."""
+        k += paso
+        while 0 <= k < len(elementos):
+            if elementos[k].papel not in icml.FUERA_DEL_TEXTO and elementos[k].texto.strip():
+                return elementos[k].texto.strip()
+            k += paso
+        return ''
+
+    def por_nombre(textos):
+        archivos, empate = figuras.por_nombre(libres, textos)
+        for a in archivos:
+            libres.remove(a)
+        if not archivos:
+            return [], []
+        aviso = 'Archivo elegido por su nombre (%s): compruébalo' % ', '.join(archivos)
+        if empate:
+            aviso += '; había otros con la misma coincidencia'
+        return [os.path.join(carpeta, a) for a in archivos], [aviso]
+    # [portadilla] tabla = true (Acta Estrabológica): la cabecera del artículo (sección, títulos,
+    # autores, resumen…) no va al principio del texto sino en la tabla de la portadilla de la
+    # maqueta; las filiaciones numeradas, en el pie de la portadilla; y la cornisa, con los autores
+    # abreviados y el título.
+    portadilla = None
+    if conf.get('portadilla', {}).get('tabla'):
+        cab = [e for e in elementos if e.papel in CABECERA]
+        fil = [e for e in elementos if e.papel == 'filiacion']
+        if cab:
+            elementos = [e for e in elementos if e.papel not in CABECERA and e.papel != 'filiacion']
+            nombre_sec = conf['portadilla'].get('seccion') or conf.get('nombre', '')
+            sec = [Elemento('seccion_portadilla', [Trozo(nombre_sec)])] if nombre_sec else []
+            tit = next((e for e in cab if e.papel == 'titulo'), None)
+            aut = next((e for e in cab if e.papel == 'autores'), None)
+            portadilla = {
+                'icml': escribir('portadilla.icml', gen.historia(sec + cab)),
+                'filiacion': escribir('filiacion.icml', gen.historia(un_parrafo(fil))) if fil else '',
+                'cornisa': {'autores': abreviar_autores(aut) if aut else '',
+                            'titulo': tit.texto.strip() if tit else ''},
+            }
+    historia = escribir('historia.icml', gen.historia(elementos))
+
+    cap = next((e for e in elementos if e.papel == 'capitulo'), None)
+    autores = next((e for e in elementos if e.papel == 'autores'), None)
+
+    # Figuras: cada pie con sus archivos (los pies partidos en dos párrafos se juntan).
+    lista_fig, ultimo = [], None
+    for k, e in enumerate(elementos):
+        if e.papel != 'pie_figura':
+            continue
+        if 'figuras' not in e.datos and not e.datos.get('sin_numero') and ultimo is not None:
+            ultimo['extra'].append(e)
+            continue
+        ultimo = {'pie': e, 'extra': [], 'k': k}
+        lista_fig.append(ultimo)
+    salida_fig = []
+    for n, f in enumerate(lista_fig):
+        e, ids = f['pie'], f['pie'].datos.get('figuras', [])
+        archivos, avisos = [], []
+        if not ids:
+            # Pie sin número: el archivo suelto por el nombre (en el pie o, si no, en el texto de
+            # alrededor de la imagen).
+            pie_entero = ' '.join([e.texto] + [x.texto for x in f['extra']])
+            archivos, avisos = por_nombre([pie_entero, texto_vecino(f['k'] - 1, -1), texto_vecino(f['k'], 1)])
+        for fid in ids:
+            encontrados, aviso = figuras.buscar_archivos(fid, e.texto, por_id)
+            archivos += [os.path.join(carpeta, a) for a in encontrados if os.path.join(carpeta, a) not in archivos]
+            if aviso and encontrados:
+                avisos.append('Figura %s: %s' % (fid, aviso))
+        # Figura compuesta: de izquierda a derecha («izq» antes que «dcha»; si no, A, B…).
+        archivos.sort(key=lambda a: (0 if re.search(r'izq', a, re.I) else 1 if re.search(r'dch|der', a, re.I) else 0, a))
+        if not archivos:
+            # Imagen incrustada junto al pie (delante o detrás).
+            vecinas = [x for x in elementos[max(f['k'] - 1, 0):f['k'] + 2] if x.papel == 'imagen']
+            if vecinas:
+                archivos = extraer(vecinas[0], 'figura_%s' % (ids[0] if ids else 'p%d' % e.origen))
+            if archivos:
+                avisos.append('Sin archivo suelto: imagen sacada del Word (puede tener poca resolución)')
+            else:
+                avisos.append('No se ha encontrado ninguna imagen para esta figura')
+        pie = e
+        if f['extra']:
+            from dataclasses import replace
+            trozos = list(e.trozos)
+            for x in f['extra']:
+                trozos += [replace(x.trozos[0], texto=' ')] + list(x.trozos)
+            pie = replace(e, trozos=trozos)
+        salida_fig.append({
+            # Número de la figura para buscar su cita con GREP en InDesign («16.10» → «16\.10»)
+            'buscar': numero_nuevo(re.match(r'\d+(?:\.\d+)*', ids[0]).group(0)).replace('.', '\\.') if ids else '',
+            # Sin número no hay cita «Figura N»: va a la página del párrafo de antes de la imagen.
+            'buscar_texto': '' if ids else texto_vecino(f['k'] - 1, -1)[:40],
+            'nombre': 'Figura ' + ', '.join(numero_nuevo(i) for i in ids) if ids else 'Figura sin número (párrafo %d)' % e.origen,
+            'archivos': archivos,
+            'pie': escribir('figura_%02d.icml' % (n + 1), gen.pie_figura(pie)),
+            'avisos': avisos + e.dudas,
+        })
+
+    # Imágenes incrustadas sin pie (p. ej. un algoritmo dentro del texto).
+    sueltas = []
+    for k, e in enumerate(elementos):
+        if e.papel != 'imagen':
+            continue
+        vecinos = [x.papel for x in elementos[max(k - 1, 0):k + 2] if x is not e]
+        if 'pie_figura' in vecinos or 'etiqueta_imagen' in vecinos:
+            continue
+        siguiente = next((x for x in elementos[k + 1:] if x.texto.strip() and x.papel not in icml.FUERA_DEL_TEXTO), None)
+        avisos = ['Imagen del Word sin pie (párrafo %d)' % e.origen]
+        archivos, aviso = por_nombre([texto_vecino(k, -1), texto_vecino(k, 1)])
+        avisos += aviso
+        if not archivos:
+            archivos = extraer(e, 'imagen_parrafo_%d' % e.origen)
+            if libres:
+                avisos.append('Archivos de la carpeta sin usar: ' + ', '.join(libres))
+        if not archivos:
+            print('⚠ Imagen del Word perdida al convertir el .doc y sin archivo suelto (párrafo %d)' % e.origen)
+            continue
+        sueltas.append({
+            'archivos': archivos,
+            'buscar_texto': siguiente.texto.strip()[:40] if siguiente else '',
+            'avisos': avisos,
+        })
+
+    # Tablas: título + tabla + notas.
+    salida_tab = []
+    for k, e in enumerate(elementos):
+        if e.papel != 'tabla':
+            continue
+        titulo = elementos[k - 1] if k and elementos[k - 1].papel == 'titulo_tabla' else None
+        pies = []
+        for x in elementos[k + 1:]:
+            if x.papel != 'pie_tabla':
+                break
+            pies.append(x)
+        numero = titulo.datos.get('numero') if titulo else None
+        salida_tab.append({
+            'buscar': (numero or '').replace('.', '\\.'),      # para el GREP: «16.1» → «16\.1»
+            'nombre': 'Tabla %s' % (numero or '(sin título)'),
+            'icml': escribir('tabla_%02d.icml' % (len(salida_tab) + 1),
+                             gen.tabla(titulo, e.tabla, pies, conf['tabla']['ancho'])),
+            'avisos': [] if titulo else ['Tabla sin título en el Word'],
+            'titulo': titulo is not None,       # en la primera fila de la tabla (celda_titulo)
+        })
+
+    # Motivo de cada duda, para la ventana «Recorrer marcas» de InDesign.
+    marca_fig = icml.condicion('figura').replace('-', ' ')
+    marcas = list(gen.registro)
+    for f in salida_fig:
+        if f['avisos']:
+            marcas.append({'condicion': marca_fig, 'texto': f['nombre'], 'motivo': ' · '.join(f['avisos'])})
+    for t in salida_tab:
+        if t['avisos']:
+            marcas.append({'condicion': marca_fig, 'texto': t['nombre'], 'motivo': ' · '.join(t['avisos'])})
+    for su in sueltas:
+        marcas.append({'condicion': marca_fig, 'texto': 'Imagen sin pie', 'motivo': ' · '.join(su['avisos'])})
+    os.makedirs(os.path.join(AQUI, 'informes'), exist_ok=True)
+    with open(os.path.join(AQUI, 'informes', nombre + '-marcas.json'), 'w', encoding='utf-8') as f:
+        json.dump({'documento': nombre + '.indd', 'marcas': marcas}, f, ensure_ascii=False, indent=1)
+
+    nombre_indd = os.path.join(carpeta_indd or destino_dir, nombre + '.indd')
+    manifiesto = {
+        'maqueta': os.path.join(AQUI, conf['maqueta']),
+        'destino': nombre_indd,
+        'historia': historia,
+        'capitulo': {
+            'numero': cap.datos['numero'] if cap else '',
+            'titulo': cap.datos['titulo'] if cap else '',
+            'autores': autores.texto.strip() if autores else '',
+        },
+        'figura': conf['figuras'],
+        'tabla': {k: conf['tabla'].get(k, '') for k in ('ancho', 'estilo', 'celda_titulo', 'celda_cabecera', 'celda', 'celda_pie')},
+        'figuras': salida_fig,
+        'tablas': salida_tab,
+        'sueltas': sueltas,
+        'dudas_en_texto': gen.n_dudas,
+        'condicion_figuras': icml.condicion('figura'),
+        'notas': gen.con_notas,
+        'modo': modo,
+        'words': [convertidos.get(d, d) for d in docxs],
+        'convertidos': list(convertidos.values()),
+        'seccion': conf.get('seccion', ''),     # sección de la publicación ([secciones.<clave>])
+    }
+    if portadilla:
+        manifiesto['portadilla'] = portadilla
+    # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
+    panel = conf.get('comentarios', {}).get('panelistas')
+    if panel:
+        nombres = [c['nombre'] or c['archivo'] for c in (comentarista_de(d, conf) for d in docxs)]
+        manifiesto['panelistas'] = {'estilo': panel, 'nombres': nombres}
+    ruta = escribir('manifiesto.json', json.dumps(manifiesto, ensure_ascii=False, indent=1))
+    return ruta, manifiesto
+
+
+def texto_applescript(x):
+    """Cadena de AppleScript entre comillas. No json.dumps: escribe «í» como \\u00ed, que
+    AppleScript no entiende (error -2741 con capítulos como «4.1 Trabeculectomía…»)."""
+    return '"%s"' % str(x).replace('\\', '\\\\').replace('"', '\\"')
+
+
+def lanzar_indesign(manifiesto):
+    jsx = os.path.join(AQUI, 'jsx', 'importar.jsx')
+    script = ('with timeout of 1800 seconds\n'
+              'tell application id "com.adobe.InDesign" to do script (POSIX file %s) '
+              'language javascript with arguments {%s}\nend timeout') % (
+                  texto_applescript(jsx), texto_applescript(manifiesto))
+    r = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
+    return (r.stdout + r.stderr).replace('\r', '\n').strip()
+
+
+def resaltar(documento, conf):
+    """Resalta las palabras de [resaltar] de la publicación (Tabla, Figura…) en un documento abierto."""
+    r = conf.get('resaltar', {})
+    if not r.get('palabras'):
+        return ''
+    jsx = os.path.join(AQUI, 'jsx', 'resaltar_palabras.jsx')
+    script = ('with timeout of 600 seconds\n'
+              'tell application id "com.adobe.InDesign" to do script (POSIX file "%s") '
+              'language javascript with arguments {"%s", "%s", "%s", "%s"}\nend timeout') % tuple(
+                  x.replace('\\', '\\\\').replace('"', '\\"')
+                  for x in (jsx, '|'.join(r['palabras']), documento, r.get('condicion', 'Risk word'),
+                            r.get('color', 'GREEN')))
+    res = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
+    return (res.stdout + res.stderr).replace('\r', '\n').strip()
+
+
+def cabecera(documento, conf):
+    """Cabecera de la portadilla desde la Biblioteca de la publicación ([portadilla]), con el
+    título y los autores del capítulo (jsx/colocar_cabecera.jsx)."""
+    p = conf.get('portadilla', {})
+    if not p.get('biblioteca'):
+        return ''
+    datos = {'biblioteca': p['biblioteca'], 'elemento': p.get('elemento', 'Cabecera'), 'y': p.get('y', 20),
+             'texto_desde': p.get('texto_desde', 0),
+             'estilos': {'titulo': conf['parrafo'].get('capitulo_titulo', ''), 'autores': conf['parrafo'].get('autores', ''),
+                         'caracter_titulo': p.get('estilo_caracter_titulo', '')}}
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump(datos, f, ensure_ascii=False)
+    jsx = os.path.join(AQUI, 'jsx', 'colocar_cabecera.jsx')
+    script = ('with timeout of 600 seconds\n'
+              'tell application id "com.adobe.InDesign" to do script (POSIX file "%s") '
+              'language javascript with arguments {"%s", "%s"}\nend timeout') % tuple(
+                  x.replace('\\', '\\\\').replace('"', '\\"') for x in (jsx, documento, f.name))
+    res = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
+    os.unlink(f.name)
+    return (res.stdout + res.stderr).replace('\r', '\n').strip()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('rutas', nargs='+', help='carpeta del capítulo (con un solo Word) o los Word (.docx o .doc) del capítulo')
+    ap.add_argument('--publicacion', default=os.path.join(AQUI, 'publicaciones', 'maqueta-base.toml'))
+    ap.add_argument('--salida', default=os.path.join(AQUI, 'salida'))
+    ap.add_argument('--solo-preparar', action='store_true', help='genera los ICML sin abrir InDesign')
+    ap.add_argument('--seccion', default='', help='sección de la publicación, si tiene ([secciones.<clave>])')
+    args = ap.parse_args()
+
+    conf = publicacion.cargar(args.publicacion, args.seccion)
+    if len(args.rutas) == 1 and os.path.isdir(args.rutas[0]):
+        carpeta = args.rutas[0]
+        docs = sorted(d for d in glob.glob(os.path.join(carpeta, '*.doc')) + glob.glob(os.path.join(carpeta, '*.docx'))
+                      if not os.path.basename(d).startswith('~$'))
+        docs = [d for d in docs if not (d.lower().endswith('.doc') and docx_gemelo(d))]   # mejor el .docx
+        seguidos = conf.get('reglas', {}).get('varios_words') == 'seguidos'
+        if not docs or len(docs) != 1 and not seguidos:
+            sys.exit('En %s hay %d Word: elige cuáles importar (%s)' % (
+                carpeta, len(docs), ', '.join(os.path.basename(d) for d in docs)))
+    else:
+        docs = args.rutas
+        carpetas = {os.path.dirname(os.path.abspath(d)) for d in docs}
+        if len(carpetas) != 1:
+            sys.exit('Los Word de un capítulo tienen que estar en la misma carpeta')
+        carpeta = carpetas.pop()
+    nombre = os.path.basename(os.path.normpath(carpeta))
+    numero = carpeta_del_numero(docs, conf)
+    if numero and not args.solo_preparar:
+        apartar_anterior(os.path.join(numero, nombre + '.indd'))
+    ruta, m = preparar(docs, conf, os.path.join(args.salida, nombre), nombre, numero)
+    if numero:
+        print('Documento: %s' % m['destino'])
+    seguidos = conf.get('reglas', {}).get('varios_words') == 'seguidos'
+    print('Word: ' + ' + '.join('%s%s' % (os.path.basename(d), ' (texto)' if k == 0 and len(m['words']) > 1 and not seguidos else '')
+                                for k, d in enumerate(m['words'])))
+    if m['convertidos']:
+        print('⚠ Convertido de .doc a .docx con textutil (%s): las imágenes incrustadas y las notas al pie del '
+              '.doc pueden perderse; si el autor manda .docx, mejor ese' % ', '.join(os.path.basename(d) for d in m['convertidos']))
+    print('Preparado: %s (%d dudas en el texto, %d figuras, %d tablas, %d imágenes sin pie)' % (
+        os.path.relpath(ruta, AQUI), m['dudas_en_texto'], len(m['figuras']), len(m['tablas']), len(m['sueltas'])))
+    if not args.solo_preparar:
+        print(lanzar_indesign(ruta))
+        print(resaltar(nombre + '.indd', conf))
+        hecho = cabecera(nombre + '.indd', conf)
+        if hecho:
+            print(hecho)
+
+
+if __name__ == '__main__':
+    main()
