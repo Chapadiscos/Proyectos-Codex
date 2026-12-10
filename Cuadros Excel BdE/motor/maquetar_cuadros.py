@@ -5474,6 +5474,7 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             if not tiene_hijos and madre is not None and madre not in totales and not (con_txt[k - 1] == madre and sin_datos(madre)):
                 sin_blanca.add(g)
     linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS
+    separaciones_blancas = recuadro_lineas and bool((pub or {}).get("recuadro_separaciones_blancas"))
     nuevos = {}
     ultima = filas[-1]
     for i, f in enumerate(filas):
@@ -5486,8 +5487,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             # cortan, como el publicado Arg_02)
             if c in separaciones and not es_total and (not solo_lineas or mapa_calor):
                 # Columnas de separación: sin líneas ni fondo (las líneas se cortan entre grupos, TERMINADO 3.4);
-                # en la fila TOTAL sí, sin hueco (guía)
-                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno="", borde={})
+                # en la fila TOTAL sí, sin hueco (guía). Recuadros de LATAM: en blanco, una línea blanca entre grupos
+                # de países (PDF del 1_C2; petición del usuario, 2026-12-10)
+                blanca = separaciones_blancas and c != primera
+                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=BLANCO if blanca else "", borde={})
                 continue
             lados, relleno, letra = {}, None, None
             # Recuadros: las celdas de datos van sin fondo (se ve el de la página); el relleno blanco del autor sobra
@@ -5539,6 +5542,9 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                     lados.pop("bottom", None)
                 if (apartados or sin_fondo_bloque) and f in bloques:
                     relleno = BLANCO_MATIZ_1
+                # Recuadros de LATAM: línea blanca entre la primera columna y las cifras (PDF de 1_C1, 1_C2 y 6_C1)
+                if separaciones_blancas and not es_total:
+                    lados["right"] = ("thin", BLANCO)
             # Columna TOTAL: sin fondo; su cabecera va en el color de la publicación, así que ni gris ni mayúsculas
             # (decisión del usuario, 2026-11-17, publicado Memoria 3.1; antes iba en blanco matiz 2)
             if f in destacadas:
@@ -5635,8 +5641,12 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
     elif not totales_bloque:
         detalle.append("Sin fila TOTAL")
     if separaciones and not solo_lineas:
-        detalle.append("Columnas de separación sin líneas en las filas de datos (las líneas se cortan entre grupos): "
+        detalle.append(("Columnas de separación en blanco en las filas de datos (línea blanca entre grupos, como los "
+                        "publicados de los recuadros): " if separaciones_blancas else
+                        "Columnas de separación sin líneas en las filas de datos (las líneas se cortan entre grupos): ")
                        + ", ".join(ref(c, 1)[:-1] for c in sorted(separaciones)))
+    if separaciones_blancas:
+        detalle.append("Recuadro: línea blanca entre la primera columna y las cifras (salvo en la fila TOTAL), como los publicados")
     if col_total:
         detalle.append(f"Columna TOTAL ({ref(col_total, 1)[:-1]}): sin fondo, como las demás (su cabecera va en el color de la publicación)")
     if errores:

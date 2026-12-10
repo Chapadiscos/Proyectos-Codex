@@ -746,3 +746,7 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
 - LATAM 1_C1 (2026-12-10, usuario): «Arabia Saudita» → «Arabia Saudí» también en las notas de FUENTES
   (`textos_notas_es` en Informe Anual, Memoria y LATAM Economía, como en las celdas); *Stock* en cursiva (anglicismo,
   `cursivas` «[Ss]tocks?» en las mismas: primera columna y cabeceras). Los cuadros normales de prueba no lo llevan.
+- LATAM 1_C2 (2026-12-10, usuario: «faltan las líneas blancas en las columnas que dividen los distintos países»):
+  en los recuadros de LATAM (`recuadro_separaciones_blancas`), las columnas de separación de las filas de datos van en
+  blanco (línea blanca entre grupos de países) y la primera columna lleva una línea blanca a la derecha; en la fila
+  TOTAL, ni una ni otra (PDF de 1_C1, 1_C2 y 6_C1). IA y Memoria siguen con el hueco del fondo.
