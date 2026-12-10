@@ -1,0 +1,220 @@
+# Maquetacion Graficos Cuadros BdE
+
+Une en **una sola app** «Gráficos Excel BdE», «Cuadros Excel BdE» y el script de Illustrator de
+«Graficos Illus BdE»: del Excel del AUTOR al Excel maquetado, su PDF y el **.ai** sobre la plantilla, listo para
+corregir en Windows y publicar.
+
+## Decisiones (2026-12-10)
+
+- **Una sola app**: reconoce gráfico o cuadro por el nombre (G_/C_) y usa por debajo los motores de las dos apps.
+- **Ficha** (JSON) entre Excel e Illustrator: tipo, idioma, número, título, paneles (título, unidades, leyendas
+  con texto y trama/línea), fuente y notas, publicación y color. Sale del EXCEL terminado junto con el PDF.
+- **Script de Illustrator nuevo**, copia del V3 de «Graficos Illus BdE» (el original no se toca): abre la
+  plantilla, lee la ficha, traslada el dibujo del PDF y pone todos los textos; las ventanas, ya rellenas, solo
+  para revisar. Lo máximo automático.
+- **Reglas ortotipográficas en el motor de Excel**: el .ai copia los textos tal cual.
+- Se ejecuta en el **Mac**, pero el script tiene que funcionar también en el **Illustrator de Windows** (ahí se
+  harán correcciones mínimas directamente en el .ai): solo ExtendScript, sin AppleScript ni rutas de Mac.
+- Rama `maquetacion-graficos-cuadros-bde` (creada desde `cuadros-excel-bde`, que lleva lo último de las dos apps).
+
+- **Medidas: las de la plantilla**, que es lo que se publica (2026-12-10). El script encaja el gráfico en el panel de
+  la plantilla; no copia las medidas del Excel maquetado.
+- **El gráfico se dibuja entero en Illustrator desde la ficha** (barras, líneas, ejes, rejilla, textos) con las
+  muestras de la plantilla: el PDF de Excel del Mac no sirve para trasladarlo (ver la comparación más abajo). El PDF
+  se sigue sacando para la primera corrección.
+- **Recuadros**: el script de recuadros no existe; se hace desde cero (decisión mía, a falta de otra del usuario):
+  plantilla de recuadros sacada de un .ai publicado, con los mismos nombres de capas que la de gráficos para que el
+  mismo código dibuje en las dos. Después de que funcione la de gráficos.
+
+## Casos
+
+- **A**: AUTOR → maquetado → EXCEL + PDF + ficha → .ai.
+- **B**: se entrega el PDF de Excel, vuelve el mismo Excel corregido → se parte del corregido (no desde cero) →
+  ficha y PDF de nuevo → .ai.
+- **C**: correcciones tras el .ai → se corrigen en el EXCEL TERMINADO (la app guarda lo tocado a mano) y a mano en
+  el .ai; ayuda propuesta: «Comparar .ai con Excel» (avisa de los textos que no coinciden, no regenera).
+
+## Fases (no se pasa a la siguiente sin aprobarla)
+
+1. Ficha + PDF desde Gráficos (un panel).
+2. Script de Illustrator que dibuja desde la ficha: un panel; luego varios paneles, leyendas y tramas.
+3. Cuadros (en Illustrator: título y fuente).
+3 bis. Recuadros: plantilla nueva desde un .ai publicado.
+4. Unir las dos apps en una.
+5. Caso B y comparador del caso C.
+
+## Pareja de prueba
+
+`Graficos Excel BdE/Recuadros Memoria Supervision/Español/`: «Graficos AUTOR/Rec_MemoriaSupervision_3.2_G2
+EXCEL.xlsx» y su publicado «Graficos ILUSTRATOR/Rec_MemoriaSupervision_3.2_G2.ai» (también en Inglés).
+
+Ojo: las formas del Excel no llevan nombres útiles («CuadroTexto 66», «Rectángulo 2») y quedan restos de la
+plantilla («Título gráfico»); la ficha debe salir de la misma identificación que ya hace el motor, no de otra nueva.
+
+## Comparación PDF de Excel (Mac) ↔ .ai publicado (2026-12-10)
+
+Parejas: Rec_IA2025_2.1_G1 (barras verticales con barras de error), Rec_MemoriaSupervision_3.2_G2 (barras
+horizontales con trama por punto) y G_IA2025_1.1 (líneas continua, discontinua y punteada; dos paneles). Inventario
+con `inventario.jsx` (scratchpad de la sesión): capas, objetos, trazados, colores y textos.
+
+- **Textos del PDF de Excel del Mac: inservibles en Illustrator.** Salen con una codificación propia del subconjunto
+  de la fuente («4)651(98…»): todos los textos tienen que salir de la ficha. Sus **posiciones** sí valen.
+- **Barras: hay que redibujarlas.** Excel no rellena cada barra: dibuja un rectángulo con su propia trama de píxeles
+  («Unnamed Pattern», una por barra) recortado por la forma de las barras. El publicado lleva cada barra como
+  trazado con la muestra de la plantilla («Trama puntos», «Trama lineas oblicuas arriba», «Trama franjas
+  horizontales»), también punto a punto. Las barras de error vienen dobles (trazo 1,25 pt + relleno; publicado 1 pt).
+- **Líneas: también conviene redibujarlas.** Cada serie llega partida en 4 trozos de ~90 puntos, se sale del área
+  del gráfico (recortada por máscaras) y **la punteada llega como 74 puntos rellenos**, no como trazo. Las
+  discontinuas sí conservan el guion (6,75/2,25). En el publicado las líneas salieron de un PDF de Windows
+  (punteada como trazo 2,25/2,25) y solo se pasaron a CMYK.
+- **Ejes, marcas y rejilla**: la geometría vale, pero cada uno va en su grupo de recorte y en RGB. Equivalencias:
+  RGB 127 0,5 pt → CMYK 50/39/39/21 0,5 pt (ejes y marcas); RGB 166 0,3 pt → CMYK 37/29/29/8 0,3 pt (rejilla);
+  verde 125/183/73 → 58/3/87/0; amarillo 255/219/147 → 0/16/50/0; negro → 91/79/62/97 (o spot Negro).
+- Documento del PDF en RGB; la plantilla y los publicados en CMYK.
+- Los .ai de **Recuadros** publicados no usan «Plantilla Pruebas.ait» (capas «CASTELLANO» y retícula de recuadros);
+  los de Gráficos sí (Panel 1-3, leyendas panel N, FUENTES, Colores, «Lineas y tramas dibujos»).
+
+## Pendientes
+
+- **Opciones de exportación a PDF desde Excel**: el usuario las pasará para que no varíen los tamaños (2026-12-10).
+  Recordárselo antes de tocar la exportación del PDF.
+- **Excel Planos** (otra conversación, carpeta `Excel Planos`): el plano de datos de cada gráfico se sacará desde
+  esta app, AL FINAL, tras las fases de aquí (macro VBA común Windows/Mac que la app llama). Tenerlo en cuenta en la
+  ficha: los datos de las series ya estarán ahí.
+
+## Fase 1: `ficha.py` (2026-12-10)
+
+`python3 ficha.py «… EXCEL.xlsx» [salida.json]`. Solo lee; usa el motor de Gráficos (`MOTOR_GRAFICOS` para otra
+ruta) sin modificarlo. Lleva: número, continuación, título, cabecera del recuadro, fuente y notas (separadas, con
+cursivas/negritas/superíndices como trozos), y por panel: título, unidades (también las que van dentro del gráfico
+y las del final del eje en barras horizontales), grupos (barras/líneas…, dirección, agrupación, hueco, solape, eje
+secundario), series (estilo de la guía —Negro, Verde, Amarillo, Naranja, Azul, Rosa, Marrón—, también por punto;
+valores; barras de error; etiquetas de datos; anotaciones tomadas de un rango de celdas), ejes de valores (escala
+que pone Excel, formato, rejilla), eje de categorías (textos, números o fechas con las etiquetas calculadas como
+Excel: desde el mínimo del eje, cada «majorUnit» meses), leyenda y textos interiores con posición relativa.
+`herramientas/inventario_ai.jsx`: inventario de un .ai o PDF abierto en Illustrator (capas, objetos, colores, textos).
+
+Probado con las tres parejas: estilos de series, escalas, fechas, categorías, leyendas y notas iguales que en el
+publicado. Lo que no coincide son **correcciones hechas después en el .ai** (títulos reescritos, «EEUU»,
+«Índices», «país», «Tasa de variación (%)», escala del 1.1 b de −20 a 140 en vez de −10 a 130, anotaciones
+fusionadas). **Reglas confirmadas por el usuario (2026-12-10), para TODOS los gráficos y cuadros** (en el motor de Excel): título de panel de recuadro «1.a␣␣» y no
+«1.»; llamadas «(a) (b)» sin coma; espacio fino antes de «%» («10 %» con U+200A en el .ai); guion duro U+2011
+(«Case‑Shiller») frente a guion normal en el .ai.
+
+Pendiente en la ficha: flechas y líneas dibujadas (y las guías de las anotaciones), posición de etiquetas de datos
+y anotaciones, marcadores, áreas y tartas/anillos (sin probar), recuadros con varios gráficos.
+
+## Fase 2: `dibujar_ficha.jsx` (2026-12-10, en curso: barras verticales y horizontales, líneas con la plantilla de Gráficos)
+
+Script de Illustrator (solo ExtendScript, también para Windows). Abre la plantilla, dibuja desde la ficha y guarda
+el .ai. Desde la app o una prueba: `$.global.BDE_FICHA`, `BDE_PLANTILLA`, `BDE_SALIDA` y `BDE_PRUEBA` (sin avisos
+en pantalla); sin ellas, pide los archivos con ventanas.
+
+- `plantillas/Plantilla Recuadros.ai`: sacada del Rec_IA2025_2.1_G1 publicado, sin el contenido del gráfico (capas
+  CASTELLANO y «BdeE Reticula Oficial», tramas, estilos de línea, tintas planas, retícula de 172 mm).
+- Medidas de la plantilla de recuadros (mm), sacadas del publicado: «Gráfico N» → título 3,38; título → título del
+  panel 7,51 (+3,387 por cada línea más, 9,6 pt); panel → unidades 5,89; unidades → área del gráfico 3,71; área →
+  categorías 1,76; categorías → FUENTE 9,37; texto de los valores → eje 2,27; marcas 0,76 (valores, «in») y 1,57
+  (categorías, «cross»); remate de las barras de error 1,61. Letras: Roboto Regular 8 (número, título, panel),
+  7 (unidades y ejes); FUENTE Roboto Light 7,5 con tracking 10 (rótulo y letras de nota en Medium, sangría 8,5 pt).
+  Ejes 0,5 pt CMYK 50/39/39/21; rejilla 0,3 pt CMYK 37/29/29/8; barras de error 1 pt «Negro linea».
+- Barras: la muestra de trama de la plantilla como relleno (el estilo gráfico del mismo nombre la pone en el trazo).
+  Sin división de palabras en títulos y FUENTE.
+- Rec_IA2025_2.1_G1 dibujado: mismas x que el publicado (eje a 5,13 mm, ancho 166,96 frente a 167,05); lo de
+  debajo del título baja una línea porque el título del Excel tiene dos (el publicado se corrigió después).
+- Barras horizontales (Rec_MemoriaSupervision_3.2_G2, del «… EXCEL.xlsx» de la app; los TERMINADOS de Memoria se
+  hicieron a mano antes de la app): categorías a la izquierda alineadas a la derecha (eje a 2,27 de la más larga),
+  primera categoría abajo; números del eje debajo, centrados, a 1,76; marcas 0,76; una trama por barra
+  (`estilos_por_punto`); etiquetas de datos («outEnd») a 2,1 del final de la barra, Roboto 6,5; unidades al final
+  del eje, debajo de los números (3,85) y a la derecha; sin unidades encima, el área del gráfico a 9,36 de la
+  última línea del título. Dibujado: área arriba a 12,43 (igual que el publicado), eje a 48,27 (48,39).
+  Diferencias, del Excel de la app: alto del área 39,2 mm (publicado 52), hueco entre barras 150 % (100), «%» en
+  los números del eje y en las etiquetas además de en las unidades (el publicado, solo en las unidades) y título
+  «Cuota de mercado por sector de actividad» (el de «Gráfico 2⏎…» del autor; el publicado lleva el que la app puso
+  como título del recuadro).
+- `ficha.py`: «Gráfico N⏎título» encima del gráfico da el número y el título (no un título de panel); el otro
+  título pasa a `cabecera_recuadro`, con aviso. Las etiquetas de datos llevan `formato` y `cuerpo`.
+- `%` con formato de porcentaje: espacio fino U+200A delante en castellano, pegado en inglés.
+- G2, después: el título lo arregla ya el motor (`grafico_n_sin_subtitulo`: en un recuadro de un solo gráfico,
+  «Gráfico N⏎subtítulo» que repite palabras del título queda en «Gráfico N», con aviso). Alto del área y hueco entre
+  barras no se tocan: valen las posiciones del Excel colocado, no las del .ai publicado (se colocó a mano). El «%»
+  repetido se quita en el .ai: números del eje y etiquetas sin «%» cuando las unidades del panel lo llevan (el
+  Excel no se toca). Dos decimales en las etiquetas: regla de la guía, se dejan.
+
+### Plantilla de Gráficos (`plantillas/Plantilla Graficos.ait`, copia de «Graficos Illus BdE/Plantilla Pruebas.ait»)
+
+Si la plantilla tiene la capa «GRÁFICOS-CUADROS», `principal()` va a `principalGraficos`:
+
+- Banda de título: grupo «Título» > «Textos» («Gráfico N» y el título); se deja visible el fondo de 1, 2 o 3 líneas
+  según las líneas del título (`ajustarAlto` agranda antes el marco a 200 mm para contarlas bien). La guía
+  horizontal de la marca «Base del título del panel» del fondo visible es la línea base del título del panel 1: se
+  baja lo que baja respecto a la del fondo de 1 línea (se usa el trazado horizontal más largo de la marca: la del
+  fondo de 1 línea trae un trazado suelto de longitud cero a −77,57 mm).
+- Vertical: todo desde el Excel colocado, contado desde el título del panel 1. Horizontal: el área del gráfico del
+  Excel; títulos, leyenda y FUENTE en la x de la plantilla.
+- Paneles: capas «Panel N» con su marco «X.a/X.b/X.c Título del panel» (estilo de párrafo y «Color del tema»);
+  leyenda con los elementos de la plantilla («Leyenda k» y «Texto leyenda k», 4,94 mm de separación), el primer
+  texto arriba al nivel del área del gráfico; unidades a −0,19 del eje y 3,71 por encima del área.
+- Líneas con los estilos gráficos de la plantilla y máscara de recorte al área; eje de fechas como Excel
+  (x = xEje + (v − min + ½·entre)/(max − min + entre)·ancho); eje secundario.
+- Anotaciones: a la derecha del punto (1 mm) más el desplazamiento del Excel (dx·ancho, −dy·alto del gráfico);
+  línea guía hasta el borde más cercano del texto, 0,5 pt, color del eje.
+- FUENTE y notas en «FUENTE: SIN BOTÓN» con los estilos «Fuente»/«Notas»; el grupo «Filete Inferior» se baja con su
+  guía «Límite texto» al final del texto.
+- G_IA2025_1.1 dibujado: banda de 2 líneas, dos paneles de líneas con fechas, leyendas, seis anotaciones con guía,
+  FUENTE y notas.
+
+- G_IA2025_1.2 (barras con rombos y rayas encima, categorías en dos niveles): la ficha lleva `niveles` en el eje
+  de categorías (multiLvlStrRef: cada grupo con su primera y última categoría) y el estilo de las series solo de
+  marcadores por su color. El script dibuja los marcadores (rombo, raya, círculo, triángulo; si no, cuadrado; el
+  tamaño de Excel en pt es el ancho) con el color de la muestra «<Estilo> linea», también en la leyenda (centrado
+  en la muestra, que se oculta); la muestra de leyenda de una barra lleva el estilo gráfico «<Estilo> trama»; los
+  niveles van centrados debajo de sus categorías, con separadores desde el eje hasta el final de su nivel (entre
+  grupos, hasta el final del último). El PDF de Excel del Mac pinta mal los marcadores (también el del autor): el
+  .ai sale de la ficha. Colores: los del orden de la guía (barra negra; el publicado, amarillo, se hizo a mano).
+
+- Tipos nuevos (2026-12-10), uno por gráfico del Informe Anual:
+  - **G_IA2025_1.20, barras apiladas**: cada serie desde lo acumulado en su categoría (positivos arriba, negativos
+    abajo, desde 0; al 100 % sobre el total). Leyenda a un lado: las apiladas al revés, como Excel. Líneas con el
+    grosor del Excel (2,25 pt; el estilo de la plantilla trae 1). **Cruce de los ejes**: `crosses/crossesAt` va en
+    las unidades del eje que se cruza; el cruce del eje de valores se lee en el eje de categorías (antes se leía el
+    «crossesAt 1» del eje de valores, que es la categoría 1, y el eje salía a la altura de 1).
+  - **G_IA2025_1.7, áreas apiladas**: la serie invisible solo suma (la base de una banda); recortadas al área.
+    `lineas_dibujadas` de la ficha: conectores y líneas dentro del gráfico (userShapes), con grosor, color y trazo,
+    donde estaban en el Excel.
+  - **G_IA2025_1.15, eje derecho visible**: línea, marcas y números a la derecha con su escala; los números de los
+    ejes desde el mínimo (−50, −30…), no redondeados al paso. Categorías: «&amp;» y demás entidades convertidas,
+    espacios del autor al empezar o acabar cada línea quitados, y partidas por los espacios si no caben en su hueco
+    (como Excel). Leyenda: las entradas de la leyenda de Excel (sin las borradas), cada nombre una vez.
+  - **G_IA2025_1.17, etiquetas en barras verticales**: centradas, por fuera del final de la barra a 2,1 mm (abajo
+    si es negativa; en las apiladas, en el centro de su trozo); Roboto 6,5. Eje de valores oculto en el Excel: sin
+    línea, marcas ni números.
+  - Líneas dibujadas por el autor: el motor respeta ya su trazo (petición del usuario, 2026-12-10); en el .ai, los
+    guiones de Excel en múltiplos del grosor (dash 4:3, sysDash 3:1, sysDot 1:1, lgDash 8:3…).
+  - **G_IA2025_1.10, anillo**: la ficha lleva de cada tarta o anillo sus `categorias`, la trama de cada porción
+    (`estilos_por_punto`, de los dPt), `agujero` (holeSize) y `angulo` (firstSliceAng), y las etiquetas movidas a
+    mano (`sueltas`: x, y en fracciones del gráfico; None si se borró). El script dibuja las porciones desde las 12 en
+    el sentido de las agujas, las etiquetas en el centro del aro (a 0,6 del radio en las tartas) más su
+    desplazamiento, sin «%» si va en las unidades, y la leyenda con una entrada por porción.
+  - **G_IA2025_1.31**: (a) **dispersión**: eje X de valores abajo y eje Y a la izquierda, cada uno cruzado por el
+    otro donde dice el Excel; números «low» en el borde del área; marcadores con su estilo por punto, líneas (la
+    diagonal) recortadas, anotaciones con guía y **títulos de los ejes** (la ficha los lleva en cada eje: `titulo`,
+    `titulo_rel` x, y en fracciones del gráfico, `titulo_giro`) donde estaban. (b) **barras en un eje de fechas**:
+    en unidades de su base (meses: cada barra en su mes), y etiquetas giradas (`giro_etiquetas`: −90 de Excel →
+    de abajo arriba). «Otros» y demás colores: los de la guía por orden; se revisan a mano (usuario, 2026-12-10).
+- Prueba de toda la cadena: `hacer.sh <nombre> [dibujar|pdf]` en el scratchpad de la sesión (motor 5 pasos →
+  ficha → dibujo → PNG del dibujado y del publicado; «dibujar», sin el motor; «pdf», con el PDF de Excel).
+
+## Documentos Ocasionales (desde 2026-12-10)
+
+Carpeta `Documentos Ocasionales/` aparte de las de Gráficos y Cuadros Excel BdE, para no mezclar: por idioma
+(`Español`, `Ingles`), `Graficos AUTOR` / `Graficos TERMINADOS` (Excel, PDF y ficha) / `Graficos ILUSTRATOR` y lo
+mismo para `Cuadros`.
+
+## Reglas comunes en los motores (2026-12-10)
+
+Puestas en los dos motores (petición del usuario): espacio fino U+200A entre cifra y «%» (antes, el de no
+separación), «(a) (b)» sin coma y guion normal en vez del duro U+2011. Gráficos: `reglas_comunes`,
+`reglas_comunes_hoja` (al final del paso 1, en todos los textos de la hoja del gráfico), `orto_texto` y
+`nombre_leyenda`. Cuadros: `corregir_texto` y las regex del «%». «1.a␣␣» en recuadros ya lo hacía el motor de
+Gráficos. Comprobado: el 2.1_G1 maquetado de nuevo y dibujado sale con «1.a  … Case-Shiller … (a) (b)» y «95 %».
