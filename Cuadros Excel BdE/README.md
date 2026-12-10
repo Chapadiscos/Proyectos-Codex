@@ -750,3 +750,6 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   en los recuadros de LATAM (`recuadro_separaciones_blancas`), las columnas de separación de las filas de datos van en
   blanco (línea blanca entre grupos de países) y la primera columna lleva una línea blanca a la derecha; en la fila
   TOTAL, ni una ni otra (PDF de 1_C1, 1_C2 y 6_C1). IA y Memoria siguen con el hueco del fondo.
+  La columna TOTAL (con las de su grupo: «Total / n.º, M$») va en blanco matiz 2 D9D9D9 con líneas blancas entre
+  filas (`recuadro_columna_total_gris`; usuario, 2026-12-10, publicado 1_C2: el .ai usa K 14,8 % = D9D9D9 y K 5,1 %
+  = F2F2F2; en el PDF salen más claros), salvo en filas sin datos («Pro memoria:», sin fondo).

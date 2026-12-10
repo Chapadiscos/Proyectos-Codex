@@ -5475,6 +5475,13 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 sin_blanca.add(g)
     linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS
     separaciones_blancas = recuadro_lineas and bool((pub or {}).get("recuadro_separaciones_blancas"))
+    cols_total_gris = set()
+    if col_total and recuadro_lineas and (pub or {}).get("recuadro_columna_total_gris"):
+        c_ = col_total
+        while c_ <= c2 and c_ not in separaciones:   # (con las de su grupo: «Total / n.º, M$», 1_C2)
+            if ancho_col(c_) > 0:
+                cols_total_gris.add(c_)
+            c_ += 1
     nuevos = {}
     ultima = filas[-1]
     for i, f in enumerate(filas):
@@ -5552,6 +5559,12 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 lados["bottom"] = ("thin", BLANCO)
                 if i > 0:
                     lados["top"] = ("thin", BLANCO)
+            # Recuadros de LATAM: la columna TOTAL (con las de su grupo) en blanco matiz 2 y líneas blancas entre filas,
+            # como el publicado del 1_C2 (petición del usuario, 2026-12-10)
+            if c in cols_total_gris and not es_total and not sin_datos(f):   # («Pro memoria:», sin fondo: 1_C2)
+                relleno = BLANCO_MATIZ_2
+                if "bottom" in lados and lados["bottom"] == linea_filas:
+                    lados["bottom"] = ("thin", BLANCO)
             if es_total:
                 relleno = fondo_total if f == principal else BLANCO_MATIZ_2
                 letra = letra_total if f == principal else None
@@ -5647,7 +5660,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                        + ", ".join(ref(c, 1)[:-1] for c in sorted(separaciones)))
     if separaciones_blancas:
         detalle.append("Recuadro: línea blanca entre la primera columna y las cifras (salvo en la fila TOTAL), como los publicados")
-    if col_total:
+    if cols_total_gris:
+        detalle.append("Recuadro: columna TOTAL (" + ", ".join(ref(c, 1)[:-1] for c in sorted(cols_total_gris))
+                       + f") en blanco matiz 2 (#{BLANCO_MATIZ_2}) con líneas blancas entre filas, como los publicados")
+    elif col_total:
         detalle.append(f"Columna TOTAL ({ref(col_total, 1)[:-1]}): sin fondo, como las demás (su cabecera va en el color de la publicación)")
     if errores:
         detalle.append("Regresión: coeficiente y error estándar (entre paréntesis o corchetes) como un solo concepto, sin línea entre "
