@@ -117,6 +117,7 @@ struct Respuesta: Decodable {
     let modelo_usado: String?
     let traduccion: String?
     let traduccion_ruta: String?
+    let modelo_otro_idioma: String?
     let recuadro: String?
     let recuadro_auto: Bool?
     let motivo_recuadro: String?
@@ -586,6 +587,9 @@ final class Taller: ObservableObject {
     /// El mismo cuadro en el otro idioma, si el motor lo encuentra (para «Igualar traducción con otro EXCEL…»)
     @Published var traduccion: String?
     var traduccionRuta: String?
+    /// El modelo es el mismo cuadro en el otro idioma, hecho aparte por el autor (otra rejilla): no es una traducción
+    /// de nuestro EXCEL; se maqueta con los pasos e «Igualar al modelo» (RecIng LATAM 1_C3, 2026-12-10)
+    @Published var modeloOtroIdioma: String?
     /// Libros que la app abrió en Excel solo para comparar (el cuadro del otro idioma): se cierran al cerrar el
     /// trabajo (petición del usuario, 2026-12-02). Al guardar como EXCEL se quedan detrás a propósito (2026-11-25)
     var abiertosParaComparar: [URL] = []
@@ -834,7 +838,11 @@ final class Taller: ObservableObject {
             anotar(registro, "Error del motor: \(r.texto)")
             return nil
         }
-        if !respuesta.ok { anotar(registro, "Error: \(respuesta.error ?? "sin detalle")") }
+        if !respuesta.ok {
+            anotar(registro, "Error: \(respuesta.error ?? "sin detalle")")
+            // También a la vista: solo en la actividad parecía que el botón no hacía nada (usuario, 2026-12-10)
+            if aviso == nil { aviso = Aviso(titulo: "No se ha podido hacer", texto: respuesta.error ?? "El motor no ha dado detalle.") }
+        }
         if let p = respuesta.publicaciones { publicaciones = p }
         if let m = respuesta.muestrario { muestrario = m }
         if publicacionActual == nil, let primera = publicaciones.first { publicacion = primera.id }
@@ -848,7 +856,7 @@ final class Taller: ObservableObject {
         hoja = r.hoja ?? hoja
         actual = r.actual ?? actual
         if r.pasos != nil {
-            modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta
+            modelo = r.modelo; traduccion = r.traduccion; traduccionRuta = r.traduccion_ruta; modeloOtroIdioma = r.modelo_otro_idioma
             recuadro = r.recuadro ?? "auto"; recuadroAuto = r.recuadro_auto ?? false; motivoRecuadro = r.motivo_recuadro ?? ""
         }
         pasos = r.pasos ?? pasos
@@ -1073,10 +1081,16 @@ final class Taller: ObservableObject {
                     }
                 }
                 // Hecho «Líneas y fondos» de un cuadro con modelo: que no se pase igualarlo
-                if hecho, paso.orden == "paso4", let m = self.modelo, !self.igualado {
-                    self.anotar(id, "Este cuadro tiene modelo: «\(m)». Falta «Igualar al modelo»")
-                    self.aviso = Aviso(titulo: "Este cuadro tiene un modelo",
-                                       texto: "«\(m)» es el mismo cuadro ya terminado. Pulsa «Igualar al modelo» para copiar sus anchos, altos y formatos (con tus retoques a mano) antes de guardar.")
+                if hecho, paso.orden == "paso4", let t = self.traduccion, !self.traducida, !self.igualado {
+                    // (la traducción prevalece sobre el modelo, 2026-12-10)
+                    self.anotar(id, "Este cuadro está en el otro idioma: «\(t)». Falta «Igualar traducción»")
+                } else if hecho, paso.orden == "paso4", let m = self.modelo, !self.igualado {
+                    let otroIdioma = self.modeloOtroIdioma != nil
+                    self.anotar(id, "Este cuadro tiene modelo: «\(m)»\(otroIdioma ? " (el mismo cuadro en el otro idioma)" : ""). Falta «Igualar al modelo»")
+                    self.aviso = Aviso(titulo: otroIdioma ? "Es el mismo cuadro en el otro idioma" : "Este cuadro tiene un modelo",
+                                       texto: otroIdioma
+                                       ? "«\(m)» es este cuadro en el otro idioma, pero el autor lo ha hecho aparte, con otra rejilla (filas o columnas en otro sitio): no es una traducción de ese EXCEL. Pulsa «Igualar al modelo», que casa las filas por sus textos y copia sus anchos, altos y formatos (con tus retoques a mano). Lo que no haya en el modelo (filas de separación, filas de más) revísalo a mano."
+                                       : "«\(m)» es el mismo cuadro ya terminado. Pulsa «Igualar al modelo» para copiar sus anchos, altos y formatos (con tus retoques a mano) antes de guardar.")
                 }
                 return hecho
             }
@@ -1235,6 +1249,7 @@ final class Taller: ObservableObject {
                 self.trabajo = nil
                 self.origenTrabajo = nil
                 self.modelo = nil
+                self.modeloOtroIdioma = nil
                 self.traduccion = nil
                 self.pasos = []
                 self.actual = 0
@@ -1433,6 +1448,7 @@ final class Taller: ObservableObject {
                     (r.borrados ?? []).forEach { self.anotar(id, "Borrado: \($0)") }
                     self.trabajo = nil
                     self.modelo = nil
+                    self.modeloOtroIdioma = nil
                     self.traduccion = nil
                     self.pasos = []
                     self.actual = 0
@@ -2474,8 +2490,11 @@ struct TarjetaMaquetar: View {
             // Con modelo y sin igualar: resaltada, con el nombre del modelo y una marca de aviso
             // (con traducción, la que queda pendiente es la traducción: prevalece sobre el modelo, 2026-12-10)
             let pendiente = taller.modelo != nil && !igualado && !taller.hayTraduccion
-            Accion(icono: herramientaModelo.icono, titulo: herramientaModelo.titulo + (pendiente ? " · hay modelo" : ""),
-                   detalle: pendiente ? "Este cuadro tiene modelo: «\(taller.modelo ?? "")». Iguálalo después de «Líneas y fondos» y antes de guardar: copia sus anchos, altos y formatos, con tus retoques a mano"
+            let otroIdioma = taller.modeloOtroIdioma != nil
+            Accion(icono: herramientaModelo.icono, titulo: herramientaModelo.titulo + (pendiente ? (otroIdioma ? " · el mismo cuadro en el otro idioma" : " · hay modelo") : ""),
+                   detalle: pendiente ? (otroIdioma
+                                         ? "«\(taller.modelo ?? "")» es este cuadro en el otro idioma, hecho aparte por el autor con otra rejilla (no es una traducción de ese EXCEL: «Igualar traducción» no vale). Iguálalo después de «Líneas y fondos»: casa las filas por sus textos y copia anchos, altos y formatos"
+                                         : "Este cuadro tiene modelo: «\(taller.modelo ?? "")». Iguálalo después de «Líneas y fondos» y antes de guardar: copia sus anchos, altos y formatos, con tus retoques a mano")
                                       : (taller.modelo == nil ? "Sin modelo encontrado para este cuadro: al pulsar, lo eliges tú (por ejemplo, uno retocado fuera de la app o guardado con otro nombre). " : "") + herramientaModelo.detalle,
                    color: pendiente ? .orange : colorApp, principal: pendiente,
                    marca: igualado ? "checkmark.circle.fill" : pendiente ? "exclamationmark.circle.fill" : nil,

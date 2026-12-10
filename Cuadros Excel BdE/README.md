@@ -800,3 +800,11 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   lo pendiente es «Igualar traducción» (resaltado en naranja, «· hay traducción») y no «Igualar al modelo»; al
   guardar sin igualar, pregunta por la traducción. El modelo de la misma serie solo queda pendiente si no hay
   traducción.
+- Traducción o mismo cuadro hecho aparte (2026-12-10, usuario: RecIng LATAM 1_C3 avisaba de «uno igual» sin decir que
+  era la traducción, e «Igualar traducción» no hacía nada). El motor mira si el Excel del autor tiene la misma rejilla
+  que su pareja en el otro idioma (`rejilla_casa`: con 3 cifras o más, el 90 % en las mismas celdas; si no, el 80 % de
+  las celdas con algo en el mismo sitio; el mismo criterio en «Igualar traducción», que ya vale para cuadros solo de
+  textos como el 2_C1). Misma rejilla → traducción («Igualar traducción»). Otra rejilla (1_C3: el inglés con los
+  países seguidos y el EXCEL español con filas de separación) → `modelo_otro_idioma`: la app dice «el mismo cuadro en
+  el otro idioma» en «Igualar al modelo» y en el aviso tras el paso 4 (pasos 1-4 e «Igualar al modelo», que casa las
+  filas por sus textos). Los errores del motor salen también en una ventana, no solo en la actividad.

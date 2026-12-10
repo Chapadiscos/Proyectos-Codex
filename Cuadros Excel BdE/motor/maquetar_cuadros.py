@@ -7629,6 +7629,34 @@ def pareja_otro_idioma(origen, idioma_):
     return max(candidatas, key=lambda f: f.stat().st_mtime) if candidatas else None
 
 
+def rejilla_casa(celdas_t, celdas_m, zona=None):
+    """¿Las celdas de los dos cuadros están en el mismo sitio? Con 3 cifras o más, casi todas (90 %) cifra también en
+    el otro; con menos (cuadros de textos, LATAM 2_C1), las celdas con algo, casi todas (80 %) en el mismo sitio."""
+    en = (lambda k: k in zona) if zona is not None else (lambda k: True)
+    num_t = [k for k, v in celdas_t.items() if en(k) and v.get("numero")]
+    if len(num_t) >= 3:
+        return sum(1 for k in num_t if celdas_m.get(k, {}).get("numero")) >= 0.9 * len(num_t)
+    llenas_t = {k for k, v in celdas_t.items() if en(k) and v.get("texto", "").strip()}
+    llenas_m = {k for k, v in celdas_m.items() if en(k) and v.get("texto", "").strip()}
+    return bool(llenas_t) and len(llenas_t & llenas_m) >= 0.8 * len(llenas_t | llenas_m)
+
+
+def misma_rejilla(origen, pareja):
+    """¿Es `origen` una copia de nuestro EXCEL `pareja` con los textos en el otro idioma (traducción del autor:
+    «Igualar traducción»), o el mismo cuadro hecho aparte, con su propia rejilla (se maqueta con los pasos e «Igualar
+    al modelo»)? Por las celdas con algo en la hoja del cuadro de cada uno: casi todas en el mismo sitio (RecIng LATAM
+    1_C3: el inglés del autor, con los países seguidos; el EXCEL español, con filas de separación, 2026-12-10)."""
+    try:
+        hojas = []
+        for ruta in (origen, pareja):
+            with zipfile.ZipFile(ruta) as z:
+                hoja = hoja_cuadro(z)[0]
+                hojas.append(celdas_hoja(z.read(hoja_de(z, hoja)).decode("utf-8"), leer_compartidos(z)[1]))
+        return rejilla_casa(*hojas)
+    except (OSError, zipfile.BadZipFile, KeyError, Fallo):
+        return True   # (si no se puede saber, como hasta ahora: traducción)
+
+
 def huella_textos(zona_celdas, formas):
     """La «huella» de los textos de un cuadro: un resumen corto de cada texto (celda → huella) y de su rótulo, título
     y notas, para saber luego cuáles han cambiado."""
@@ -8133,7 +8161,7 @@ def igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est,
     líneas que en el modelo (petición del usuario, 2026-11-25)."""
     detalle = [f"Modelo: «{modelo.name}» (en «{modelo.parent.name}», guardado el "
                f"{time.strftime('%d/%m/%Y a las %H:%M', time.localtime(modelo.stat().st_mtime))}), el mismo cuadro en el otro "
-               f"idioma ({iguales} de {n_cifras} cifras iguales en las mismas celdas): se copia todo celda a celda"]
+               f"idioma ({f'{iguales} de {n_cifras} cifras iguales en las mismas celdas' if n_cifras else 'sin cifras; los textos en las mismas celdas'}): se copia todo celda a celda"]
     if nota:
         detalle.append(nota)
     c_fin = max(cuadro_t["c2"], cuadro_m["c2"])
@@ -8495,9 +8523,10 @@ def traduccion(trabajo, pid=None, ruta_modelo=None):
     num_t = [k for k in zona if todas_t.get(k, {}).get("numero")]
     iguales = sum(1 for k in num_t if celdas_m.get(k, {}).get("numero")
                   and abs(float(todas_t[k]["texto"]) - float(celdas_m[k]["texto"])) < 1e-9)
-    if not num_t or sum(1 for k in num_t if celdas_m.get(k, {}).get("numero")) < 0.9 * len(num_t):
-        raise Fallo(f"«{modelo.name}» no tiene la misma rejilla que esta traducción (las cifras no están en las mismas celdas): "
-                    "¿es el mismo cuadro? Si el autor tradujo otra versión, hay que maquetarla con los pasos")
+    if not rejilla_casa(todas_t, celdas_m, set(zona)):
+        raise Fallo(f"«{modelo.name}» no tiene la misma rejilla que este cuadro (las cifras o los textos no están en las "
+                    "mismas celdas): no es una traducción de ese EXCEL sino el mismo cuadro hecho aparte. Maquétalo con los "
+                    "pasos 1-4 y luego «Igualar al modelo», que casa las filas por sus textos")
     return igualar_celda_a_celda(trabajo, estado, base, hoja, ruta_hoja, hoja_xml, est, mdw, todas_t, ancho_t, dibujo,
                                  altos_v, caja, cuadro_t, modelo, ancho_m, mdw_m, altos_m, defecto_m, celdas_m, est_m,
                                  tema_m, cuadro_m, iguales, len(num_t),
@@ -8529,8 +8558,12 @@ def main(args):
                 t = pareja_otro_idioma(res["origen"], res.get("idioma", "es"))
             except Exception:   # (un aviso: nunca debe impedir trabajar)
                 t = None
-            if t:
+            if t and misma_rejilla(res["origen"], t):
                 res["traduccion"], res["traduccion_ruta"] = t.name, str(t)
+            elif t:
+                # El mismo cuadro en el otro idioma con otra rejilla: no es una traducción de nuestro EXCEL; es el
+                # modelo (los pasos e «Igualar al modelo», que casa las filas por sus textos)
+                res["modelo_otro_idioma"] = t.name
         res["publicaciones"] = [{**p, "matices": matices(p["color"])} for p in CONFIG["publicaciones"]]
         if args[0] in ("empezar", "estado", "ir", "reiniciar", "recuadro") or args[0].startswith("paso"):
             res["reticula_pt"] = medidas_reticula()
