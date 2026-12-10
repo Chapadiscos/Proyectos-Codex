@@ -5,7 +5,7 @@ dir="${0:A:h}"
 app="/Applications/Crear Publicación.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-swiftc -swift-version 5 -O -parse-as-library "$dir/CrearPublicacion.swift" "$dir/Asistente.swift" -o "$app/Contents/MacOS/CrearPublicacion" || exit 1
+swiftc -swift-version 5 -O -parse-as-library "$dir/CrearPublicacion.swift" "$dir/Asistente.swift" "$dir/Avisos.swift" -o "$app/Contents/MacOS/CrearPublicacion" || exit 1
 cp "$dir/Info.plist" "$app/Contents/"
 plutil -insert Proyecto -string "${dir:h}" "$app/Contents/Info.plist"
 if [[ ! -f "$dir/icono.icns" ]]; then

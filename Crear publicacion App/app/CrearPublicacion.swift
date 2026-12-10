@@ -129,6 +129,17 @@ struct Pregunta: Identifiable {
 enum PasoCapitulo: String, CaseIterable, Identifiable {
     case galerada, seccion, marcas, correcciones, dudas, revisarDudas, cierre
 
+    /// Acciones (de la app) cuyos avisos son de este paso: el globo «⚠ N» enseña la última
+    var accionesAvisos: [String] {
+        switch self {
+        case .galerada: return ["Galerada montada"]
+        case .correcciones: return ["Correcciones contadas"]
+        case .dudas: return ["Dudas marcadas"]
+        case .cierre: return Taller.accionesCierre
+        default: return []
+        }
+    }
+
     var id: String { rawValue }
     var orden: Int { PasoCapitulo.allCases.firstIndex(of: self)! }
 
@@ -374,6 +385,11 @@ final class Taller: ObservableObject {
     /// Pasos hechos de cada documento (nombre → paso → fecha) y el que espera confirmación
     @Published var recorrido: [String: [String: Date]] = [:]
     @Published var porConfirmar: [String: PasoCapitulo] = [:]
+    /// Avisos de la última vez que se hizo cada acción en cada documento (documento → acción → avisos)
+    @Published var avisosGuardados: [String: [String: RegistroAvisos]] = [:]
+    @Published var hojaAvisos: VistaAvisos?
+    nonisolated static let accionesCierre = ["Capítulo finalizado", "Cierre simulado"]
+    nonisolated static let accionesLlevar = ["Revisado para llevar al número", "Llevado al número"]
 
     private var proceso: Process?
     private var detenido = false
@@ -386,6 +402,8 @@ final class Taller: ObservableObject {
            let e = try? JSONDecoder().decode([String: [String: Hecho]].self, from: datos) { estados = e }
         if let datos = UserDefaults.standard.data(forKey: "recorrido"),
            let r = try? JSONDecoder().decode([String: [String: Date]].self, from: datos) { recorrido = r }
+        if let datos = UserDefaults.standard.data(forKey: "avisos"),
+           let a = try? JSONDecoder().decode([String: [String: RegistroAvisos]].self, from: datos) { avisosGuardados = a }
         cargarPublicaciones()
         actualizarDocumentos()
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -818,6 +836,15 @@ final class Taller: ObservableObject {
         if detenido { ejecuciones[i].texto += "\n— Detenido —" }
         let e = ejecuciones[i]
         if let s = e.seccion, let doc = e.documento { anotar(doc, s, e.accion, ok) }
+        if let doc = e.documento, !detenido { guardarAvisos(doc, e) }
+        // Si no ha podido terminar, además de en la consola, en una ventana (como en Gráficos y Cuadros)
+        if !ok && !detenido {
+            let lineas = texto.components(separatedBy: "\n")
+            let errores = lineas.filter { $0.hasPrefix("ERROR") || $0.hasPrefix("Error") }
+            let cola = lineas.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(6)
+            aviso = Aviso(titulo: "«\(e.titulo)» no ha terminado",
+                          texto: (errores.isEmpty ? Array(cola) : errores).joined(separator: "\n"))
+        }
         // Si se estaba en InDesign, el icono del Dock avisa de que ha terminado
         if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         alTerminar?(ok)
@@ -839,6 +866,53 @@ final class Taller: ObservableObject {
     func anotar(_ documento: String, _ s: Seccion, _ accion: String, _ ok: Bool) {
         estados[documento, default: [:]][s.rawValue] = Hecho(accion: accion, fecha: Date(), ok: ok)
         if let datos = try? JSONEncoder().encode(estados) { UserDefaults.standard.set(datos, forKey: "estados") }
+    }
+
+    // MARK: Avisos
+
+    /// Guarda los avisos de una ejecución (una galerada nueva empieza de cero)
+    func guardarAvisos(_ doc: String, _ e: Ejecucion) {
+        if e.accion == "Galerada montada" { avisosGuardados[doc] = [:] }
+        avisosGuardados[doc, default: [:]][e.accion] = RegistroAvisos(titulo: e.titulo, fecha: e.fin ?? Date(),
+                                                                      lineas: lineasAviso(e.texto))
+        if let datos = try? JSONEncoder().encode(avisosGuardados) { UserDefaults.standard.set(datos, forKey: "avisos") }
+    }
+
+    /// Los avisos de la última de estas acciones hecha en el documento
+    func avisos(_ doc: String?, _ acciones: [String]) -> RegistroAvisos? {
+        guard let doc, let delDoc = avisosGuardados[doc] else { return nil }
+        return acciones.compactMap { delDoc[$0] }.max { $0.fecha < $1.fecha }
+    }
+
+    func numeroAvisos(_ doc: String?, _ acciones: [String]) -> Int { avisos(doc, acciones)?.lineas.count ?? 0 }
+
+    func verAvisos(_ doc: String?, _ acciones: [String], _ titulo: String) {
+        guard let r = avisos(doc, acciones) else { return }
+        hojaAvisos = VistaAvisos(titulo: titulo, grupos: [r])
+    }
+
+    /// Todos los avisos del documento (la última vez de cada acción), del más antiguo al último
+    func avisosDelDocumento(_ doc: String?) -> [RegistroAvisos] {
+        guard let doc, let delDoc = avisosGuardados[doc] else { return [] }
+        return delDoc.values.filter { !$0.lineas.isEmpty }.sorted { $0.fecha < $1.fecha }
+    }
+
+    /// La diana de un aviso: InDesign va a lo que dice su marca (jsx/ver_marca.jsx del motor)
+    func verEnInDesign(_ marca: String) {
+        let jsx = motor.appendingPathComponent("jsx/ver_marca.jsx").path
+        let guion = """
+        tell application id "com.adobe.InDesign"
+        do script (POSIX file \(cadenaAS(jsx))) language javascript with arguments {\(cadenaAS(marca))}
+        end tell
+        """
+        Task {
+            let r = await osascript(guion, espera: 30)
+            if !r.ok || r.texto.hasPrefix("ERROR") {
+                aviso = Aviso(titulo: "No puedo ir allí en InDesign",
+                              texto: r.texto.replacingOccurrences(of: "ERROR: ", with: "").isEmpty ? "InDesign no responde." :
+                                     r.texto.replacingOccurrences(of: "ERROR: ", with: ""))
+            }
+        }
     }
 
     // MARK: Recorrido del capítulo
@@ -1152,6 +1226,9 @@ struct Ventana: View {
         .sheet(item: $taller.seccion) { s in
             HojaSeccion(taller: taller, seccion: s)
         }
+        .sheet(item: $taller.hojaAvisos) { v in
+            HojaAvisos(taller: taller, vista: v)
+        }
     }
 }
 
@@ -1387,7 +1464,9 @@ struct RecorridoCapitulo: View {
                 HStack(spacing: 0) {
                     ForEach(PasoCapitulo.allCases) { p in
                         PasoRecorrido(paso: p, hecho: taller.hecho(p, doc), siguiente: p == sig,
-                                      esperando: taller.porConfirmar[doc] == p) { taller.lanzar(p) }
+                                      esperando: taller.porConfirmar[doc] == p,
+                                      avisos: taller.numeroAvisos(doc, p.accionesAvisos),
+                                      verAvisos: { taller.verAvisos(doc, p.accionesAvisos, "Avisos de «\(p.titulo)» · \(doc)") }) { taller.lanzar(p) }
                             .contextMenu {
                                 if taller.hecho(p, doc) {
                                     Button("Marcar como pendiente") { taller.marcar(p, [doc], hecho: false) }
@@ -1427,6 +1506,19 @@ struct RecorridoCapitulo: View {
                             .foregroundStyle(Seccion.cierre.color)
                     }
                     Spacer()
+                    // Todos los avisos de esta maquetación (la última vez de cada paso), como en Gráficos y Cuadros
+                    let todos = taller.avisosDelDocumento(doc)
+                    let n = todos.reduce(0) { $0 + $1.lineas.count }
+                    if n > 0 {
+                        Button { taller.hojaAvisos = VistaAvisos(titulo: "Avisos en esta maquetación · \(doc)", grupos: todos) } label: {
+                            Label("\(n) aviso\(n == 1 ? "" : "s") en esta maquetación", systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .controlSize(.small)
+                        .tint(.red)
+                        .buttonStyle(.bordered)
+                        .help("Los avisos de la última vez que se hizo cada paso en este documento")
+                    }
                 }
             }
             .padding(14)
@@ -1443,6 +1535,8 @@ struct PasoRecorrido: View {
     let hecho: Bool
     let siguiente: Bool
     let esperando: Bool
+    var avisos = 0
+    var verAvisos: (() -> Void)? = nil
     let hacer: () -> Void
 
     var body: some View {
@@ -1464,6 +1558,12 @@ struct PasoRecorrido: View {
                     }
                 }
                 .frame(width: 26, height: 26)
+                .overlay(alignment: .topTrailing) {
+                    if avisos > 0 {
+                        GloboAvisos(avisos: avisos) { verAvisos?() }
+                            .offset(x: 18, y: -6)
+                    }
+                }
                 Text(paso.titulo)
                     .font(.system(size: 10.5, weight: siguiente ? .semibold : .regular))
                     .foregroundStyle(hecho || siguiente ? Color.primary : Color.secondary)
@@ -1568,10 +1668,13 @@ struct TarjetaSeccion: View {
                 Accion(icono: "eye", titulo: "Revisar una a una…", detalle: "Antes y después de cada corrección, para aceptarla u omitirla",
                        color: color, principal: true, enInDesign: true, hecho: taller.hecho(.correcciones, taller.nombreDestino)) { taller.lanzar(.correcciones) }
                 Accion(icono: "number", titulo: "Contar cambios", detalle: "Lo que cambiaría cada regla, sin tocar nada",
-                       color: color) { taller.contarCorrecciones() }
+                       color: color, avisos: taller.numeroAvisos(taller.nombreDestino, ["Correcciones contadas"]),
+                       verAvisos: { taller.verAvisos(taller.nombreDestino, ["Correcciones contadas"], "Avisos de las correcciones") }) { taller.contarCorrecciones() }
                 Rotulo("Dudas").padding(.top, 8)
                 Accion(icono: "questionmark.bubble", titulo: "Buscar dudas", detalle: "Tildes, palabras desconocidas, extranjerismos, cursivas…",
-                       color: color, hecho: taller.hecho(.dudas, taller.nombreDestino)) { taller.buscarDudas() }
+                       color: color, hecho: taller.hecho(.dudas, taller.nombreDestino),
+                       avisos: taller.numeroAvisos(taller.nombreDestino, ["Dudas marcadas"]),
+                       verAvisos: { taller.verAvisos(taller.nombreDestino, ["Dudas marcadas"], "Avisos de «Buscar dudas»") }) { taller.buscarDudas() }
                 Toggle(isOn: $taller.conClaude) {
                     Label("Con propuestas de Claude", systemImage: "sparkles").font(.system(size: 11.5))
                 }
@@ -1611,11 +1714,15 @@ struct TarjetaSeccion: View {
                 Accion(icono: "number", titulo: "Simular cierre", detalle: "Cuenta lo que cambiaría, sin tocar nada",
                        color: color) { taller.cierre(aplicar: false) }
                 Accion(icono: "checkmark.seal.fill", titulo: "Finalizar capítulo", detalle: "Aplica el cierre (Cmd+Z lo deshace)",
-                       color: color, principal: true, hecho: taller.hecho(.cierre, taller.nombreDestino)) { taller.cierre(aplicar: true) }
+                       color: color, principal: true, hecho: taller.hecho(.cierre, taller.nombreDestino),
+                       avisos: taller.numeroAvisos(taller.nombreDestino, Taller.accionesCierre),
+                       verAvisos: { taller.verAvisos(taller.nombreDestino, Taller.accionesCierre, "Avisos del cierre") }) { taller.cierre(aplicar: true) }
                 if taller.tieneNumero {
                     Accion(icono: "arrow.right.doc.on.clipboard", titulo: "Llevar al número…",
                            detalle: "Cambia las páginas de esta sección en el .indd del número por las de este documento (y prepara su foliación)",
-                           color: color, enInDesign: true) { taller.llevarAlNumero() }
+                           color: color, enInDesign: true,
+                           avisos: taller.numeroAvisos(taller.nombreDestino, Taller.accionesLlevar),
+                           verAvisos: { taller.verAvisos(taller.nombreDestino, Taller.accionesLlevar, "Avisos de «Llevar al número»") }) { taller.llevarAlNumero() }
                 }
             }
         }
@@ -1689,6 +1796,9 @@ struct Accion: View {
     var principal = false
     var enInDesign = false
     var hecho = false               // paso del recorrido ya hecho en este documento
+    /// Avisos de la última vez (globo rojo «⚠ N»); al pulsarlo, `verAvisos`
+    var avisos = 0
+    var verAvisos: (() -> Void)? = nil
     let hacer: () -> Void
     @State private var encima = false
     @Environment(\.isEnabled) private var activa
@@ -1707,6 +1817,7 @@ struct Accion: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 2)
+                if avisos > 0 { GloboAvisos(avisos: avisos) { verAvisos?() } }
                 if hecho {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(color)
                         .help("Hecho en este documento")
@@ -1775,15 +1886,9 @@ struct Consola: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 1) {
-                            ForEach(Array(e.texto.components(separatedBy: "\n").enumerated()), id: \.offset) { _, linea in
-                                Text(linea.isEmpty ? " " : linea)
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(color(linea))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            SalidaPaso(taller: taller, ejecucion: e, color: color)
                             Color.clear.frame(height: 1).id("fin")
                         }
-                        .textSelection(.enabled)
                         .padding(12)
                     }
                     .onChange(of: e.texto.count) { proxy.scrollTo("fin", anchor: .bottom) }
@@ -1811,7 +1916,8 @@ struct Consola: View {
 
     func color(_ linea: String) -> Color {
         if linea.contains("Traceback") || linea.hasPrefix("Error") || linea.contains("ERROR") || linea.hasPrefix("— Detenido") { return .red }
-        if linea.contains("⚠") { return .orange }
+        if linea.contains("⚠") || esAviso(linea) { return .red }
+        if esCambio(linea) { return .orange }
         return .primary
     }
 }
@@ -2092,11 +2198,17 @@ struct HojaInforme: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Actualizar «\(informe.publicacion.nombre)»: ¿guardar la maqueta nueva?").font(.title3.bold())
-            Text(informe.avisos > 0 ? "Revisa los avisos (⚠) antes de guardar:" : "Esto es lo que cambia:")
-                .foregroundStyle(informe.avisos > 0 ? Color.orange : Color.secondary)
+            Text(informe.avisos > 0 ? "Revisa los avisos antes de guardar:" : "Esto es lo que cambia:")
+                .foregroundStyle(informe.avisos > 0 ? Color.red : Color.secondary)
             ScrollView {
-                Text(informe.informe).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                VStack(alignment: .leading, spacing: 1) {
+                    // Los avisos, como en los pasos (rojo y triángulo); lo demás, como estaba
+                    ForEach(Array(informe.informe.components(separatedBy: "\n").enumerated()), id: \.offset) { _, l in
+                        if esAviso(l) { FilaDetalle(taller: taller, entera: l, color: .red) }
+                        else { Text(l.isEmpty ? " " : l).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
             HStack {
