@@ -176,6 +176,39 @@ quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas volad
 negritas_con_vineta = "auto"
 
 
+# Artículo original: el mismo diseño que la Monografía breve (portadilla en tabla con resumen y
+# abstract, filiaciones y correspondencia al pie, cornisa con autores abreviados y el título
+# abreviado del autor si lo manda); misma maqueta, otro rótulo. Modelo: 2026 N.1, págs. 14-17.
+[secciones.articulo]
+nombre  = "Artículo original"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.articulo.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.articulo.portadilla]
+tabla   = true
+seccion = "Artículo original"     # así va en la portadilla de la revista (2026 N.1)
+
+[secciones.articulo.reglas]
+cabecera            = "articulo"
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+
+
 # Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
 # comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la
 # portadilla de la sección (pág. 26 del número: «Comentarios a la literatura», Coordinadora y

@@ -130,13 +130,21 @@ def _expandir_figuras(bloques):
 def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas=False,
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
-               casos_por_figuras=False, comentarista='', pies_video=False):
+               casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
+               autores_con_coma=False, pie_filiaciones=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
     (Acta Estrabológica): varios artículos, cada uno con su título en inglés, su cita y el
     comentario; delante va «Comentarios de <comentarista>».
     ladillos_mayusculas: una línea corta toda en mayúsculas, aunque no vaya en negrita, es ladillo.
+    ladillos_mayusculas_negrita: una línea corta en negrita y toda en mayúsculas es ladillo 1 aunque
+    acabe en «:» («RESULTADOS:»; sin los dos puntos), y las de minúscula, ladillo 2 (Acta).
+    autores_con_coma: autores separados por coma, como en la revista («A¹; B²» → «A¹, B²») y sin
+    la coma volada de más del final de las llamadas («B¹˒²˒;»).
+    pie_filiaciones: la cabecera va en la portadilla con las filiaciones al pie (Acta): los
+    párrafos que empiezan por su llamada volada («¹ Escola…») y el de correspondencia van al pie,
+    y «Título abreviado: …» es el título de la cornisa.
     ladillos_estilo_word: los párrafos con estilo «Título 2/3/4» de Word son ladillos 1/2/3
     aunque no vayan en negrita; ladillos_numerados: con su número de Word («1. Indicación»).
     quitar_filiaciones: de los autores solo quedan nombres y apellidos (sin llamadas voladas ni
@@ -205,7 +213,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 el.datos['titulo_word'] = True
             el.datos['nivel_titulo'] = rango_titulos.get(_nivel_titulo(b.estilo_word), 0)
             el.datos['estilo_word'] = b.estilo_word
-            _papel(el, b, texto, zona, hubo_capitulo, siguiente_es_tabla(k), elementos, ladillos_mayusculas)
+            _papel(el, b, texto, zona, hubo_capitulo, siguiente_es_tabla(k), elementos, ladillos_mayusculas,
+                   ladillos_mayusculas_negrita)
             if el.papel == 'capitulo':
                 hubo_capitulo = True
             elif el.papel == 'titulo_bibliografia':
@@ -221,7 +230,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 elementos.append(el.datos.pop('detras'))
 
     if cabecera == 'articulo':
-        elementos[:] = _cabecera_articulo(elementos)
+        elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones)
     elif cabecera == 'comentarios':
         elementos[:] = _cabecera_comentarios(elementos, comentarista)
     _notas_de_maquetacion(elementos)
@@ -647,7 +656,8 @@ def _numeradas_a_mano(elementos):
         k = serie[-1] + 1
 
 
-def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_mayusculas=False):
+def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_mayusculas=False,
+           ladillos_mayusculas_negrita=False):
     t = el.trozos
     corto = len(texto) <= 120 and len(texto.split()) <= 16
     neg = negrita(t)
@@ -773,6 +783,16 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
 
     subr = _letras(t, lambda x: x.u)
     cursiva = _letras(t, lambda x: x.i)
+    if ladillos_mayusculas_negrita and neg > 0.9 and corto and zona == 'texto' and not b.lista \
+            and mayusculas(texto) > 0.9 and len(texto.split()) <= 12 and not texto.rstrip().endswith('.') \
+            and sum(c.isalpha() for c in texto) > 3:
+        # «INTRODUCCIÓN», «RESULTADOS:»: apartado (ladillo 1, en versales en la revista), sin «:»
+        el.papel = 'ladillo1'
+        el.datos['versales'] = True
+        if texto.rstrip().endswith(':'):
+            el.trozos = _quitar_final(t, len(texto) - len(texto.rstrip().rstrip(':')))
+            el.notas.append('quitados los dos puntos del final')
+        return
     if neg > 0.9 and corto and (subr > 0.5 or cuerpo_max(t) >= 14):
         el.papel = 'ladillo1'
         if mayusculas(texto) > 0.8:
@@ -1078,7 +1098,37 @@ def _con_texto(e, papel, texto):
                     origen=e.origen, procedencia=e.procedencia)
 
 
-def _cabecera_articulo(elementos):
+RE_TITULO_CORTO = re.compile(r'^\s*t[ií]tulo\s+(?:abreviado|corto|de\s+cabecera)\s*:\s*', re.I)
+
+
+def _autores_con_coma(trozos):
+    """«Barbosa¹; Matos¹; … Fernandes¹,²˒; Lino¹˒³» (ya con las llamadas en superíndice) → con
+    coma entre autores y sin coma volada al final de cada llamada. Devuelve (trozos, cambiado)."""
+    # una coma suelta entre dos llamadas voladas es de la llamada: «¹,²» → «1,2» volado
+    tr = list(trozos)
+    for k in range(1, len(tr) - 1):
+        if tr[k].pos != 'sup' and tr[k].texto.strip() == ',' and tr[k - 1].pos == 'sup' and tr[k + 1].pos == 'sup':
+            tr[k] = replace(tr[k], texto=',', pos='sup')
+    junto = []
+    for x in tr:
+        if junto and x.pos == 'sup' and junto[-1].pos == 'sup':
+            junto[-1] = replace(junto[-1], texto=junto[-1].texto + x.texto)
+        else:
+            junto.append(x)
+    cambiado = False
+    for k, x in enumerate(junto):
+        if x.pos == 'sup':
+            sig = junto[k + 1].texto if k + 1 < len(junto) else ''
+            if x.texto.rstrip().endswith(',') and (not sig.strip() or re.match(r'\s*[;,]', sig)):
+                junto[k] = replace(x, texto=x.texto.rstrip().rstrip(','))
+                cambiado = True
+        elif ';' in x.texto:
+            junto[k] = replace(x, texto=re.sub(r'\s*;\s*', ', ', x.texto))
+            cambiado = True
+    return [x for x in junto if x.texto], cambiado
+
+
+def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False):
     """Título, título en inglés, autores, centro, resumen, abstract y palabras clave del
     principio del artículo, con el orden de la revista (resumen y sus palabras clave; abstract
     y sus keywords). Cada autor lo manda a su manera: «Resumen/abstract:» con los dos idiomas
@@ -1089,6 +1139,7 @@ def _cabecera_articulo(elementos):
     claves = {'es': None, 'en': None}
     fase, modo, idioma_clave, fin = 'titulo', None, None, len(elementos)
     forzado, subtitulo, n_filiacion = None, [], 0
+    titulo_corto = None
 
     def clave(e, idioma, inicio):
         etiqueta = 'Palabras clave: ' if idioma == 'es' else 'Keywords: '
@@ -1108,6 +1159,11 @@ def _cabecera_articulo(elementos):
         if RE_TEXTO_ARTICULO.match(t):
             fin = k + 1
             break
+        if pie_filiaciones and fase in ('titulo', 'datos') and RE_TITULO_CORTO.match(t) and len(t) < 200:
+            # «Título abreviado: …»: el de la cornisa
+            titulo_corto = t[RE_TITULO_CORTO.match(t).end():].strip().rstrip('.')
+            k += 1
+            continue
         if fase in ('titulo', 'datos') and RE_ETIQUETA_CABECERA.match(t):
             # «Autores» del formulario: no va; el párrafo siguiente es lo que anuncia
             forzado = 'autores' if RE_ETIQUETA_CABECERA.match(t).group(1).lower().startswith('autor') else 'centro'
@@ -1222,6 +1278,8 @@ def _cabecera_articulo(elementos):
     res.append(Elemento('titulo', trozos, origen=t0.origen, procedencia=t0.procedencia,
                         notas=['título del artículo'] + (['juntadas %d líneas' % len(titulo)] if len(titulo) > 1 else []),
                         dudas=['subtítulo juntado al título: «%s»' % ' '.join(e.texto.strip() for e in subtitulo)] if subtitulo else []))
+    if titulo_corto:
+        res[-1].datos['titulo_corto'] = titulo_corto
     if titulo_ing is not None:
         titulo_ing.papel = 'titulo_ing'
         res.append(titulo_ing)
@@ -1234,9 +1292,28 @@ def _cabecera_articulo(elementos):
             if not e.trozos[-1].texto:
                 e.trozos.pop()
         e.dudas = [d for d in e.dudas if not d.startswith('negrita corta')]
+        if autores_con_coma:
+            e.trozos, cambiado = _autores_con_coma(e.trozos)
+            if cambiado:
+                e.datos.setdefault('avisos', []).append(
+                    'autores: en el Word separados por «⟪;⟫» o con una coma volada de más; puestos con coma, como en la revista')
     for e in centro:
         # Filiaciones numeradas («¹ Servicio de…»): en Acta van al pie de la portadilla
         e.papel = 'filiacion' if e.datos.get('filiacion') else 'centro'
+        if pie_filiaciones and e.papel == 'centro' and e.trozos and e.trozos[0].pos == 'sup' \
+                and re.fullmatch(r'[\d\s,*]+', e.trozos[0].texto) and e.trozos[0].texto.strip():
+            # «¹ Escola Superior…» con su llamada volada (sin lista de Word): también al pie
+            llamada = e.trozos[0]
+            e.trozos = [replace(llamada, texto=llamada.texto.strip())] + \
+                       ([replace(llamada, texto=' ', pos='')] if llamada.texto != llamada.texto.rstrip() else []) + e.trozos[1:]
+            e.papel = 'filiacion'
+    if pie_filiaciones and any(e.papel == 'filiacion' for e in centro):
+        # «Autor de correspondencia: …»: al pie, detrás de las filiaciones (como en la revista)
+        corr = [e for e in centro if e.papel == 'centro' and RE_CORRESPONDENCIA.search(e.texto)]
+        for e in corr:
+            e.papel = 'filiacion'
+            e.notas.append('correspondencia: al pie de la portadilla, detrás de las filiaciones')
+        centro = [e for e in centro if e not in corr] + corr
     for e in comunic:
         e.papel = 'comunicacion'
     res += autores + centro + comunic

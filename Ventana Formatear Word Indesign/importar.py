@@ -49,7 +49,10 @@ def leer_words(docxs, conf):
                     ladillos_sin_numero=r.get('ladillos_sin_numero', False),
                     casos_por_columnas=r.get('casos_por_columnas', False),
                     casos_por_figuras=r.get('casos_por_figuras', False),
-                    pies_video=r.get('pies_video', False))
+                    pies_video=r.get('pies_video', False),
+                    ladillos_mayusculas_negrita=r.get('ladillos_mayusculas_negrita', False),
+                    autores_con_coma=r.get('autores_con_coma', False),
+                    pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
     leidos = []
@@ -307,6 +310,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     # autores, resumen…) no va al principio del texto sino en la tabla de la portadilla de la
     # maqueta; las filiaciones numeradas, en el pie de la portadilla; y la cornisa, con los autores
     # abreviados y el título.
+    # Avisos del clasificador (lo que ha cambiado del Word: «Aviso: …» en la salida)
+    avisos_texto = [a for e in elementos for a in e.datos.get('avisos', [])]
     portadilla = None
     if conf.get('portadilla', {}).get('tabla'):
         cab = [e for e in elementos if e.papel in CABECERA]
@@ -321,7 +326,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                 'icml': escribir('portadilla.icml', gen.historia(sec + cab)),
                 'filiacion': escribir('filiacion.icml', gen.historia(un_parrafo(fil))) if fil else '',
                 'cornisa': {'autores': abreviar_autores(aut) if aut else '',
-                            'titulo': tit.texto.strip() if tit else ''},
+                            # el «Título abreviado» del autor, si lo manda; si no, el título
+                            'titulo': (tit.datos.get('titulo_corto') or tit.texto.strip()) if tit else ''},
             }
     historia = escribir('historia.icml', gen.historia(elementos))
 
@@ -463,6 +469,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'modo': modo,
         'words': [convertidos.get(d, d) for d in docxs],
         'convertidos': list(convertidos.values()),
+        'avisos': avisos_texto,
         'seccion': conf.get('seccion', ''),     # sección de la publicación ([secciones.<clave>])
     }
     if portadilla:
@@ -568,6 +575,8 @@ def main():
     if m['convertidos']:
         print('Aviso: convertido de .doc a .docx con textutil (%s): las imágenes incrustadas y las notas al pie del '
               '.doc pueden perderse; si el autor manda .docx, mejor ese' % ', '.join(os.path.basename(d) for d in m['convertidos']))
+    for a in m.get('avisos', []):
+        print('Aviso: ' + a)
     print('Preparado: %s (%d dudas en el texto, %d figuras, %d tablas, %d imágenes sin pie)' % (
         os.path.relpath(ruta, AQUI), m['dudas_en_texto'], len(m['figuras']), len(m['tablas']), len(m['sueltas'])))
     if not args.solo_preparar:
