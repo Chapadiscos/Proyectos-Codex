@@ -182,6 +182,20 @@ CABECERA = ('titulo', 'titulo_ing', 'autores', 'centro', 'comunicacion', 'titulo
 PARTICULAS = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'da', 'do', 'dos', 'das', 'van', 'von', 'di', 'el'}
 
 
+def un_parrafo(els):
+    """Las filiaciones en un solo párrafo, separadas por salto de línea forzado (U+2028 en el
+    ICML): el estilo del pie de la portadilla lleva filete encima y saldría en cada una."""
+    if len(els) < 2:
+        return els
+    trozos = []
+    for k, e in enumerate(els):
+        if k:
+            trozos.append(Trozo('\u2028'))
+        trozos += e.trozos
+    return [Elemento(els[0].papel, trozos, origen=els[0].origen, procedencia=els[0].procedencia,
+                     dudas=[d for e in els for d in e.dudas], notas=['filiaciones juntadas con salto de línea forzado'])]
+
+
 def abreviar_autores(e):
     """Autores de la cornisa, como en la revista: «José Alberto Reche Sainz¹, Federico G. Velez⁵»
     → «J. A. Reche Sainz, F. G. Velez». Nombres de pila = las palabras de delante (las iniciales
@@ -305,7 +319,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             aut = next((e for e in cab if e.papel == 'autores'), None)
             portadilla = {
                 'icml': escribir('portadilla.icml', gen.historia(sec + cab)),
-                'filiacion': escribir('filiacion.icml', gen.historia(fil)) if fil else '',
+                'filiacion': escribir('filiacion.icml', gen.historia(un_parrafo(fil))) if fil else '',
                 'cornisa': {'autores': abreviar_autores(aut) if aut else '',
                             'titulo': tit.texto.strip() if tit else ''},
             }

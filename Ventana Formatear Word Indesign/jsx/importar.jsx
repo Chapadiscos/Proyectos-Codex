@@ -156,14 +156,31 @@ function importar(m) {
                 var g = colsP[i].geometricBounds;
                 colsP[i].geometricBounds = [abajo !== null ? abajo : g[0], g[1], arriba, g[3]];
             }
+            // Autores (todos, abreviados) y título; si no cabe en el marco (3 líneas), se recorta el
+            // título: primero se quita el subtítulo y luego palabras del final, con «…».
             var lineas = [m.portadilla.cornisa.autores, m.portadilla.cornisa.titulo];
+            var c0 = marcosCon(p1, "cornisa")[0];
+            if (c0) {
+                var completo = lineas[1];
+                rellenarCornisa(c0, lineas);
+                var cabe = function () { c0.recompose(); return !c0.overflows && c0.lines.length <= 3; };
+                if (!cabe()) {
+                    var corte = completo.search(/\.\s/);
+                    if (corte > 0) { lineas[1] = completo.substring(0, corte); rellenarCornisa(c0, lineas); }
+                    var pal = lineas[1].split(" ");
+                    while (!cabe() && pal.length > 1) {
+                        pal.pop();
+                        lineas[1] = pal.join(" ").replace(/[\s,.;:–-]+$/, "") + "…";
+                        rellenarCornisa(c0, lineas);
+                    }
+                    res.push(cabe() ? "Cornisa: título recortado para que quepa en 3 líneas → «" + lineas[1] + "» (revísalo)"
+                                    : "⚠ Cornisa: los autores solos no caben en 3 líneas: ajústala a mano en la primera y cópiala");
+                }
+            }
             for (var pg = 0; pg < d.pages.length; pg++) {
                 var cs = marcosCon(d.pages[pg], "cornisa");
                 for (var i = 0; i < cs.length; i++) rellenarCornisa(cs[i], lineas);
             }
-            var c0 = marcosCon(p1, "cornisa")[0];
-            if (c0 && (c0.overflows || c0.lines.length > 2))
-                res.push("⚠ Cornisa: los autores y el título no caben en dos líneas: acórtala a mano en la primera y cópiala");
         }
 
         // ---- texto -------------------------------------------------------------
