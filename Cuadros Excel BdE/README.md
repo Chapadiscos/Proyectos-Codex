@@ -781,3 +781,14 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
 - Recuadros (2026-12-10, usuario): la pastilla de A1 que queda debajo de «Cuadro N» y el título va SIN RELLENO (antes,
   en blanco FFFFFF), para que se vea el fondo del recuadro. La forma se mantiene (se llama «Pastilla»): el rótulo, el
   título y el cuadro se colocan respecto a ella. Los cuadros normales no cambian.
+- Recuadros de LATAM en inglés, 2.º semestre (2026-12-10, comparados con los PDF publicados):
+  - En inglés, los años NO se completan: los publicados dejan «2024-28», «2026-31» (también los del Informe Anual,
+    «2014-24»). En español, como siempre, «2024-2028».
+  - FUENTE/FUENTES con referencias «(2025)»: con dos o más, plural (1_C3 «IDB (2025), Standard and Poor's (2026)…»,
+    SOURCES/FUENTES en los PDF); con una sola, se queda la palabra del autor (2_C1 «SOURCES: Ministerio… and OECD.
+    (2025)…»; 3_C1 «SOURCE: Wezel… (2026)…»), como los publicados.
+  - La barra entre cifras nunca lleva espacios: «Resolutions 166/2026 and 593/2026» (2_C1_cont).
+  - «Caribbean», «European», «Union»: nombres propios en inglés (no pasan a minúscula en las cabeceras ni en las
+    propuestas).
+  - «NOTA 61: …» (llamada del autor a una nota al pie del texto, 3_C1) no es el rótulo «NOTA:»: queda tal cual, en
+    párrafo aparte.

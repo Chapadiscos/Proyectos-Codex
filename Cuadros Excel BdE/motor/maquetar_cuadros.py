@@ -689,7 +689,8 @@ def texto_forma(xml):
     return "\n".join(texto_de(linea) for linea in lineas_de(xml))
 
 
-ROTULO = re.compile(r'\s*(FUENTES|FUENTE|SOURCES|SOURCE|NOTAS|NOTA)\s*(:|\.|\s|$)', re.I)
+# (no «NOTA 61:», llamada del autor a una nota al pie del texto, RecIng LATAM 3_C1: «NOTA: 61:» si no)
+ROTULO = re.compile(r'\s*(FUENTES|FUENTE|SOURCES|SOURCE|NOTAS|NOTA)(?!\s*\d)\s*(:|\.|\s|$)', re.I)
 
 
 # Nota con letra: «a.», «a)», «(a)», «a» + tabulador o «a» + espacio y mayúscula («a El ahorro…», 1.4)
@@ -882,7 +883,8 @@ def maquetar_fuentes(ancla, idioma, pub=None):
         if n:
             parrafos.append(["letra", [(medium(rpr), n.group(1)), (rpr, "\t")] + sin_principio(linea, n.end())])
             letras += 1
-        elif parrafos[-1][0] == "letra":
+        elif parrafos[-1][0] == "letra" and not re.match(r'\s*NOTAS?\s*\d', texto):
+            # (no «NOTA 61: …», nota del autor para maquetación: párrafo aparte, RecIng LATAM 3_C1)
             parrafos[-1][1] += [(rpr, " ")] + sin_principio(linea, 0)
         else:
             parrafos.append(["otro", linea])
@@ -894,7 +896,12 @@ def maquetar_fuentes(ancla, idioma, pub=None):
             nombre = texto_de(trozos[:1]).rstrip(":")
             # (una referencia bibliográfica, con el año entre paréntesis, es una sola fuente aunque tenga varios autores:
             # «Irma Alonso y Luis Molina. (2021). …», Br_02, «FUENTE:» en el PDF)
-            plural = len(entidades_fuente(texto_de(trozos[2:]), idioma)) >= 2 and not re.search(r'\(\d{4}\)', texto_de(trozos[2:]))
+            # (y con referencias así no se sabe: se queda la palabra del autor —RecIng LATAM 2_C1 «SOURCES: Ministerio…
+            # and OECD. (2025)…», 3_C1 «SOURCE: Wezel… (2026)…, IMF…», como los publicados—; con varias, plural: 1_C3
+            # «IDB (2025), Standard and Poor's (2026)…», SOURCES en el PDF)
+            años_ref = len(re.findall(r'\(\d{4}\)', texto_de(trozos[2:])))
+            plural = (años_ref >= 2 or (años_ref == 0 and len(entidades_fuente(texto_de(trozos[2:]), idioma)) >= 2)
+                      or (años_ref == 1 and nombre.endswith("S")))
             base = "SOURCE" if nombre.startswith("SOURCE") else "FUENTE"
             nuevo = base + ("S" if plural else "")
             if nuevo != nombre:
@@ -6242,7 +6249,7 @@ NOMBRES_PROPIOS = {
     "BÉLGICA", "AUSTRIA", "SUIZA", "RUSIA", "TURQUÍA", "CANADÁ", "AUSTRALIA", "COREA", "ARGENTINA", "CHILE",
     "COLOMBIA", "PERÚ", "MADRID", "CATALUÑA", "ANDALUCÍA", "OCEANÍA", "NORUEGA", "SUECIA", "DINAMARCA", "FINLANDIA",
     "POLONIA", "HOLANDA", "UCRANIA", "ISRAEL", "ÁFRICA", "SPAIN", "EUROPE", "GERMANY", "FRANCE", "ITALY", "JAPAN",
-    "UNITED", "STATES", "KINGDOM", "LATIN", "AMERICA", "EURO", "AREA", "JANUARY", "FEBRUARY", "MARCH", "APRIL",
+    "UNITED", "STATES", "KINGDOM", "LATIN", "AMERICA", "CARIBBEAN", "EUROPEAN", "UNION", "EURO", "AREA", "JANUARY", "FEBRUARY", "MARCH", "APRIL",
     "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
     # Más países y regiones (leyendas de tartas por países: «G_DO2608_06»)
     "ARABIA", "SAUDÍ", "ARGELIA", "NIGERIA", "LIBIA", "EGIPTO", "MARRUECOS", "TÚNEZ", "ANGOLA", "IRÁN", "IRAK",
@@ -6260,7 +6267,8 @@ CON_TILDE = {"MEXICO": "MÉXICO", "SAUDI": "SAUDÍ", "PERU": "PERÚ", "JAPON": "
              "HUNGRIA": "HUNGRÍA", "RUMANIA": "RUMANÍA", "CAMERUN": "CAMERÚN", "ETIOPIA": "ETIOPÍA", "ARABES": "ÁRABES",
              "ANDALUCIA": "ANDALUCÍA", "CATALUÑA": "CATALUÑA", "BALTICOS": "BÁLTICOS"}
 
-NOMBRES_PROPIOS_SOLO_EN = {"EURO", "AREA", "MAY", "MARCH", "UNITED", "STATES", "KINGDOM", "LATIN", "AMERICA"}
+NOMBRES_PROPIOS_SOLO_EN = {"EURO", "AREA", "MAY", "MARCH", "UNITED", "STATES", "KINGDOM", "LATIN", "AMERICA", "CARIBBEAN",
+                           "EUROPEAN", "UNION"}
 
 RE_TRIMESTRE = re.compile(
     r'(?<![\w/])(?:(?P<a1>(?:19|20)\d{2})\s*[-/ ]?\s*)?'
@@ -6487,7 +6495,9 @@ def corregir_texto(texto, idioma="es", cabecera=False, provincias=False):
     def barra(m):
         a, b = m.group(1).strip(), m.group(2).strip()
         cortas = len(a.split()) <= 4 and len(b.split()) <= 4
-        return f"{m.group(1)} / {m.group(2)}" if " " in a and " " in b and cortas else m.group(0)
+        # (entre cifras, nunca: «Resolutions 166/2026 and 593/2026», RecIng LATAM 2_C1_cont)
+        cifras = a[-1:].isdigit() and b[:1].isdigit()
+        return f"{m.group(1)} / {m.group(2)}" if " " in a and " " in b and cortas and not cifras else m.group(0)
     n2 = re.sub(r'([^()\[\],;:/\n]*\S)/(\S[^()\[\],;:/\n]*)', barra, nuevo)
     if n2 != nuevo:
         cambios.append("espacios a los lados de la barra")
@@ -6496,7 +6506,8 @@ def corregir_texto(texto, idioma="es", cabecera=False, provincias=False):
     if n2 != nuevo:
         cambios.append("mb/d")
     nuevo = n2
-    n2 = RE_ANIOS_CORTOS.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(1)[:2]}{m.group(3)}"
+    # (en inglés, no: los publicados dejan «2024-28», «2014-24»; recuadros de LATAM e IA, 2026-12-10)
+    n2 = nuevo if idioma == "en" else RE_ANIOS_CORTOS.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(1)[:2]}{m.group(3)}"
                              if int(m.group(3)) > int(m.group(1)[2:]) else m.group(0), nuevo)
     if n2 != nuevo:
         cambios.append("años completos")
