@@ -7,6 +7,8 @@
 #   En las dos listas vale «Grupo/Estilo», el nombre solo o un grupo entero («Tabla»), o
 #   «@papel»: el estilo que ese papel tiene en la configuración de la publicación
 #   («@pie_figura» es «Pie Figura» en Ponencias y «Pie figura» en la revista).
+# excluir_antes = expresión regular sobre lo que va justo delante en el párrafo (sin distinguir
+#   mayúsculas); excluir_antes_nombre, igual pero distinguiéndolas.
 # excluir_texto = expresiones regulares (de JavaScript) sobre el texto del párrafo: si encaja
 #   alguna, no se toca. Una por patrón: unirlas con «|» falla en InDesign.
 # tipo = "ladillos_seguidos": regla especial que no es Buscar/Cambiar (ver abajo).
@@ -60,7 +62,10 @@ cambiar  = '0,'
 excluir  = ["Bibliografia"]
 # Números de figura, tabla… («Figura 4.1», «tablas 4.2 y 4.3»): no son decimales en inglés
 excluir_antes = '\b(?:fig(?:ura)?s?|tablas?|v[ií]deos?|algoritmos?|cuadros?|gr[aá]ficos?|im[aá]gen(?:es)?|cap[ií]tulos?|apartados?|secci[oó]n(?:es)?|anexos?)\.?[\s\u00a0\u2009\u202f]*(?:\d+(?:\.\d+)*[A-Za-z]?[\s\u00a0\u2009\u202f]*(?:,|y|e|o|-|–|a|al)[\s\u00a0\u2009\u202f]*)*'
-ejemplo  = "0.5 → 0,5"
+# Versión de un programa: nombre propio en mitad de la frase justo delante («utilizó Orbit 1.8»,
+# «Python 3.11»). Al principio de frase no («Entre 1.5 y 2»); siglas tampoco («PIO 21.5»).
+excluir_antes_nombre = '[^.!?:;\s][\s\u00a0]+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+[\s\u00a0]+'
+ejemplo  = "0.5 → 0,5   ·   Orbit 0.9 → sin cambio"
 
 [[regla]]
 nombre   = "Coma decimal (1 o 2 decimales)"
@@ -70,7 +75,10 @@ cambiar  = '$1,'
 excluir  = ["Bibliografia"]
 # Números de figura, tabla… («Figura 4.1», «tablas 4.2 y 4.3»): no son decimales en inglés
 excluir_antes = '\b(?:fig(?:ura)?s?|tablas?|v[ií]deos?|algoritmos?|cuadros?|gr[aá]ficos?|im[aá]gen(?:es)?|cap[ií]tulos?|apartados?|secci[oó]n(?:es)?|anexos?)\.?[\s\u00a0\u2009\u202f]*(?:\d+(?:\.\d+)*[A-Za-z]?[\s\u00a0\u2009\u202f]*(?:,|y|e|o|-|–|a|al)[\s\u00a0\u2009\u202f]*)*'
-ejemplo  = "1.5 millones → 1,5 millones   ·   1.000 → sin cambio"
+# Versión de un programa: nombre propio en mitad de la frase justo delante («utilizó Orbit 1.8»,
+# «Python 3.11»). Al principio de frase no («Entre 1.5 y 2»); siglas tampoco («PIO 21.5»).
+excluir_antes_nombre = '[^.!?:;\s][\s\u00a0]+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+[\s\u00a0]+'
+ejemplo  = "1.5 millones → 1,5 millones   ·   1.000 → sin cambio   ·   Orbit 1.8 → sin cambio"
 
 [[regla]]
 nombre   = "Figs. → Figuras"

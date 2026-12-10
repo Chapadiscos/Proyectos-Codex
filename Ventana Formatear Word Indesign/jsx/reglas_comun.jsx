@@ -47,6 +47,8 @@ function hallazgos(d, rg, estilos, ambito) {
     for (var k = 0; k < et.length; k++) excl_texto.push(new RegExp(et[k]));
     // «excluir_antes»: lo que va justo delante del hallazgo en su párrafo («Figura 4.1»: no es un decimal)
     var excl_antes = rg.excluir_antes ? new RegExp("(?:" + rg.excluir_antes + ")$", "i") : null;
+    // «excluir_antes_nombre»: igual, pero distingue mayúsculas (nombre propio delante: «Orbit 1.8»)
+    var excl_nombre = rg.excluir_antes_nombre ? new RegExp("(?:" + rg.excluir_antes_nombre + ")$") : null;
     opcionesGrep();
     app.findGrepPreferences = NothingEnum.NOTHING;
     app.findGrepPreferences.findWhat = rg.buscar;
@@ -61,10 +63,11 @@ function hallazgos(d, rg, estilos, ambito) {
             try { txt = hallados[i].paragraphs[0].contents.replace(/\r$/, ""); } catch (e) {}
             for (var k = 0; k < excl_texto.length; k++) if (excl_texto[k].test(txt)) fuera = true;
         }
-        if (!fuera && excl_antes) {
+        if (!fuera && (excl_antes || excl_nombre)) {
             try {
                 var par = hallados[i].paragraphs[0], o = hallados[i].index - par.index;
-                if (excl_antes.test(String(par.contents).substring(Math.max(0, o - 80), o))) fuera = true;
+                var antes = String(par.contents).substring(Math.max(0, o - 80), o);
+                if ((excl_antes && excl_antes.test(antes)) || (excl_nombre && excl_nombre.test(antes))) fuera = true;
             } catch (e) {}
         }
         if (!fuera && rg.estilo) {
