@@ -905,13 +905,15 @@ final class Taller: ObservableObject {
     /// Cierra en Excel los libros abiertos solo para comparar, si no tienen cambios sin guardar (si los tienen, se
     /// quedan abiertos y se avisa: pueden ser retoques tuyos)
     private func cerrarAbiertosParaComparar(_ id: UUID) async {
+        // «forzar»: el original del autor se cierra siempre sin guardar (la app nunca lo toca; Excel lo da por cambiado
+        // solo por recalcular las fórmulas al abrirlo, LATAM con vínculos, y se quedaba abierto: usuario, 2026-12-10)
         let guion = """
         on run argv
             if application "Microsoft Excel" is not running then return "no"
             tell application "Microsoft Excel"
                 repeat with i from (count workbooks) to 1 by -1
                     if full name of workbook i is item 1 of argv then
-                        if saved of workbook i is false then return "cambios"
+                        if saved of workbook i is false and item 2 of argv is not "forzar" then return "cambios"
                         close workbook i saving no
                         return "si"
                     end if
@@ -920,12 +922,31 @@ final class Taller: ObservableObject {
             return "no"
         end run
         """
-        for libro in abiertosParaComparar {
-            let r = await osascript(guion, [libro.path], espera: 20).texto
+        var libros = abiertosParaComparar
+        if let o = origenTrabajo, !libros.contains(o) { libros.append(o) }
+        var conCambios: [URL] = []
+        for libro in libros {
+            let forzar = libro == origenTrabajo
+            let r = await osascript(guion, [libro.path, forzar ? "forzar" : ""], espera: 20).texto
             if r == "si" { anotar(id, "Cerrado en Excel: \(libro.lastPathComponent)") }
-            if r == "cambios" { anotar(id, "⚠ No cierro \(libro.lastPathComponent): tiene cambios sin guardar en Excel") }
+            if r == "cambios" { conCambios.append(libro) }
         }
         abiertosParaComparar = []
+        // Los demás (el EXCEL del otro idioma…), con cambios sin guardar: pueden ser retoques tuyos o solo el recálculo
+        // de Excel; se pregunta en vez de dejarlos abiertos sin más
+        if !conCambios.isEmpty {
+            let nombres = conCambios.map { "«\($0.lastPathComponent)»" }.joined(separator: ", ")
+            anotar(id, "⚠ Siguen abiertos en Excel con cambios sin guardar: \(nombres)")
+            pregunta = Pregunta(titulo: "¿Cerrar sin guardar?",
+                                texto: "Siguen abiertos en Excel, con cambios sin guardar: \(nombres). Pueden ser retoques tuyos o solo el recálculo de las fórmulas que hace Excel al abrir el libro (los de LATAM, con vínculos a otros libros, quedan siempre así). Si los cierras, se pierden esos cambios.",
+                                boton: "Cerrar sin guardar") {
+                Task {
+                    for libro in conCambios {
+                        _ = await osascript(guion, [libro.path, "forzar"], espera: 20)
+                    }
+                }
+            }
+        }
     }
 
     func compararEnExcel(_ trabajo: URL, _ modelo: URL, _ id: UUID, fila: Int? = nil, columna: Int? = nil,
@@ -2527,6 +2548,8 @@ struct TarjetaRetoques: View {
                 lema: "Cambios sobre la versión elegida, sin ir a Excel; cada uno deja una versión nueva",
                 icono: "slider.horizontal.3", color: .purple, trabajando: taller.enCurso != nil) {
             let celdasHechas = taller.pasos.contains { $0.titulo == "Celdas" && $0.n <= taller.actual }
+            // (ajustar y color de las líneas, también sobre una traducción igualada, que no pasa por los pasos)
+            let retocable = celdasHechas || taller.traducida
             // Las tres pruebas de letra en un solo recuadro (petición del usuario, 2026-11-21)
             let probadas: [String: Bool] = Dictionary(uniqueKeysWithValues: ["Letra 7 pt", "Letra 6,5 pt", "Letra 6 pt"].map { t in
                 (t, taller.pasos.contains { $0.titulo == t && $0.n <= taller.actual }) })
@@ -2541,11 +2564,11 @@ struct TarjetaRetoques: View {
                     Accion(icono: h.icono, titulo: h.titulo + " a la selección", detalle: h.detalle, color: .purple) { taller.conSeleccion(h) }
                 }
             }
-            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
+            .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !retocable)
             // Color de las líneas de la selección, o de sus filas o columnas enteras (petición del usuario, 2026-12-10)
             AccionLineas(color: .purple) { taller.conSeleccion(herramientaColorLineas, extra: $0) }
-                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !celdasHechas)
-            if taller.trabajo != nil && !celdasHechas {
+                .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil || !retocable)
+            if taller.trabajo != nil && !retocable {
                 Text("Se activa después del paso 2 «Celdas».").font(.caption).foregroundStyle(.secondary)
             }
         }

@@ -6556,7 +6556,7 @@ def ajustar(trabajo, pid=None, que="alto", seleccion=""):
     combinadas con otras columnas no cuentan. Deja una versión nueva (petición del usuario, 2026-12-09: la fila 16
     del IA 1.7_C2 se quedaba en 28 pt con una línea)."""
     estado = leer_estado(trabajo)
-    requiere(estado, [CELDAS], f"«{AJUSTAR_ALTO if que == 'alto' else AJUSTAR_ANCHO}»")
+    requiere(estado, [CELDAS, TRADUCCION_IGUALADA, TRADUCCION_IGUALADA_OTRO], f"«{AJUSTAR_ALTO if que == 'alto' else AJUSTAR_ANCHO}»")
     cuadro = next((p.get("cuadro") for p in reversed(estado["pasos"][:estado["actual"] + 1]) if p.get("cuadro")), None)
     if not cuadro:
         raise Fallo("No sé dónde está el cuadro: vuelve a hacer el paso «Celdas»")
@@ -6638,8 +6638,10 @@ def ajustar(trabajo, pid=None, que="alto", seleccion=""):
                     medir_c, ajusta = letra(c, f)
                     if not ajusta or todas.get((c, f), {}).get("numero"):
                         continue
-                    ancho = sum(a_pt(ancho_col(k)) for k in range(c, (rg[2] if rg else c) + 1)) - 2 * RELLENO_CELDA_PT
-                    n = max(n, len(partir(t.strip("\n"), ancho, medir_c)))
+                    # (las líneas, como las cuenta Excel: sin el colchón de los anchos; con él, LATAM 2_C1 inglés, filas
+                    # 6, 12 y 15 a 40 pt con 2 líneas; usuario, 2026-12-10)
+                    ancho = sum(a_pt(ancho_col(k)) for k in range(c, (rg[2] if rg else c) + 1)) - 2 * RELLENO_LINEAS_PT
+                    n = max(n, len(partir("\n".join(l_.rstrip() for l_ in re.split(r"\r?\n|\r", t.strip("\r\n"))), ancho, lambda q, _p=None, _m=medir_c: _m(q) / ESCALA_TEXTO_EXCEL * ESCALA_LINEAS_EXCEL)))
                 altos[f] = alto_fila(n)
             cambiadas = {f: h for f, h in altos.items() if altos_antes.get(f) != h}
             hoja_xml = asegurar_filas(hoja_xml, list(cambiadas))
@@ -6797,7 +6799,7 @@ def color_lineas(trabajo, pid=None, seleccion="", ambito="seleccion", color=BLAN
     se cambian las dos. Con `anadir` = «1», también pone la línea (fina) donde no la hay. Deja una versión nueva
     (petición del usuario, 2026-12-10: muchas líneas que cambiar a mano)."""
     estado = leer_estado(trabajo)
-    requiere(estado, [CELDAS], f"«{COLOR_LINEAS}»")
+    requiere(estado, [CELDAS, TRADUCCION_IGUALADA, TRADUCCION_IGUALADA_OTRO], f"«{COLOR_LINEAS}»")
     cuadro = next((p.get("cuadro") for p in reversed(estado["pasos"][:estado["actual"] + 1]) if p.get("cuadro")), None)
     if not cuadro:
         raise Fallo("No sé dónde está el cuadro: vuelve a hacer el paso «Celdas»")

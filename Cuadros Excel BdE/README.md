@@ -812,3 +812,10 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   segundo selector. Es el borde de cada zona elegida (la selección, o sus filas o columnas enteras), sin las líneas de
   dentro: un bloque A12:B13 con «Abajo» cambia solo la línea bajo la fila 13. Orden del motor: `lados` = arriba,
   abajo, izquierda o derecha.
+- «Ajustar alto» cuenta las líneas como Excel (2026-12-10, usuario: LATAM 2_C1 inglés, filas 6, 12 y 15 a 40 pt con 2
+  líneas): sin el colchón del 5 % de los anchos (`ESCALA_LINEAS_EXCEL`, `RELLENO_LINEAS_PT`, como al igualar una
+  traducción); «Ajustar ancho» sigue con colchón. «Ajustar alto/ancho» y «Color de las líneas» valen también sobre
+  una traducción igualada (sin el paso «Celdas»).
+- Al «Guardar como EXCEL» (y al cerrar el trabajo), el original del autor se cierra siempre en Excel sin guardar
+  (Excel lo da por cambiado solo por recalcular los vínculos, LATAM, y se quedaba abierto). Los demás abiertos para
+  comparar con cambios sin guardar: la app pregunta si cerrarlos sin guardar.
