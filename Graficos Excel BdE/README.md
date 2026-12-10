@@ -215,6 +215,8 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
        del gráfico (vinculado a una celda) cuyo subtítulo repite el título con menos palabras
        (Rec_MemoriaSupervision_3.2_G2): queda «Gráfico N», sin vínculo, como «Gráfico NN»; el subtítulo se quita, con
        aviso (`grafico_n_sin_subtitulo`, 2026-12-10). Antes el título se tomaba como general y «Gráfico 2⏎…» como panel.
+     - Líneas dibujadas por el autor (en la hoja o dentro del gráfico): negras de 1 pt, pero con su trazo (discontinuo
+       o punteado) si lo tenía (petición del usuario, 2026-12-10: la línea vertical del G_IA2025_1.7 salía continua).
      - Reglas comunes a Gráficos y Cuadros (usuario, 2026-12-10, al comparar con los .ai publicados): espacio fino
        U+200A entre cifra y «%» (antes, el de no separación), llamadas «(a) (b)» sin coma («(a), (b)», «(a, b)»,
        «(a y b)») y guion normal en vez del duro U+2011. El «%» en FUENTES, etiquetas y medidas; las llamadas y el

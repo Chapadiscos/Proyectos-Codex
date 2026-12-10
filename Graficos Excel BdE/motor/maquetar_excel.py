@@ -8252,6 +8252,12 @@ def lineas_dibujadas(xml, prefijo):
             nueva, que = linea_flecha(actual), "flecha"
         else:
             nueva, que = LINEA_DIVISORIA, "línea divisoria"
+        # El trazo del autor (discontinuo, punteado) se respeta: solo cambian color y grosor (petición del usuario,
+        # 2026-12-10: la línea vertical discontinua del G_IA2025_1.7 salía continua)
+        trazo = re.search(r'<a:prstDash val="(\w+)"/>', actual)
+        if trazo and trazo.group(1) != "solid" and "<a:prstDash" not in nueva:
+            nueva = nueva.replace("<a:miter", f'<a:prstDash val="{trazo.group(1)}"/><a:miter', 1)
+            hechos.append("trazo del autor")
         # En los dibujos de los gráficos el prefijo «a» se declara en cada elemento
         if prefijo == "cdr":
             nueva = nueva.replace("<a:ln", '<a:ln xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"', 1)
@@ -8471,6 +8477,8 @@ def resumen_lineas(hechas):
                       "unión en ángulo y punta abierta, como en el TERMINADO")
     if hechas.count("línea divisoria"):
         partes.append(f"{hechas.count('línea divisoria')} línea(s) divisoria(s) negra(s) de 1 pt, remate plano y unión en ángulo")
+    if hechas.count("trazo del autor"):
+        partes.append(f"{hechas.count('trazo del autor')} con el trazo del autor (discontinuo o punteado), sin tocar")
     return "; ".join(partes)
 
 # ---------------------------------------------------------------- paso 5: tramas, colores y líneas
