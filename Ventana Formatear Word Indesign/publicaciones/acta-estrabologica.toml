@@ -106,28 +106,28 @@ rango_minimo = 3
 guion        = "–"
 
 # Llamadas entre paréntesis con mayúscula (todas las secciones): figura, tabla y vídeo, en
-# plural y en inglés. «Entre paréntesis» = detrás, en el mismo párrafo, hay un «)» sin otro
-# paréntesis por medio. El GREP de InDesign no cambia mayúsculas: una regla por palabra.
+# plural y en inglés, seguidos de su número («(figura 3)», «(ver tablas 1 y 2)»). «Entre
+# paréntesis» = detrás, en el mismo párrafo, hay un «)» sin otro paréntesis por medio. El GREP de InDesign no cambia mayúsculas: una regla por palabra.
 [[regla]]
 nombre   = "(figura) → (Figura)"
-descripcion = "Llamadas a figura entre paréntesis, con mayúscula (también plural e inglés)"
-buscar   = '\bfigur(as?|es?)\b(?=[^()\r]*\))'
+descripcion = "Llamadas a figura entre paréntesis y seguidas del número, con mayúscula (también plural e inglés)"
+buscar   = '\bfigur(as?|es?)(?=\s+\d)(?=[^()\r]*\))'
 cambiar  = 'Figur$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(figura 3) → (Figura 3)   ·   (ver figuras 2 y 3) → (ver Figuras 2 y 3)   ·   (figure 1) → (Figure 1)"
 
 [[regla]]
 nombre   = "(tabla) → (Tabla)"
-descripcion = "Llamadas a tabla entre paréntesis, con mayúscula (también plural e inglés)"
-buscar   = '\btabl(as?|es?)\b(?=[^()\r]*\))'
+descripcion = "Llamadas a tabla entre paréntesis y seguidas del número, con mayúscula (también plural e inglés)"
+buscar   = '\btabl(as?|es?)(?=\s+\d)(?=[^()\r]*\))'
 cambiar  = 'Tabl$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(tabla 2) → (Tabla 2)   ·   (tablas 1 y 2) → (Tablas 1 y 2)   ·   (table 1) → (Table 1)"
 
 [[regla]]
 nombre   = "(vídeo) → (Vídeo)"
-descripcion = "Llamadas a vídeo entre paréntesis, con mayúscula (también plural e inglés; la tilde se deja como está)"
-buscar   = '\bv([íi]deos?)\b(?=[^()\r]*\))'
+descripcion = "Llamadas a vídeo entre paréntesis y seguidas del número, con mayúscula (también plural e inglés; la tilde se deja como está)"
+buscar   = '\bv([íi]deos?)(?=\s+\d)(?=[^()\r]*\))'
 cambiar  = 'V$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(vídeo 1) → (Vídeo 1)   ·   (vídeos 1 y 2) → (Vídeos 1 y 2)   ·   (video 2) → (Video 2)"
