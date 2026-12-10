@@ -180,7 +180,7 @@ let herramientaLineaOscura = PasoMaquetacion(id: 0, titulo: "Línea oscura sobre
 /// Herramienta: color de las líneas de lo seleccionado en Excel, o de sus filas o columnas enteras (petición del
 /// usuario, 2026-12-10: muchas líneas que cambiar a mano)
 let herramientaColorLineas = PasoMaquetacion(id: 0, titulo: "Color de las líneas",
-    detalle: "Selecciona en Excel celdas del cuadro (varias con ⌘), elige dónde y qué líneas, y pulsa un color: cambia el color de sus líneas (también el lado de la celda vecina, que es la misma línea). Deja una versión nueva (⌘← para quitarla)",
+    detalle: "Selecciona en Excel celdas del cuadro (varias con ⌘), elige dónde y qué líneas (todas, horizontales, verticales o solo la de arriba, abajo, izquierda o derecha), y pulsa un color: cambia el color de sus líneas (también el lado de la celda vecina, que es la misma línea). Deja una versión nueva (⌘← para quitarla)",
     icono: "square.dashed", orden: "color_lineas")
 
 let pasosMaquetacion = [
@@ -2853,6 +2853,16 @@ struct AccionLineas: View {
                     Text("Verticales").tag("verticales")
                 }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                // O solo un borde de cada zona (de la selección, o de sus filas o columnas enteras), sin las líneas de
+                // dentro (petición del usuario, 2026-12-10)
+                Picker("", selection: $lados) {
+                    Text("Arriba").tag("arriba")
+                    Text("Abajo").tag("abajo")
+                    Text("Izquierda").tag("izquierda")
+                    Text("Derecha").tag("derecha")
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                .help("Solo la línea de ese lado de lo elegido (la selección, o sus filas o columnas enteras): en un bloque de celdas, su borde, sin las líneas de dentro")
                 Toggle("También donde no hay línea", isOn: $anadir)
                     .toggleStyle(.checkbox).font(.system(size: 11))
                     .help("Sin marcar, solo cambia el color de las líneas que ya hay; marcado, pone también una línea fina donde no la hay")

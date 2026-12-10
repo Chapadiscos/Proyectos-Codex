@@ -808,3 +808,7 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   países seguidos y el EXCEL español con filas de separación) → `modelo_otro_idioma`: la app dice «el mismo cuadro en
   el otro idioma» en «Igualar al modelo» y en el aviso tras el paso 4 (pasos 1-4 e «Igualar al modelo», que casa las
   filas por sus textos). Los errores del motor salen también en una ventana, no solo en la actividad.
+- «Color de las líneas», también un solo borde (2026-12-10, usuario): Arriba, Abajo, Izquierda o Derecha, en un
+  segundo selector. Es el borde de cada zona elegida (la selección, o sus filas o columnas enteras), sin las líneas de
+  dentro: un bloque A12:B13 con «Abajo» cambia solo la línea bajo la fila 13. Orden del motor: `lados` = arriba,
+  abajo, izquierda o derecha.

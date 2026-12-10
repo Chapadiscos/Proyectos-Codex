@@ -6806,19 +6806,32 @@ def color_lineas(trabajo, pid=None, seleccion="", ambito="seleccion", color=BLAN
     rgb = None if quitar else color.upper().lstrip("#")
     if not quitar and not re.fullmatch(r'[0-9A-F]{6}', rgb):
         raise Fallo(f"Color no válido: «{color}»")
+    # (o solo un borde de cada zona —arriba, abajo, izquierda o derecha—, sin las líneas de dentro: petición del
+    # usuario, 2026-12-10)
+    BORDES_ZONA = {"arriba": "top", "abajo": "bottom", "izquierda": "left", "derecha": "right"}
     que_lados = {"todas": ("left", "right", "top", "bottom"), "horizontales": ("top", "bottom"),
                  "verticales": ("left", "right")}.get(lados)
-    if not que_lados:
+    if not que_lados and lados not in BORDES_ZONA:
         raise Fallo(f"Lados no válidos: «{lados}»")
     anadir = anadir in ("1", "true", "si", "sí")
-    celdas_sel = set()
+    celdas_sel, pares = set(), set()   # pares: (celda, lado) que cambiar
     for ca, fa, cb, fb in zonas_seleccion(seleccion, c1, f1, c2, f2):
         if ambito == "filas":
             ca, cb = c1, c2
         elif ambito == "columnas":
             fa, fb = f1, f2
         ca, fa, cb, fb = max(ca, c1), max(fa, f1), min(cb, c2), min(fb, f2)
-        celdas_sel |= {(c, f) for c in range(ca, cb + 1) for f in range(fa, fb + 1)}
+        if ca > cb or fa > fb:
+            continue
+        zona_ = {(c, f) for c in range(ca, cb + 1) for f in range(fa, fb + 1)}
+        celdas_sel |= zona_
+        if que_lados:
+            pares |= {(k, lado) for k in zona_ for lado in que_lados}
+        else:
+            borde_ = BORDES_ZONA[lados]
+            pares |= {(k, borde_) for k in zona_
+                      if (borde_ == "top" and k[1] == fa) or (borde_ == "bottom" and k[1] == fb)
+                      or (borde_ == "left" and k[0] == ca) or (borde_ == "right" and k[0] == cb)}
     if not celdas_sel:
         raise Fallo(f"Selecciona en Excel alguna celda del cuadro ({ref(c1, f1)}:{ref(c2, f2)})")
     opuesto = {"left": ("right", -1, 0), "right": ("left", 1, 0), "top": ("bottom", 0, -1), "bottom": ("top", 0, 1)}
@@ -6839,8 +6852,8 @@ def color_lineas(trabajo, pid=None, seleccion="", ambito="seleccion", color=BLAN
                 ahora[k] = dict(antes[k])
             return ahora[k]
         lineas = 0
-        for (c, f) in sorted(celdas_sel):
-            for lado in que_lados:
+        for (c, f), lado in sorted(pares):
+            if True:
                 lado_v, dc, df = opuesto[lado]
                 v = (c + dc, f + df)
                 propio = lados_de((c, f))
@@ -6871,9 +6884,11 @@ def color_lineas(trabajo, pid=None, seleccion="", ambito="seleccion", color=BLAN
     cols_t = sorted({c for c, _ in celdas_sel})
     donde = (f"filas {filas_t[0]}-{filas_t[-1]}" if len(filas_t) > 1 else f"fila {filas_t[0]}") + ", " + \
             (f"columnas {ref(cols_t[0], 1)[:-1]}-{ref(cols_t[-1], 1)[:-1]}" if len(cols_t) > 1 else f"columna {ref(cols_t[0], 1)[:-1]}")
-    que = {"todas": "Líneas", "horizontales": "Líneas horizontales", "verticales": "Líneas verticales"}[lados]
+    que = {"todas": "Líneas", "horizontales": "Líneas horizontales", "verticales": "Líneas verticales",
+           "arriba": "Línea de arriba", "abajo": "Línea de abajo", "izquierda": "Línea de la izquierda",
+           "derecha": "Línea de la derecha"}[lados]
     nombre = "quitadas" if quitar else NOMBRES_COLOR_LINEA.get(rgb, f"#{rgb}")
-    detalle = [f"{que} {'quitadas' if quitar else 'en ' + nombre}"
+    detalle = [f"{que} {('quitada' if lados in BORDES_ZONA else 'quitadas') if quitar else 'en ' + nombre}"
                + {"seleccion": " en lo seleccionado", "filas": " en las filas enteras", "columnas": " en las columnas enteras"}.get(ambito, "")
                + f" ({donde}; {lineas} lado{'s' if lineas != 1 else ''} de celda" + (", también donde no había línea" if anadir and not quitar else "") + ")"
                + marca(list(dict.fromkeys([ref(cols_t[0], filas_t[0]), ref(cols_t[-1], filas_t[-1])])))]
