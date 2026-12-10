@@ -1936,6 +1936,23 @@ VINETA = re.compile(r'^[-–—•·]\s+')
 RE_REF = re.compile(r'([A-Z]+)(\d+)')
 
 
+def filas_cabecera_intermedia(d, primera, c2, desde, hasta, tapadas=frozenset()):
+    """Filas de título de apartado en las columnas de datos, con la primera columna vacía y la de abajo con concepto
+    (recuadros de LATAM 2_C1: «Reforma laboral», «Inversión y reformas sectoriales» en B; el publicado las pinta como
+    la cabecera; petición del usuario, 2026-12-10)."""
+    filas = []
+    for f in range(desde, hasta + 1):
+        if d(primera, f)["texto"].strip():
+            continue
+        txt = [d(c, f) for c in range(primera + 1, c2 + 1) if (c, f) not in tapadas and d(c, f)["texto"].strip()]
+        if not txt or any(es_cifra(x) for x in txt) or any(len(x["texto"].strip()) > 60 for x in txt):
+            continue
+        if f + 1 > hasta or not d(primera, f + 1)["texto"].strip():
+            continue
+        filas.append(f)
+    return filas
+
+
 def alto_fila(n):
     return ALTOS_FILA.get(n, ALTOS_FILA[4] + ALTO_LINEA_DE_MAS * (n - 4)) if n > 0 else ALTOS_FILA[1]
 
@@ -3439,6 +3456,28 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         f2 -= 1
         while f2 > f1 and not any(todas.get((c, f2), {}).get("texto", "").strip() for c in range(c1, c2 + 1)):
             f2 -= 1
+        # Las últimas filas, si son las primeras de la hoja donde sigue (LATAM 2_C1: «Liberalización del comercio» y sus
+        # dos primeras medidas, repetidas al empezar «…continuación»; el publicado no las lleva): fuera del cuadro
+        nombre_sigue = re.search(r'["«“]([^"»”]+)', ult[0])
+        otra = next((n for n, _, _ in hojas_libro(z) if nombre_sigue and n != hoja
+                     and (n.startswith(nombre_sigue.group(1).rstrip(".… ")) or nombre_sigue.group(1).startswith(n))), None)
+        if otra:
+            limpiar = lambda t: re.sub(r"\s+", " ", t).strip().lower()
+            textos_otra = {limpiar(x["texto"]) for x in celdas_hoja(z.read(hoja_de(z, otra)).decode("utf-8"), compartidos).values()
+                           if x["texto"].strip()}
+            k = f2
+            while k > f1 + 1:
+                fila_t = [limpiar(todas.get((c, k), {}).get("texto", "")) for c in range(c1, c2 + 1)]
+                fila_t = [t for t in fila_t if t]
+                if not fila_t or not all(t in textos_otra or any(o.startswith(t) for o in textos_otra) for t in fila_t):
+                    break
+                k -= 1
+            if k < f2:
+                detalle.append(f"Aviso: las filas {k + 1}-{f2} se repiten al principio de la hoja «{otra}», donde sigue el "
+                               "cuadro: fuera de este (el publicado no las lleva), sin tocar"
+                               + marca([ref(c1, k + 1), ref(c2, f2)]))
+                nota_fuera |= {(c, f) for f in range(k + 1, f2 + 1) for c in range(c1, c2 + 1)}
+                f2 = k
     detalle.insert(0, f"Cuadro en {ref(c1, f1)}:{ref(c2, f2)} ({f2 - f1 + 1} filas, {c2 - c1 + 1} columnas)")
     if c1 == c2 and desde_fila is None and not any(todas.get((c1, f), {}).get("numero") for f in range(f1, f2 + 1)):
         # (1.4_C3: una lista de textos en una columna, con los países en negrita; el .ai la lleva en dos columnas,
@@ -4020,13 +4059,26 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         de_cifras = all(es_cifra(d(c, f)) for f in range(fin_cab + 1, f2 + 1) for c in otras
                         if (c, f) not in tapadas and d(c, f)["texto"].strip())
         tercio = espacio_pt / 3
-        if primera_pt < tercio and (de_cifras or len(otras) <= 3) and (espacio_pt - tercio) / len(otras) >= hace_falta:
+        # Recuadros de LATAM con columnas de descripciones (textos largos): la primera, a un cuarto del cuadro (o su
+        # palabra más larga), y las descripciones, más anchas y con menos líneas (publicados 2_C1: 25 %, 1_C3: 22 %;
+        # petición del usuario, 2026-12-10)
+        def media_txt(c):
+            ts = [d(c, f)["texto"] for f in range(fin_cab + 1, f2 + 1) if (c, f) not in tapadas and d(c, f)["texto"].strip()]
+            return sum(map(len, ts)) / len(ts) if ts else 0
+        cuarto = (pub.get("_recuadro") and pub.get("recuadro_primera_cuarto")
+                  and any(media_txt(c) > pub.get("texto_izquierda", LARGO_TEXTO_IZQUIERDA) for c in otras)
+                  and (espacio_pt - max(minimo, espacio_pt / 4)) / len(otras) >= hace_falta)
+        if cuarto:
+            primera_pt = max(minimo, espacio_pt / 4)
+            detalle.append(f"Recuadro con descripciones: primera columna a un cuarto del cuadro ({primera_pt:.0f} pt), como "
+                           "los publicados")
+        elif primera_pt < tercio and (de_cifras or len(otras) <= 3) and (espacio_pt - tercio) / len(otras) >= hace_falta:
             detalle.append(f"Primera columna a un tercio del cuadro ({tercio / MM:.1f} mm), como los publicados".replace(".", ","))
             primera_pt = tercio
         # Primera columna de textos cortos, al menos como las de datos (LATAM/Economía Latinoamericana 01: fechas
         # «mar-26» de 36 pt; decisión del usuario, 2026-11-20): todas iguales y lo que sobra al redondear, a la primera
         igual = espacio_pt / (len(otras) + 1)
-        if pub.get("primera_como_datos") and primera_pt < igual and igual >= hace_falta:
+        if pub.get("primera_como_datos") and primera_pt < igual and igual >= hace_falta and not cuarto:
             detalle.append(f"Primera columna de textos cortos, como las de datos ({igual:.0f} pt; las de " + pub.get("nombre", "la publicación")
                            + " no quedan más estrechas que los datos)")
             primera_pt = igual
@@ -4607,7 +4659,11 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
         # publicado; petición del usuario, 2026-11-21, en principio solo para esta publicación)
         if pub.get("alto_dos_lineas_65") and max(n, 1) == 2 and abs(CUERPO_CELDA - 6.5) < 0.01:
             filas_dos.append(f)
-        if f > fin_cab and not pub.get("centrado_en_altura") and any(lineas.get((c, f), 0) > 1 for c in range(primera + 1, c2 + 1)):
+        # (en los recuadros con descripciones, arriba aunque la publicación centre en altura: publicados de LATAM 1_C3 y
+        # 2_C1; petición del usuario, 2026-12-10)
+        descripciones = pub.get("centrado_en_altura") and recuadro_ and izquierda
+        if f > fin_cab and (not pub.get("centrado_en_altura") or descripciones) \
+                and any(lineas.get((c, f), 0) > 1 for c in range(c1 if descripciones else primera + 1, c2 + 1)):
             arriba.add(f)
     estilos_bloque = {}
     if bloque:
@@ -4704,6 +4760,12 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
     if any(d(*k)["texto"].strip() for k in a_todo_ancho):
         k = min(a_todo_ancho, key=lambda k: (k[1], k[0]))
         detalle.append(f"Cabecera combinada a todo el ancho del cuadro, al centro: «{d(*k)['texto'].strip()[:40]}»" + marca([ref(*k)]))
+    # Títulos de apartado en las columnas de datos (recuadros, LATAM 2_C1): al centro, como la cabecera
+    intermedias = filas_cabecera_intermedia(d, primera, c2, fin_cab + 1, f2, tapadas) if recuadro_ else []
+    if intermedias:
+        detalle.append("Recuadro: títulos de apartado en las columnas de datos (primera columna vacía), como la cabecera, al "
+                       "centro: " + ", ".join(f"«{next(d(c, f)['texto'].strip() for c in range(primera + 1, c2 + 1) if d(c, f)['texto'].strip())[:35]}» (fila {f})"
+                                              for f in intermedias))
     # Formatos nuevos de cada celda del cuadro
     nuevos_s = {}
     for f in range(f1, f2 + 1):
@@ -4719,7 +4781,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                 h = "left" if c == primera and (c, f) not in a_todo_ancho else "center"
             elif c == primera:
                 h = "left"
-            elif es_cifra(x) or not x["texto"].strip():
+            elif es_cifra(x) or not x["texto"].strip() or (recuadro_ and f in intermedias):
                 h = "center"
             else:
                 # Un subtítulo combinado a lo ancho de los datos, al centro (Economía Latinoamericana 01, B8:G8)
@@ -4774,7 +4836,9 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                       + ", ".join(negritas[:8]) + ("…" if len(negritas) > 8 else "") + ")" if negritas else ""))
     detalle.append("Alineación: cabecera, la primera a la izquierda y las demás al centro; primera columna a la "
                    "izquierda; " + ("cifras a la derecha (la más ancha, centrada); " if pub.get("cifras_a_la_derecha") else "cifras al centro; ") + ("centrado en altura, también las filas de varias líneas (como los "
-                   "publicados de " + pub.get("nombre", "") + ")" if pub.get("centrado_en_altura") else "centrado en altura salvo las filas de arriba"))
+                   "publicados de " + pub.get("nombre", "") + ")" + ("; salvo las filas de descripciones del recuadro, arriba ("
+                   + ", ".join(str(f) for f in sorted(arriba)[:12]) + ("…" if len(arriba) > 12 else "") + ")"
+                   if arriba else "") if pub.get("centrado_en_altura") else "centrado en altura salvo las filas de arriba"))
 
     # Textos enriquecidos (con varios formatos) de las celdas del cuadro: también en Roboto Light 7,5, sin negrita
     usados = {int(re.search(r'<v>(\d+)</v>', d(c, f)["xml"]).group(1))
@@ -5485,6 +5549,11 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 sin_blanca.add(g)
     linea_filas = ("thin", BLANCO) if recuadro_lineas and (pub or {}).get("recuadro_cifras_lineas_blancas") else LINEA_FILAS
     separaciones_blancas = recuadro_lineas and bool((pub or {}).get("recuadro_separaciones_blancas"))
+    # Títulos de apartado en las columnas de datos (recuadros, LATAM 2_C1): con el color de la cabecera (nivel 1) en toda
+    # la fila, también la primera columna, y líneas blancas, como el publicado
+    celda_d = lambda c, f: todas.get((c, f)) or {"texto": "", "numero": False}
+    intermedias = set(filas_cabecera_intermedia(celda_d, primera, c2, fin_cab + 1, f2)) if recuadro_lineas else set()
+    color_intermedia = ({**matices(pub["color"]), **pub.get("colores_cabecera", {})}.get("matiz1") if intermedias else None)
     cols_total_gris = set()
     if col_total and recuadro_lineas and (pub or {}).get("recuadro_columna_total_gris"):
         c_ = col_total
@@ -5508,6 +5577,13 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                 # de países (PDF del 1_C2; petición del usuario, 2026-12-10)
                 blanca = separaciones_blancas and c != primera
                 nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=BLANCO if blanca else "", borde={})
+                continue
+            if f in intermedias and not (c in separaciones and not separaciones_blancas):
+                bl = ("thin", BLANCO)
+                lados_i = {"top": bl, "bottom": bl} if c in separaciones else \
+                    {"top": bl, "bottom": bl, **({"right": bl} if c < c2 else {}), **({"left": bl} if c > primera else {})}
+                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=BLANCO if c in separaciones else color_intermedia,
+                                                  borde=lados_i)
                 continue
             lados, relleno, letra = {}, None, None
             # Recuadros: las celdas de datos van sin fondo (se ve el de la página); el relleno blanco del autor sobra
@@ -5672,6 +5748,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
                         "publicados de los recuadros): " if separaciones_blancas else
                         "Columnas de separación sin líneas en las filas de datos (las líneas se cortan entre grupos): ")
                        + ", ".join(ref(c, 1)[:-1] for c in sorted(separaciones)))
+    if intermedias:
+        detalle.append(f"Recuadro: títulos de apartado en las columnas de datos con el color de la cabecera (#{color_intermedia}) "
+                       "en toda la fila y líneas blancas, como el publicado: fila" + ("s " if len(intermedias) > 1 else " ")
+                       + ", ".join(map(str, sorted(intermedias))))
     if separaciones_blancas:
         detalle.append("Recuadro: línea blanca entre la primera columna y las cifras (salvo en la fila TOTAL), como los publicados")
     if cols_total_gris:

@@ -762,3 +762,13 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   - Textos de los recuadros de LATAM como los publicados: «m. USD»/«mill. USD» → «M$», «, mm USD» → « (mm$)»,
     «mm USD» → «mm$» (`textos_es_recuadro`); así «M$» cabe en una línea en todas las columnas.
   - El aviso «espacio que no parte línea antes de %» solo cuenta las celdas con «%» (antes sumaba otros cambios).
+- LATAM 2_C1 (2026-12-10, usuario):
+  - Recuadros con descripciones (`recuadro_primera_cuarto`): si alguna columna de datos lleva textos largos, la
+    primera columna a un cuarto del cuadro (117 pt) en vez de a un tercio o igual que las de datos; también 1_C3.
+  - En esos recuadros, las filas de varias líneas alineadas arriba aunque la publicación centre en altura (como los
+    publicados de 1_C3 y 2_C1); los cuadros normales no cambian.
+  - Títulos de apartado en las columnas de datos con la primera columna vacía («Reforma Laboral», «Inversión y
+    reformas sectoriales»): al centro y con el color de la cabecera (E7E1E2) en toda la fila, con líneas blancas.
+  - Si la última fila es la nota «Este recuadro continúa en la hoja "…"», las filas de debajo que se repiten al
+    principio de esa hoja (filas 23-25: «Liberalización del comercio» y sus dos primeras medidas) quedan fuera del
+    cuadro, sin tocar, con aviso; así cabe en la retícula con filas de 14/28/40 pt.
