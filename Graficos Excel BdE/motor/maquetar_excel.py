@@ -9588,11 +9588,114 @@ def series(trabajo, pid=None, n_version=None):
             xml = z.read(ruta_graf).decode("utf-8")
             borradas = {int(i) for i in re.findall(r'<c:legendEntry><c:idx val="(\d+)"/><c:delete val="1"/>', xml)}
             lista = [{"k": k, **ficha_serie(t, s, k in borradas)} for k, (t, s) in enumerate(series_en_orden(xml))]
-            paneles.append({"n": n, "series": lista})
+            paneles.append({"n": n, "series": lista, "ejes": ejes_de_valores(xml)})
     return {"version_series": n_v, "paneles_series": paneles,
             "estilos": [{"n": i, "nombre": e["nombre"], "color": e["linea"][0],
                          "relleno": (e.get("relleno") or e["trama"][1]) if (e.get("relleno") or e.get("trama")) else None}
                         for i, e in enumerate(estilos)]}
+
+
+LADOS_EJE = {"l": "izquierdo", "r": "derecho", "b": "abajo", "t": "arriba"}
+
+
+def ejes_de_valores(xml):
+    """Los ejes de valores del gráfico, para el retoque de la escala: [{k, pos, lado, visible, min, max, salto, auto}]
+    (min/max/salto, los fijados por el autor o None; auto, la escala que pone Excel con esos datos)."""
+    datos = valores_por_eje(xml)
+    out = []
+    for k, e in enumerate(re.findall(r'<c:valAx>.*?</c:valAx>', xml, re.S)):
+        h = hijos(e)
+        sc = hijos(hijo(h, "scaling") or "<c:scaling></c:scaling>")
+        lee = lambda hs, n: valor(hijo(hs, n)) if hijo(hs, n) else None
+        pos = lee(h, "axPos") or "l"
+        vals = datos.get(lee(h, "axId"), [])
+        num = lambda t: float(t) if t is not None else None
+        auto = escala_eje(vals, num(lee(sc, "min")), num(lee(sc, "max")), num(lee(h, "majorUnit")))
+        out.append({"k": k, "pos": pos, "lado": LADOS_EJE.get(pos, pos), "visible": lee(h, "delete") != "1",
+                    "min": lee(sc, "min"), "max": lee(sc, "max"), "salto": lee(h, "majorUnit"),
+                    "auto": [cifra(round(x, 10)) for x in auto] if auto else None,
+                    "datos": [cifra(min(vals)), cifra(max(vals))] if vals else None})
+    return out
+
+
+def retocar_escala(xml, n, valor_txt):
+    """Retoque «Escala del eje de valores» (petición del usuario, 2026-12-10, para las correcciones posteriores):
+    `valor_txt` = «eje;mínimo;máximo;salto» (eje, el orden del valAx en el gráfico; vacío = automático, como en Excel).
+    Devuelve (xml, detalle). Aviso si quedan datos fuera de la escala."""
+    partes = (str(valor_txt or "") + ";;;").split(";")[:4]
+    try:
+        k = int(partes[0] or 0)
+    except ValueError:
+        raise Fallo(f"Eje «{partes[0]}» no válido")
+
+    def numero(t, que):
+        t = t.strip().replace("−", "-").replace(" ", "").replace("\u00a0", "")
+        if not t:
+            return None
+        if "," in t:
+            t = t.replace(".", "").replace(",", ".")
+        try:
+            return float(t)
+        except ValueError:
+            raise Fallo(f"{que} «{t}» no es un número")
+    nmin, nmax, nsalto = numero(partes[1], "Mínimo"), numero(partes[2], "Máximo"), numero(partes[3], "Salto")
+    if nmin is not None and nmax is not None and nmin >= nmax:
+        raise Fallo("El mínimo tiene que ser menor que el máximo")
+    if nsalto is not None and nsalto <= 0:
+        raise Fallo("El salto tiene que ser mayor que 0")
+    ejes = ejes_de_valores(xml)
+    if not 0 <= k < len(ejes):
+        raise Fallo(f"El panel {n} no tiene ese eje de valores")
+    info = ejes[k]
+    if nsalto is not None and nmin is not None and nmax is not None and (nmax - nmin) / nsalto > 50:
+        raise Fallo(f"Con saltos de {cifra(nsalto)} salen más de 50 divisiones")
+    ax = re.findall(r'<c:valAx>.*?</c:valAx>', xml, re.S)[k]
+    if "<c:logBase " in ax and ((nmin is not None and nmin <= 0) or (nmax is not None and nmax <= 0)):
+        raise Fallo("El eje es logarítmico: el mínimo y el máximo tienen que ser mayores que 0")
+    sc = re.search(r'<c:scaling>.*?</c:scaling>|<c:scaling/>', ax, re.S)
+    viejo = lambda e: (re.search(rf'<c:{e} val="[^"]*"/>', sc.group(0)) if sc else None)
+    trozos = [viejo("logBase"), viejo("orientation")]
+    nuevo_sc = "<c:scaling>" + "".join(t.group(0) for t in trozos if t) + \
+        (f'<c:max val="{cifra(nmax)}"/>' if nmax is not None else "") + \
+        (f'<c:min val="{cifra(nmin)}"/>' if nmin is not None else "") + "</c:scaling>"
+    if "<c:orientation " not in nuevo_sc:
+        nuevo_sc = nuevo_sc.replace("<c:scaling>", '<c:scaling><c:orientation val="minMax"/>', 1) if "<c:logBase " not in nuevo_sc \
+            else re.sub(r'(<c:logBase [^>]*/>)', r'\1<c:orientation val="minMax"/>', nuevo_sc, count=1)
+    nuevo_ax = ax.replace(sc.group(0), nuevo_sc, 1) if sc else ax
+    menor = re.search(r'<c:minorUnit val="([^"]*)"/>', nuevo_ax)
+    nuevo_ax = re.sub(r'<c:majorUnit val="[^"]*"/>', "", nuevo_ax)
+    if nsalto is not None and menor and float(menor.group(1)) > nsalto:
+        nuevo_ax = nuevo_ax.replace(menor.group(0), "", 1)
+    if nsalto is not None:
+        unidad = f'<c:majorUnit val="{cifra(nsalto)}"/>'
+        m_ = re.search(r'<c:crossBetween val="[^"]*"/>', nuevo_ax)
+        if m_:
+            nuevo_ax = nuevo_ax[:m_.end()] + unidad + nuevo_ax[m_.end():]
+        else:
+            m_ = re.search(r'<c:minorUnit\b|<c:(?:dispUnits|extLst)\b|</c:valAx>', nuevo_ax)
+            nuevo_ax = nuevo_ax[:m_.start()] + unidad + nuevo_ax[m_.start():]
+    if nuevo_ax == ax:
+        raise Fallo(f"El eje {info['lado']} del panel {n} ya tiene esa escala")
+    xml = xml.replace(ax, nuevo_ax, 1)
+    c = lambda x: cifra(round(x, 2)).replace(".", ",").replace("-", "−")
+    eje_txt = f"eje de valores {info['lado']}" + ("" if info["visible"] else " (oculto)")
+    texto = ", ".join(f"{q} {c(x) if x is not None else 'automático'}" for q, x in
+                      (("mínimo", nmin), ("máximo", nmax), ("salto", nsalto)))
+    detalle = [f"Panel {n}: escala del {eje_txt}: {texto}"]
+    ahora = ejes_de_valores(xml)[k]
+    if ahora["auto"] and ahora["datos"]:
+        amin, amax = float(ahora["auto"][0]), float(ahora["auto"][1])
+        dmin, dmax = float(ahora["datos"][0]), float(ahora["datos"][1])
+        porcentual = any(re.search(r'<c:grouping val="percentStacked"/>', g.group(0)) for g in GRUPOS.finditer(xml))
+        if not porcentual and (dmin < amin - 1e-9 or dmax > amax + 1e-9):
+            detalle.append(f"Aviso: panel {n}: hay datos fuera de la escala del {eje_txt} (los datos van de {c(dmin)} "
+                           f"a {c(dmax)}; el eje, de {c(amin)} a {c(amax)}): se cortan")
+        if amin < amax and ahora["auto"][2] and (amax - amin) / float(ahora["auto"][2]) > 12:
+            detalle.append(f"Aviso: panel {n}: el {eje_txt} queda con {round((amax - amin) / float(ahora['auto'][2]))} "
+                           f"divisiones: mira que las cifras no se monten")
+        if (nmin is None) != (nmax is None):
+            detalle.append(f"Aviso: panel {n}: solo un extremo fijado en el {eje_txt}: el otro lo pone Excel según los datos")
+    return xml, detalle
 
 
 def cambiar_color_serie(ser, tipo, clase, color):
@@ -9784,7 +9887,7 @@ def mover_serie(xml, k, paso):
 def retocar(trabajo, pid, datos):
     """Retoque a mano desde el formulario de la app (petición del usuario, 2026-12-04): `datos` = JSON
     {"panel": n, "serie": k o -1 (todas las del panel), "cambio": estilo|color|tamano_marcador|forma_marcador|
-    ancho_linea|trazo|decimales|subir|bajar|linea_base|eje_vertical|valor_barras, "valor": …}. Deja una versión
+    ancho_linea|trazo|decimales|subir|bajar|linea_base|eje_vertical|valor_barras|escala, "valor": …}. Deja una versión
     nueva."""
     d = json.loads(datos)
     estado = leer_estado(trabajo)
@@ -9811,6 +9914,9 @@ def retocar(trabajo, pid, datos):
         return retocar_eje_o_valores(trabajo, pid, int(d["panel"]), cambio, v, k)
     if cambio == "etiquetas_eje":
         return direccion_etiquetas(trabajo, pid, ruta_graf, int(d["panel"]), v)
+    if cambio == "escala":
+        xml, detalle = retocar_escala(xml, d["panel"], v)
+        return nuevo_paso(trabajo, f"{RETOQUE} panel {d['panel']}", {ruta_graf: xml.encode("utf-8")}, detalle)
     hechos, fallos = [], []
     if cambio == "linea_base":
         try:
@@ -12615,6 +12721,427 @@ def igualar_traduccion(trabajo, pid=None, ruta_modelo=None):
     return igualar_modelo(trabajo, pid, ruta_modelo, traduccion=True)
 
 
+# ---------------------------------------------------------------- actualizar los datos con el Excel corregido
+
+DATOS_ACTUALIZADOS = "Datos actualizados"
+
+
+def valores_libro(z):
+    """{hoja: {ref: (tipo, valor, fórmula)}} de las celdas con valor: tipo «n» (número, valor float) o «s» (texto);
+    fórmula, el <f> entero si es una fórmula propia (no compartida ni matricial), si no None. Los errores de Excel no
+    cuentan."""
+    compartidos = textos_compartidos(z)
+    todo = {}
+    for nombre, ruta in hojas_libro(z):
+        hoja = z.read(ruta).decode("utf-8")
+        celdas = {}
+        for c in re.finditer(r'<c r="([A-Z]+\d+)"[^>]*?(?:/>|>.*?</c>)', hoja, re.S):
+            texto = c.group(0)
+            apertura = texto[:texto.find(">")]
+            if re.search(r'\bt="e"', apertura):
+                continue
+            v = texto_de_celda(c, compartidos)
+            if v is None or v == "":
+                continue
+            f = re.search(r'<f>.*?</f>', texto, re.S)
+            if re.search(r'\bt="(?:s|str|inlineStr|b)"', apertura):
+                celdas[c.group(1)] = ("s", v, f.group(0) if f else None)
+            else:
+                try:
+                    celdas[c.group(1)] = ("n", float(v), f.group(0) if f else None)
+                except ValueError:
+                    celdas[c.group(1)] = ("s", v, f.group(0) if f else None)
+        todo[nombre] = celdas
+    return todo
+
+
+def mismo_valor(a, b):
+    if a is None or b is None:
+        return a is None and b is None
+    if a[0] != b[0]:
+        return False
+    return abs(a[1] - b[1]) <= 1e-12 * max(1, abs(a[1])) if a[0] == "n" else a[1] == b[1]
+
+
+def insertar_celda(hoja, ref, nueva):
+    """Pone el XML de la celda `ref` en su sitio (crea la fila si no está) y amplía la dimensión de la hoja."""
+    col, fila = re.match(r'([A-Z]+)(\d+)', ref).groups()
+    f = re.search(rf'<row r="{fila}"(?=[\s>/])[^>]*?(?:/>|>.*?</row>)', hoja, re.S)
+    if not f:
+        hoja = re.sub(r'<sheetData/>', '<sheetData></sheetData>', hoja)
+        siguiente = next((m for m in re.finditer(r'<row r="(\d+)"', hoja) if int(m.group(1)) > int(fila)), None)
+        fila_xml = f'<row r="{fila}">{nueva}</row>'
+        pos = siguiente.start() if siguiente else hoja.index("</sheetData>")
+        hoja = hoja[:pos] + fila_xml + hoja[pos:]
+    else:
+        fx = f.group(0)
+        if fx.endswith("/>"):
+            nueva_fila = fx[:-2] + ">" + nueva + "</row>"
+        else:
+            despues = next((m for m in re.finditer(r'<c r="([A-Z]+)\d+"', fx) if columna_num(m.group(1)) > columna_num(col)), None)
+            nueva_fila = fx[:despues.start()] + nueva + fx[despues.start():] if despues else fx[:-6] + nueva + "</row>"
+        nueva_fila = re.sub(r'\bspans="(\d+):(\d+)"', lambda m: f'spans="{min(int(m.group(1)), columna_num(col))}:'
+                            f'{max(int(m.group(2)), columna_num(col))}"', nueva_fila, count=1)
+        hoja = hoja[:f.start()] + nueva_fila + hoja[f.end():]
+    dim = re.search(r'<dimension ref="([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?"/>', hoja)
+    if dim:
+        c1, r1 = dim.group(1), int(dim.group(2))
+        c2, r2 = dim.group(3) or c1, int(dim.group(4) or r1)
+        c1 = col if columna_num(col) < columna_num(c1) else c1
+        c2 = col if columna_num(col) > columna_num(c2) else c2
+        hoja = hoja.replace(dim.group(0), f'<dimension ref="{c1}{min(r1, int(fila))}:{c2}{max(r2, int(fila))}"/>', 1)
+    return hoja
+
+
+def poner_valor(hoja, ref, entrada, formula_propia=None):
+    """La celda `ref` con el valor `entrada` (tipo, valor, fórmula) o vacía (None), con su formato. La fórmula: la del
+    autor si es propia; si no, la que ya tenía la celda (compartida…), con el valor nuevo guardado. Celda nueva: el
+    formato de la de encima."""
+    c = celda(hoja, ref)
+    if c:
+        texto = c.group(0)
+        apertura = re.match(r'<c\b[^>]*?(?=/?>)', texto).group(0)
+        f_vieja = re.search(r'<f\b.*?</f>|<f\b[^>]*/>', texto, re.S)
+    else:
+        col, fila = re.match(r'([A-Z]+)(\d+)', ref).groups()
+        encima = celda(hoja, f"{col}{int(fila) - 1}")
+        s_ = re.search(r'\bs="\d+"', encima.group(0)[:encima.group(0).find(">")]) if encima else None
+        apertura = f'<c r="{ref}"' + (f" {s_.group(0)}" if s_ else "")
+        f_vieja = None
+    apertura = re.sub(r'\s+t="\w+"', '', apertura)
+    if entrada is None:
+        cuerpo = apertura + "/>"
+    else:
+        tipo, v, f_nueva = entrada
+        f = f_nueva or (f_vieja.group(0) if f_vieja else "")
+        if tipo == "n":
+            cuerpo = f'{apertura}>{f}<v>{cifra(v)}</v></c>'
+        elif f:
+            cuerpo = f'{apertura} t="str">{f}<v>{html.escape(v, quote=False)}</v></c>'
+        else:
+            cuerpo = f'{apertura} t="inlineStr"><is><t xml:space="preserve">{html.escape(v, quote=False)}</t></is></c>'
+    if c:
+        return hoja[:c.start()] + cuerpo + hoja[c.end():]
+    return insertar_celda(hoja, ref, cuerpo) if entrada is not None else hoja
+
+
+RANGO_SIMPLE = re.compile(r"^(?:'((?:[^']|'')+)'|([^!,()'\s]+))!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$")
+
+
+def rango_simple(f):
+    """(hoja, col1, fila1, col2, fila2) de una referencia de un solo rango; si no, None."""
+    m = RANGO_SIMPLE.match(f.strip())
+    if not m:
+        return None
+    hoja = (m.group(1) or "").replace("''", "'") or m.group(2)
+    return hoja, columna_num(m.group(3)), int(m.group(4)), columna_num(m.group(5) or m.group(3)), int(m.group(6) or m.group(4))
+
+
+def escribir_rango(f, c1, r1, c2, r2):
+    hoja = f.split("!")[0]
+    a = f"${columna_letras(c1)}${r1}"
+    b = f"${columna_letras(c2)}${r2}"
+    return f"{hoja}!{a}" + (f":{b}" if (c1, r1) != (c2, r2) else "")
+
+
+def cache_nueva(bloque, valores_de):
+    """Rehace la caché (numCache/strCache) de un bloque <c:val>/<c:cat>/<c:tx>… con los valores de las celdas de su
+    referencia. `valores_de(hoja, ref)` → (tipo, valor, fórmula) o None. Las categorías en varios niveles no se
+    rehacen (None)."""
+    if "<c:multiLvlStrRef>" in bloque:
+        return None
+    f = re.search(r'<c:f>([^<]*)</c:f>', bloque)
+    if not f:
+        return bloque
+    celdas = celdas_de_rango(html.unescape(f.group(1)))
+    valores = [valores_de(h, r) for h, r in celdas]
+    num = re.search(r'<c:numCache>.*?</c:numCache>|<c:numCache/>', bloque, re.S)
+    txt = re.search(r'<c:strCache>.*?</c:strCache>|<c:strCache/>', bloque, re.S)
+    if num:
+        fc = re.search(r'<c:formatCode>[^<]*</c:formatCode>', num.group(0))
+        pts = "".join(f'<c:pt idx="{i}"><c:v>{cifra(v[1])}</c:v></c:pt>' for i, v in enumerate(valores) if v and v[0] == "n")
+        nueva = f'<c:numCache>{fc.group(0) if fc else "<c:formatCode>General</c:formatCode>"}<c:ptCount val="{len(valores)}"/>{pts}</c:numCache>'
+        return bloque.replace(num.group(0), nueva, 1)
+    if txt:
+        viejos = dict(re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', txt.group(0)))
+        pts = []
+        for i, v in enumerate(valores):
+            if not v:
+                continue
+            # (los números de una referencia de texto, como estaban si no cambian: Excel guarda el texto con su formato)
+            t = html.escape(v[1], quote=False) if v[0] == "s" else viejos.get(str(i), cifra(v[1]))
+            pts.append(f'<c:pt idx="{i}"><c:v>{t}</c:v></c:pt>')
+        nueva = f'<c:strCache><c:ptCount val="{len(valores)}"/>{"".join(pts)}</c:strCache>'
+        return bloque.replace(txt.group(0), nueva, 1)
+    return bloque
+
+
+def aplicar_datos(z, original, corregido, completo):
+    """Pasa a la versión `z` las celdas que el autor ha cambiado del `original` al `corregido` ({hoja: {ref: …}}),
+    alarga o acorta los rangos de las series si el autor ha añadido o quitado filas (o columnas) al final y rehace las
+    cachés de los gráficos. `completo`: con los avisos de lo que la maquetación había cambiado (si no, solo los
+    cambios). Devuelve ({ruta: bytes}, detalle, contados)."""
+    detalle = []
+    propias = valores_libro(z)
+    rutas = dict(hojas_libro(z))
+    hojas = {}
+    cambiadas = {}
+    choques = []
+    for nombre in corregido:
+        if nombre not in original or nombre not in rutas:
+            continue
+        o, n, p = original[nombre], corregido[nombre], propias.get(nombre, {})
+        for ref in sorted(set(o) | set(n), key=lambda r: (int(re.sub(r'\D', '', r)), columna_num(re.sub(r'\d', '', r)))):
+            vo, vn = o.get(ref), n.get(ref)
+            if mismo_valor(vo, vn) and (vo is None or vo[2] == vn[2]):
+                continue
+            vp = p.get(ref)
+            if mismo_valor(vp, vn) and (vp is None or vp[2] == vn[2] or not vn[2]):
+                continue
+            if not mismo_valor(vp, vo) and not mismo_valor(vp, vn):
+                choques.append((nombre, ref, vp, vn))
+            ruta = rutas[nombre]
+            hojas[ruta] = poner_valor(hojas.get(ruta) or z.read(ruta).decode("utf-8"), ref, vn)
+            cambiadas.setdefault(nombre, []).append((ref, vp, vn))
+    # Valores ya actualizados, para alargar rangos y rehacer cachés
+    compartidos = textos_compartidos(z)
+    nuevos_valores = {}
+
+    def valores_de(nombre, ref):
+        ruta = rutas.get(nombre)
+        if not ruta:
+            return None
+        if ruta not in nuevos_valores:
+            hoja = hojas.get(ruta) or z.read(ruta).decode("utf-8")
+            nuevos_valores[ruta] = hoja
+        c = celda(nuevos_valores[ruta], ref)
+        if not c or re.search(r'\bt="e"', c.group(0)[:c.group(0).find(">")]):
+            return None
+        v = texto_de_celda(c, compartidos)
+        if v is None or v == "":
+            return None
+        if re.search(r'\bt="(?:s|str|inlineStr|b)"', c.group(0)[:c.group(0).find(">")]):
+            return ("s", v, None)
+        try:
+            return ("n", float(v), None)
+        except ValueError:
+            return ("s", v, None)
+
+    def puesta(nombre, ref):
+        """Celda que el autor ha llenado (vacía en el original, con valor en el corregido)."""
+        return original.get(nombre, {}).get(ref) is None and corregido.get(nombre, {}).get(ref) is not None
+
+    def quitada(nombre, ref):
+        return original.get(nombre, {}).get(ref) is not None and corregido.get(nombre, {}).get(ref) is None
+
+    graficos = {}
+    try:
+        paneles = {r: n for n, r in graficos_de_trabajo(z)}
+    except Exception:
+        paneles = {}
+    for ruta_graf in sorted(n_ for n_ in z.namelist() if re.match(r'xl/charts/chart\d+\.xml$', n_)):
+        xml = z.read(ruta_graf).decode("utf-8")
+        nuevo = xml
+        etiqueta = f"Panel {paneles[ruta_graf]}" if ruta_graf in paneles else "Gráfico " + ruta_graf.split("/")[-1].replace(".xml", "")
+        # Rangos de datos de un solo tramo (columna o fila), con el final en el mismo sitio
+        datos_f = []
+        for parte in ("val", "yVal", "xVal", "bubbleSize"):
+            for b in re.findall(rf'<c:{parte}>.*?</c:{parte}>', xml, re.S):
+                f = re.search(r'<c:f>([^<]*)</c:f>', b)
+                r = rango_simple(html.unescape(f.group(1))) if f else None
+                if r:
+                    datos_f.append(r)
+        delta, sentido = 0, None
+        if datos_f:
+            def extra(r, vertical):
+                h, c1, r1, c2, r2 = r
+                k = 0
+                while True:
+                    ref = f"{columna_letras(c1)}{r2 + k + 1}" if vertical else f"{columna_letras(c2 + k + 1)}{r1}"
+                    if not puesta(h, ref):
+                        return k
+                    k += 1
+
+            def menos(r, vertical):
+                h, c1, r1, c2, r2 = r
+                k = 0
+                largo = (r2 - r1) if vertical else (c2 - c1)
+                while k < largo:
+                    ref = f"{columna_letras(c1)}{r2 - k}" if vertical else f"{columna_letras(c2 - k)}{r1}"
+                    if not quitada(h, ref):
+                        return k
+                    k += 1
+                return k
+            verticales = [r for r in datos_f if r[1] == r[3] and r[4] > r[2]]
+            horizontales = [r for r in datos_f if r[2] == r[4] and r[3] > r[1]]
+            for lista, vertical in ((verticales, True), (horizontales, False)):
+                if not lista or len(lista) != len(datos_f):
+                    continue
+                # Solo las series del autor (las de columnas que puso la maquetación, como la línea base, siguen)
+                del_autor = [r for r in lista if any(original.get(r[0], {}).get(ref) for ref in
+                                                      [f"{columna_letras(r[1])}{r[2]}", f"{columna_letras(r[3])}{r[4]}"])]
+                if not del_autor:
+                    continue
+                mas = [extra(r, vertical) for r in del_autor]
+                quita = [menos(r, vertical) for r in del_autor]
+                if min(mas) > 0:
+                    delta, sentido = min(mas), vertical
+                    if max(mas) != min(mas):
+                        detalle.append(f"Aviso: {etiqueta}: el autor ha añadido datos al final, pero no los mismos en todas "
+                                       f"las series: los rangos se alargan {min(mas)}; mira las series a mano")
+                elif max(mas) > 0:
+                    detalle.append(f"Aviso: {etiqueta}: el autor ha añadido datos al final de algunas series y no de "
+                                   f"otras: los rangos no se alargan; mira las series a mano")
+                elif min(quita) > 0:
+                    delta, sentido = -min(quita), vertical
+                    if max(quita) != min(quita):
+                        detalle.append(f"Aviso: {etiqueta}: el autor ha quitado datos al final, pero no los mismos en todas "
+                                       f"las series: los rangos se acortan {min(quita)}; mira las series a mano")
+                elif max(quita) > 0:
+                    detalle.append(f"Aviso: {etiqueta}: el autor ha quitado datos al final de algunas series y no de "
+                                   f"otras: los rangos no se acortan; mira las series a mano")
+        finales = {(r[4] if sentido else r[3]) for r in datos_f} if delta else set()
+        if delta:
+            # Todas las referencias con ese final (datos y categorías) se alargan o acortan
+            def mover(m):
+                f = html.unescape(m.group(1))
+                r = rango_simple(f)
+                if not r:
+                    return m.group(0)
+                h, c1, r1, c2, r2 = r
+                if sentido and r2 in finales and r2 > r1:
+                    nuevo_f = escribir_rango(f, c1, r1, c2, r2 + delta)
+                    # Columnas de la maquetación (línea base: el mismo valor en todas las filas): se rellenan
+                    if delta > 0 and c1 == c2 and not original.get(h, {}).get(f"{columna_letras(c1)}{r1}"):
+                        vals = {valores_de(h, f"{columna_letras(c1)}{k}") for k in range(r1, r2 + 1)}
+                        if len(vals) == 1 and None not in vals:
+                            ruta = rutas.get(h)
+                            hoja = hojas.get(ruta) or z.read(ruta).decode("utf-8")
+                            for k in range(r2 + 1, r2 + delta + 1):
+                                hoja = poner_valor(hoja, f"{columna_letras(c1)}{k}", next(iter(vals)))
+                            hojas[ruta] = hoja
+                            nuevos_valores.pop(ruta, None)
+                elif sentido is False and r1 == r2 and c2 in finales and c2 > c1:
+                    nuevo_f = escribir_rango(f, c1, r1, c2 + delta, r2)
+                else:
+                    return m.group(0)
+                return f"<c:f>{html.escape(nuevo_f, quote=False)}</c:f>"
+            nuevo = re.sub(r'<c:f>([^<]*)</c:f>', mover, nuevo)
+            que = ("fila" if sentido else "columna") + ("s" if abs(delta) > 1 else "")
+            detalle.append(f"{etiqueta}: rangos de las series {'alargados' if delta > 0 else 'acortados'} "
+                           f"{abs(delta)} {que} ({'datos nuevos del autor' if delta > 0 else 'datos quitados por el autor'})")
+            if "<c:multiLvlStrRef>" in nuevo:
+                detalle.append(f"Aviso: {etiqueta}: las categorías van en dos niveles: mira que estén bien las nuevas")
+        # Cachés
+        varios_niveles = False
+        for parte in ("tx", "cat", "val", "xVal", "yVal", "bubbleSize"):
+            for b in re.findall(rf'<c:{parte}>(?:(?!</c:{parte}>).)*?<c:f>.*?</c:{parte}>', nuevo, re.S):
+                nb = cache_nueva(b, valores_de)
+                if nb is None:
+                    varios_niveles = True
+                    continue
+                if nb != b:
+                    nuevo = nuevo.replace(b, nb, 1)
+        if varios_niveles and (delta or cambiadas):
+            detalle.append(f"Aviso: {etiqueta}: categorías en dos niveles: su caché no se rehace (Excel la rehace al abrirlo)")
+        if nuevo != xml:
+            graficos[ruta_graf] = nuevo
+    contados = sum(len(v) for v in cambiadas.values())
+    for nombre, lista in cambiadas.items():
+        c = lambda v: "vacía" if v is None else (cifra(round(v[1], 6)).replace(".", ",").replace("-", "−") if v[0] == "n"
+                                                  else f"«{v[1]}»".replace("\n", "⏎"))
+        muestra = "; ".join(f"{ref}: {c(vp)} → {c(vn)}" for ref, vp, vn in lista[:12])
+        detalle.append(f"Hoja «{nombre}»: {len(lista)} celda(s) con los datos nuevos del autor ({muestra}"
+                       f"{'; …' if len(lista) > 12 else ''})")
+    if completo:
+        for nombre, ref, vp, vn in choques:
+            c = lambda v: "vacía" if v is None else (cifra(v[1]) if v[0] == "n" else f"«{v[1]}»".replace("\n", "⏎"))
+            detalle.append(f"Aviso: hoja «{nombre}», {ref}: la maquetación la había cambiado ({c(vp)}) y el autor también: "
+                           f"se pone la del autor ({c(vn)}); mira los saltos de línea o la traducción")
+    cambios = {r: h.encode("utf-8") for r, h in hojas.items()}
+    cambios.update({r: x.encode("utf-8") for r, x in graficos.items()})
+    return cambios, detalle, contados, graficos
+
+
+def actualizar_datos(trabajo, pid, ruta_nuevo):
+    """Correcciones del autor después de maquetar (petición del usuario, 2026-12-10): pasa a la versión actual los
+    datos del Excel corregido que el autor ha cambiado respecto a su original (la copia exacta: tres versiones, para no
+    deshacer lo que puso la maquetación: saltos de línea, columnas de la línea base…), con sus formatos y retoques.
+    Alarga o acorta los rangos de las series si hay filas nuevas o quitadas al final y rehace las cachés. También se
+    ponen en la copia exacta, para que rehacer la maquetación (Paneles, Girar etiquetas) parta de los datos nuevos.
+    Deja una versión nueva. Lo que no se pasa solo (textos de los cuadros, series cambiadas, hojas nuevas) va de aviso."""
+    ruta_nuevo = Path(ruta_nuevo).expanduser()
+    if not ruta_nuevo.is_file():
+        raise Fallo(f"No existe {ruta_nuevo}")
+    estado = leer_estado(trabajo)
+    _, pasos = nombres(trabajo)
+    v0 = pasos / estado["pasos"][0]["archivo"]
+    base = pasos / estado["pasos"][estado["actual"]]["archivo"]
+    if ruta_nuevo.resolve() in (Path(trabajo).resolve(), base.resolve(), v0.resolve()):
+        raise Fallo("Elige el Excel corregido del autor, no la maquetación")
+    with zipfile.ZipFile(v0) as zo, zipfile.ZipFile(ruta_nuevo) as zn:
+        original, corregido = valores_libro(zo), valores_libro(zn)
+        textos_n, series_n = textos_libro(zn), series_libro(zn)
+    # Las series y los textos del autor, con su original de verdad (la copia exacta ya puede llevar los rangos
+    # alargados de una actualización anterior)
+    origen = Path(estado.get("origen", ""))
+    with zipfile.ZipFile(origen if origen.is_file() else v0) as zo:
+        textos_o, series_o = textos_libro(zo), series_libro(zo)
+        refs_o = {f for lista in series_o.values() for _, fs in lista for f in fs}
+    detalle = []
+    for h in corregido:
+        if h not in original:
+            detalle.append(f"Aviso: el Excel corregido tiene una hoja nueva, «{h}»: no se copia; si el gráfico la usa, "
+                           f"pásala a mano")
+    for h in original:
+        if h not in corregido:
+            detalle.append(f"Aviso: en el Excel corregido no está la hoja «{h}»: sus datos se quedan como estaban")
+    with zipfile.ZipFile(base) as z:
+        cambios, det, contados, graficos = aplicar_datos(z, original, corregido, True)
+        refs_nuestras = {html.unescape(f) for x in graficos.values() for f in re.findall(r'<c:f>([^<]*)</c:f>', x)} | \
+                        {html.unescape(f) for n_ in z.namelist() if re.match(r'xl/charts/chart\d+\.xml$', n_) and n_ not in graficos
+                         for f in re.findall(r'<c:f>([^<]*)</c:f>', z.read(n_).decode("utf-8"))}
+    if not contados:
+        raise Fallo("No hay datos que actualizar: el Excel corregido tiene los mismos que el original del autor (o ya "
+                    "se pasaron)")
+    detalle = [f"Datos del Excel corregido del autor: «{ruta_nuevo.name}»"] + det + detalle
+    # Lo que no se pasa solo
+    if series_o != series_n:
+        nuevas = sorted({f for lista in series_n.values() for _, fs in lista for f in fs} - refs_nuestras - refs_o)
+        if nuevas:
+            detalle.append("Aviso: el autor ha cambiado las series de su gráfico; estas referencias suyas no están aquí: "
+                           + ", ".join(nuevas[:8]) + ("…" if len(nuevas) > 8 else "") + ": cámbialas a mano en Excel")
+    distintos = [t for t in textos_n if t not in textos_o]
+    if distintos:
+        detalle.append("Aviso: el autor ha cambiado textos del gráfico (título, notas, fuentes…): no se pasan solos: "
+                       + "; ".join(f"«{t[:80]}»" for t in distintos[:6]) + ("…" if len(distintos) > 6 else ""))
+    # Escalas fijadas con los datos fuera
+    paneles = {r: n for n, r in graficos_de_trabajo(zipfile.ZipFile(base))}
+    for ruta_graf, xml in graficos.items():
+        for e in ejes_de_valores(xml):
+            if e["auto"] and e["datos"] and (e["min"] is not None or e["max"] is not None):
+                amin, amax, dmin, dmax = float(e["auto"][0]), float(e["auto"][1]), float(e["datos"][0]), float(e["datos"][1])
+                if dmin < amin - 1e-9 or dmax > amax + 1e-9:
+                    c = lambda x: cifra(round(x, 2)).replace(".", ",").replace("-", "−")
+                    donde = f"panel {paneles[ruta_graf]}" if ruta_graf in paneles else ruta_graf.split('/')[-1].replace('.xml', '')
+                    detalle.append(f"Aviso: {donde}: la escala fijada del eje de "
+                                   f"valores {e['lado']} (de {c(amin)} a {c(amax)}) ya no basta: los datos van de {c(dmin)} "
+                                   f"a {c(dmax)}; cámbiala en Cambios en el gráfico, Escala del eje de valores")
+    # La copia exacta, con los datos nuevos (para rehacer la maquetación)
+    with zipfile.ZipFile(v0) as zo:
+        cambios_v0, _, _, _ = aplicar_datos(zo, original, corregido, False)
+    if cambios_v0:
+        os.chmod(v0, 0o644)
+        reescribir_zip(v0, v0, cambios_v0)
+        solo_lectura(v0)
+    detalle.append("La copia exacta del original también lleva ya los datos nuevos (para rehacer la maquetación); "
+                   "«Reiniciar» vuelve al original viejo del autor")
+    estado = leer_estado(trabajo)
+    estado.setdefault("datos_actualizados", []).append(str(ruta_nuevo))
+    guardar_estado(trabajo, estado)
+    return nuevo_paso(trabajo, DATOS_ACTUALIZADOS, cambios, detalle)
+
+
 def numero_hoja_de(args):
     """El número de gráfico del archivo de la orden («…_G2.xlsx» → "2"): el del original del trabajo o, al empezar,
     el del archivo. None si no lo lleva («_G1-3»: el libro con todos)."""
@@ -12640,7 +13167,7 @@ def nombre_hoja_grafico(ruta):
 
 def main(args):
     ordenes = {"empezar": empezar, "estado": lambda t: {"trabajo": t, **leer_estado(t), **latam_de(leer_estado(t))}, "ir": ir, "paneles": paneles, "recuadro": recuadro, "reiniciar": reiniciar, "paso1": paso1, "paso2": paso2, "paso3": paso3, "paso4": paso4, "paso5": paso5, "comparar": comparar, "igualar_modelo": igualar_modelo, "igualar_traduccion": igualar_traduccion, "sin_eje_vertical": sin_eje_vertical, "lineas_de_1_pt": lineas_de_1_pt, "solo_columna_1": solo_columna_1, "a_mano": a_mano, "comprobar": comprobar, "terminar": terminar, "info": info,
-               "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas, "series": series, "retocar": retocar}
+               "publicaciones": lambda: {}, "guardar_publicacion": guardar_publicacion, "borrar_publicacion": borrar_publicacion, "paletas": paletas, "series": series, "retocar": retocar, "actualizar_datos": actualizar_datos}
     if not args or args[0] not in ordenes:
         print(__doc__, file=sys.stderr)
         return 2

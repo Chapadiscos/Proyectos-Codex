@@ -47,9 +47,25 @@ struct SerieFicha: Decodable, Identifiable, Hashable {
     var id: Int { k }
 }
 
+/// Un eje de valores de un panel, para el retoque de la escala (motor `series`): lo fijado por el autor (nil =
+/// automático), la escala con que lo ve Excel y lo que van los datos
+struct EjeFicha: Decodable, Identifiable, Hashable {
+    let k: Int
+    let pos: String
+    let lado: String
+    let visible: Bool
+    let min: String?
+    let max: String?
+    let salto: String?
+    let auto: [String]?
+    let datos: [String]?
+    var id: Int { k }
+}
+
 struct PanelSeries: Decodable, Identifiable {
     let n: Int
     let series: [SerieFicha]
+    let ejes: [EjeFicha]?
     var id: Int { n }
 }
 
@@ -275,6 +291,10 @@ let herramientaColumna1 = PasoMaquetacion(id: 0, titulo: "Sin leyenda: gráfico 
 /// Retoque a mano desde el formulario «Retoques» (petición del usuario, 2026-12-04): un cambio concreto en una serie
 /// (o en todas las de un panel); cada uno deja una versión nueva
 let herramientaRetoque = PasoMaquetacion(id: 0, titulo: "Retoque", detalle: "", icono: "slider.horizontal.3", orden: "retocar")
+
+/// Correcciones del autor después de maquetar (petición del usuario, 2026-12-10): los datos de su Excel corregido,
+/// en la versión actual, con los formatos y retoques
+let herramientaActualizar = PasoMaquetacion(id: 0, titulo: "Actualizar datos", detalle: "", icono: "arrow.triangle.2.circlepath", orden: "actualizar_datos")
 
 /// Herramienta: el mismo gráfico de otro país ya terminado (LATAM Indicadores Macrofinancieros; el modelo, Argentina),
 /// copiado en este (petición del usuario, 2026-12-02, como en Cuadros Excel BdE)
@@ -789,10 +809,21 @@ final class Taller: ObservableObject {
         var datos: [String: Any] = ["panel": panel, "serie": serie, "cambio": cambio]
         if let valor {
             datos["valor"] = Double(valor.replacingOccurrences(of: ",", with: ".")).map { $0 as Any } ?? valor
-            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras", "etiquetas_eje"].contains(cambio) { datos["valor"] = valor }
+            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras", "etiquetas_eje", "escala"].contains(cambio) { datos["valor"] = valor }
         }
         guard let json = try? JSONSerialization.data(withJSONObject: datos), let texto = String(data: json, encoding: .utf8) else { return }
         hacer(herramientaRetoque, extra: [texto])
+    }
+
+    /// Elige el Excel corregido del autor y pasa sus datos nuevos a la versión actual
+    func actualizarDatos() {
+        guard let trabajo else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "xlsx")!]
+        panel.message = "El Excel corregido del autor: sus datos nuevos pasan a esta maquetación"
+        panel.directoryURL = trabajo.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        hacer(herramientaActualizar, extra: [url.path])
     }
 
     // MARK: Archivo
@@ -2613,12 +2644,16 @@ struct TarjetaRetoques: View {
     @State private var accionEje = "quitar"
     @State private var accionValores = "poner"
     @State private var direccionEtiquetas = "horizontal"
+    @State private var ejeEscala = 0
+    @State private var escalaMin = ""
+    @State private var escalaMax = ""
+    @State private var escalaSalto = ""
 
     // (por orden alfabético, agrupadas por lo que cambian: «Línea …», «Marcador …», «Orden …»; petición del usuario,
     // 2026-12-09)
     static let cambios: [(String, String)] = [
         ("eje_vertical", "Añadir/quitar eje vertical"), ("color", "Color"), ("linea_base", "Crear la línea base"),
-        ("decimales", "Decimales de las etiquetas"), ("estilo", "Estilo de la paleta"),
+        ("decimales", "Decimales de las etiquetas"), ("escala", "Escala del eje de valores"), ("estilo", "Estilo de la paleta"),
         ("etiquetas_eje", "Girar etiquetas del eje horizontal"),
         ("ancho_linea", "Línea grosor"), ("trazo", "Línea trazo"),
         ("forma_marcador", "Marcador forma"), ("tamano_marcador", "Marcador tamaño"),
@@ -2633,6 +2668,35 @@ struct TarjetaRetoques: View {
 
     var seriesDelPanel: [SerieFicha] { taller.seriesPaneles.first { $0.n == panel }?.series ?? [] }
     var elegida: SerieFicha? { seriesDelPanel.first { $0.k == serie } }
+    var ejesDelPanel: [EjeFicha] { taller.seriesPaneles.first { $0.n == panel }?.ejes ?? [] }
+    var ejeElegido: EjeFicha? { ejesDelPanel.first { $0.k == ejeEscala } ?? ejesDelPanel.first }
+
+    /// Las cifras como en español (coma decimal, signo menos)
+    func cifraES(_ t: String) -> String {
+        guard let x = Double(t) else { return t }
+        return String(format: "%g", (x * 100).rounded() / 100).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−")
+    }
+
+    /// Los campos de la escala con lo fijado ahora en el eje (vacío = automático)
+    func rellenarEscala() {
+        guard let e = ejeElegido else { escalaMin = ""; escalaMax = ""; escalaSalto = ""; return }
+        let campo: (String?) -> String = { $0.map { $0.replacingOccurrences(of: ".", with: ",") } ?? "" }
+        escalaMin = campo(e.min); escalaMax = campo(e.max); escalaSalto = campo(e.salto)
+    }
+
+    func textoEscala(_ e: EjeFicha) -> String {
+        var t = "Ahora: "
+        if let a = e.auto, a.count == 3 { t += "de \(cifraES(a[0])) a \(cifraES(a[1])), de \(cifraES(a[2])) en \(cifraES(a[2]))" } else { t += "sin datos" }
+        let autos = [e.min == nil ? "mínimo" : nil, e.max == nil ? "máximo" : nil, e.salto == nil ? "salto" : nil].compactMap { $0 }
+        t += autos.isEmpty ? " (todo fijado)" : autos.count == 3 ? " (automática)" : " (automático: " + autos.joined(separator: ", ") + ")"
+        if let d = e.datos, d.count == 2 { t += "; los datos van de \(cifraES(d[0])) a \(cifraES(d[1]))" }
+        return t
+    }
+
+    func esCifraOVacio(_ t: String) -> Bool {
+        let x = t.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "−", with: "-")
+        return x.isEmpty || Double(x.replacingOccurrences(of: ",", with: ".")) != nil
+    }
 
     func describir(_ s: SerieFicha) -> String {
         var partes: [String] = [s.clase == "linea" ? "línea" : s.clase == "trama" ? "trama" : s.clase == "marcador" ? "marcadores" : s.clase]
@@ -2663,6 +2727,9 @@ struct TarjetaRetoques: View {
         case "eje_vertical": return accionEje
         case "valor_barras": return accionValores
         case "etiquetas_eje": return direccionEtiquetas
+        case "escala":
+            let limpio: (String) -> String = { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "−", with: "-") }
+            return "\(ejeElegido?.k ?? 0);\(limpio(escalaMin));\(limpio(escalaMax));\(limpio(escalaSalto))"
         default: return nil
         }
     }
@@ -2677,6 +2744,9 @@ struct TarjetaRetoques: View {
         if cambio == "eje_vertical" || cambio == "columna_1" {
             return taller.publicacionActual != nil
                 && taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
+        }
+        if cambio == "escala" {
+            return ejeElegido != nil && esCifraOVacio(escalaMin) && esCifraOVacio(escalaMax) && esCifraOVacio(escalaSalto)
         }
         if cambio == "linea_base" { return Double(lineaBase.replacingOccurrences(of: ",", with: ".")) != nil }
         if cambio == "color" { return color.range(of: "^#?[0-9A-Fa-f]{6}$", options: .regularExpression) != nil }
@@ -2731,6 +2801,9 @@ struct TarjetaRetoques: View {
                     }
                 }
                 HStack {
+                    Button { taller.actualizarDatos() } label: { Label("Actualizar datos…", systemImage: "arrow.triangle.2.circlepath") }
+                        .disabled(taller.trabajo == nil || taller.enCurso != nil)
+                        .help("Elige el Excel corregido del autor: los datos que ha cambiado respecto a su original pasan a esta versión, con los formatos y los retoques; los rangos de las series se alargan o acortan si ha añadido o quitado filas al final. Los textos del gráfico y las series cambiadas salen como avisos.")
                     Spacer()
                     Button {
                         // «Sin eje vertical» es la herramienta de antes (de Excepciones): todo el gráfico, su versión
@@ -2745,7 +2818,10 @@ struct TarjetaRetoques: View {
         .onChange(of: taller.seriesPaneles.map(\.n)) { _, ns in
             if !ns.contains(panel), let primero = ns.first { panel = primero }
         }
-        .onChange(of: panel) { _, _ in serie = -1 }
+        .onChange(of: panel) { _, _ in serie = -1; ejeEscala = 0; rellenarEscala() }
+        .onChange(of: cambio) { _, c in if c == "escala" { rellenarEscala() } }
+        .onChange(of: ejeEscala) { _, _ in rellenarEscala() }
+        .onChange(of: ejesDelPanel) { _, _ in if cambio == "escala" { rellenarEscala() } }
     }
 
     @ViewBuilder var valorVista: some View {
@@ -2830,6 +2906,29 @@ struct TarjetaRetoques: View {
                       ? "Vuelve a la regla de la guía (en horizontal si caben; si no, en vertical de abajo arriba). "
                       : "Las etiquetas del eje horizontal del panel, " + (direccionEtiquetas == "horizontal" ? "en horizontal" : "en vertical, de abajo arriba") + ", sin medir. ")
                      + "Para recalcular el alto del gráfico y colocar lo de debajo, la maquetación se rehace desde la copia exacta con los pasos ya hechos: las herramientas y los cambios a mano de después se pierden.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "escala":
+            VStack(alignment: .leading, spacing: 6) {
+                if ejesDelPanel.count > 1 {
+                    Picker("Eje", selection: $ejeEscala) {
+                        ForEach(ejesDelPanel) { e in Text(e.lado.capitalized + (e.visible ? "" : " (oculto)")).tag(e.k) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 280)
+                }
+                HStack(spacing: 6) {
+                    Text("Mínimo").foregroundStyle(.secondary); TextField("auto", text: $escalaMin).frame(width: 60)
+                    Text("Máximo").foregroundStyle(.secondary); TextField("auto", text: $escalaMax).frame(width: 60)
+                    Text("Salto").foregroundStyle(.secondary); TextField("auto", text: $escalaSalto).frame(width: 60)
+                    Button("Automática") { escalaMin = ""; escalaMax = ""; escalaSalto = "" }.controlSize(.small)
+                    Button("La de ahora") { rellenarEscala() }.controlSize(.small)
+                }
+                .font(.system(size: 11.5))
+                if let e = ejeElegido {
+                    Text(textoEscala(e))
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("El eje de valores del panel (la serie no importa). Un campo vacío es automático, como en Excel. Avisa si quedan datos fuera.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         case "valor_barras":
