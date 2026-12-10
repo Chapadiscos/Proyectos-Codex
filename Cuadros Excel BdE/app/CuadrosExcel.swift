@@ -2856,13 +2856,17 @@ struct AccionLineas: View {
                 Toggle("También donde no hay línea", isOn: $anadir)
                     .toggleStyle(.checkbox).font(.system(size: 11))
                     .help("Sin marcar, solo cambia el color de las líneas que ya hay; marcado, pone también una línea fina donde no la hay")
-                HStack(spacing: 6) {
+                // (en rejilla: con la ventana estrecha pasan a la línea siguiente en vez de partir los nombres letra a
+                // letra; petición del usuario, 2026-12-10)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(Self.colores, id: \.1) { c in
                         boton(c.0, muestra: colorHex(c.1)) { pedir(c.1) }
                     }
-                    ColorPicker("", selection: $otro, supportsOpacity: false).labelsHidden().frame(width: 26)
-                        .help("Otro color: elígelo aquí y pulsa «Otro»")
-                    boton("Otro", muestra: otro) { pedir(hexDe(otro)) }
+                    HStack(spacing: 4) {
+                        ColorPicker("", selection: $otro, supportsOpacity: false).labelsHidden().frame(width: 26)
+                            .help("Otro color: elígelo aquí y pulsa «Otro»")
+                        boton("Otro", muestra: otro) { pedir(hexDe(otro)) }
+                    }
                     boton("Quitar", muestra: nil) { pedir("quitar") }
                 }
             }
@@ -2883,7 +2887,7 @@ struct AccionLineas: View {
                 } else {
                     Image(systemName: "slash.circle").font(.system(size: 10))
                 }
-                Text(titulo).font(.system(size: 11.5, weight: .semibold))
+                Text(titulo).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(color.opacity(0.13)))
