@@ -81,6 +81,13 @@ function tituloEn(p, nombre) {
     return false;
 }
 
+// «Grupo/Estilo» de un estilo de párrafo
+function rutaEstilo(e) {
+    var r = e.name, p = e.parent;
+    while (p && p.constructor && p.constructor.name == "ParagraphStyleGroup") { r = p.name + "/" + r; p = p.parent; }
+    return r;
+}
+
 function historiaPrincipal(p) {
     for (var j = 0; j < p.textFrames.length; j++)
         if (!p.textFrames[j].label && (p.textFrames[j].nextTextFrame || p.textFrames[j].previousTextFrame)) return p.textFrames[j].parentStory;
@@ -195,9 +202,12 @@ function diferenciasDeEstilos(n, g) {
         else if (!hacenFalta && blanca) o.push("Página en blanco detrás de las comunes: se quita (el contenido empieza en la " + pr.inicio + ", par)");
         else if (blanca) o.push("Página en blanco detrás de las comunes: ya está");
         o.push("Foliación: el contenido empieza en la " + pr.inicio + "; variables " + (function () { var a = []; for (var v in pr.variables) a.push(v + " = " + pr.variables[v]); return a.join(", "); })());
-        o.push("Estilos de la galerada que se cargan en el número: " + (est.cambian.length ? est.cambian.length + " cambian (" + est.cambian.join(", ") + ")" : "ninguno cambia") +
+        o.push("Estilos de la galerada que se cargan en el número: " + (est.cambian.length ? est.cambian.length + " cambian" : "ninguno cambia") +
                (est.nuevos.length ? "; " + est.nuevos.length + " nuevos (" + est.nuevos.join(", ") + ")" : ""));
-        if (nDudas) o.push("⚠ La galerada aún tiene " + nDudas + " dudas marcadas (texto condicional «Duda…»): pasarán al número");
+        // Un estilo del número que cambia afecta también a las demás secciones ya llevadas
+        if (est.cambian.length) o.push("Aviso: estilos del número que cambian con los de la galerada (afecta también a las demás secciones): " +
+                                       est.cambian.join(", "));
+        if (nDudas) o.push("Aviso: la galerada aún tiene " + nDudas + " dudas marcadas (texto condicional «Duda…»): pasarán al número");
         if (guardarG) o.push("«" + g.name + "» tiene cambios sin guardar: se guardará antes de llevarla");
         if (modo != "aplicar") return o.join("\n");
         if (guardarG) {
@@ -328,8 +338,31 @@ function diferenciasDeEstilos(n, g) {
         o.push("Hecho: «" + nombres[clave] + "» va de la «" + n.pages[desde].name + "» a la «" + n.pages[desde + g.pages.length - 1].name +
                "»; el número, de la «" + n.pages[0].name + "» a la «" + n.pages[n.pages.length - 1].name + "».");
         o.push(igual ? "Texto comprobado: igual que en la galerada (" + h.paragraphs.length + " párrafos, enlazado en " + h.textContainers.length + " marcos)."
-                     : "⚠ El texto no ha quedado igual que en la galerada: revísalo (Cmd+Z lo deshace todo)");
-        if (h && h.textContainers[h.textContainers.length - 1].overflows) o.push("⚠ Sobra texto al final de la sección");
+                     : "Aviso: el texto no ha quedado igual que en la galerada: revísalo (Cmd+Z lo deshace todo)" +
+                       (h ? " ⟦marco:" + n.name + "|" + h.textContainers[0].id + "⟧" : ""));
+        // Y párrafo a párrafo, el mismo estilo de párrafo que en la galerada (si casan uno a uno, sin
+        // contar las anclas de tabla: así se ve también un marco ajeno juntado con el texto)
+        var pn = h && gh2 ? h.paragraphs.everyItem().getElements() : [], pgal = gh2 ? gh2.paragraphs.everyItem().getElements() : [];
+        var casan = pn.length && pn.length == pgal.length;
+        for (var i = 0; casan && i < pn.length; i++)
+            if (String(pn[i].contents).replace(/\u0016/g, "") != String(pgal[i].contents).replace(/\u0016/g, "")) casan = false;
+        if (casan) {
+            var distintos = [];
+            for (var i = 0; i < pn.length; i++) {
+                var en = rutaEstilo(pn[i].appliedParagraphStyle), eg = rutaEstilo(pgal[i].appliedParagraphStyle);
+                if (en != eg) distintos.push({ p: pn[i], antes: eg, ahora: en });
+            }
+            for (var i = 0; i < distintos.length && i < 10; i++) {
+                var x = distintos[i], pag = "";
+                try { pag = x.p.parentTextFrames[0].parentPage.name; } catch (e) {}
+                o.push("Aviso: estilo de párrafo distinto del de la galerada" + (pag ? " (pág. " + pag + ")" : "") + ": «" +
+                       String(x.p.contents).substring(0, 40).replace(/[\r\n\u0016]/g, " ") + "…»: ⟪" + x.antes + "⟫ → ⟪" + x.ahora + "⟫" +
+                       (pag ? " ⟦pagina:" + n.name + "|" + pag + "⟧" : ""));
+            }
+            if (distintos.length > 10) o.push("Aviso: y " + (distintos.length - 10) + " párrafos más con el estilo distinto del de la galerada");
+        }
+        var ultimoN = h ? h.textContainers[h.textContainers.length - 1] : null;
+        if (ultimoN && ultimoN.overflows) o.push("Aviso: sobra texto al final de la sección ⟦marco:" + n.name + "|" + ultimoN.id + "⟧");
         o.push("Sin guardar: revisa el número y guárdalo (un Cmd+Z lo deshace todo).");
     } catch (e) {
         o.push("ERROR: " + e + " (línea " + e.line + ")");

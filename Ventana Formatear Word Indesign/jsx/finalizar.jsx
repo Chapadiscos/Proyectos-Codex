@@ -44,7 +44,7 @@ function grupo(d, cambios, aplicar, ejemplos) {
         if (ejemplos.length < (DETALLE ? 1000 : 4)) ejemplos.push(ejemplo(c));
         if (aplicar) {
             try { aplicarCierre(d, c); }
-            catch (e) { ejemplos.push("      NO SE PUDO: " + c.texto + ": " + e); continue; }
+            catch (e) { ejemplos.push("Aviso: no se ha podido hacer: " + c.texto + ": " + e); continue; }
         }
         n++;
     }
@@ -57,7 +57,7 @@ function procesar(d, datos, aplicar) {
     var nU = grupo(d, cambiosEnlace(d, "url"), aplicar, ejU);
     var nD = grupo(d, cambiosEnlace(d, "doi"), aplicar, ejD);
     var verbo = aplicar ? "" : " posibles";
-    function linea(t, n, ej) { return "\n   " + t + ": " + n + verbo + (ej.length ? "\n" + ej.join("\n") : ""); }
+    function linea(t, n, ej) { return "\n" + (aplicar && n ? "Cambio: " : "   ") + t + ": " + n + verbo + (ej.length ? "\n" + ej.join("\n") : ""); }
     return "== " + d.name + linea("Puntuaci\u00f3n con el estilo de su palabra", nP, ejP) +
         linea("URLs \u2192 hiperv\u00ednculos", nU, ejU) + linea("DOI \u2192 hiperv\u00ednculos", nD, ejD);
 }

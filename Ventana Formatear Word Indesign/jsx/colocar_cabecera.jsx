@@ -74,6 +74,7 @@ function colocar(d, c) {
     cab.move(pag);
     cab.move([pag.marginPreferences.left, c.y]);
     r.push("cabecera en la página " + pag.name + " a " + c.y + " mm");
+    function marcaCab() { try { return " ⟦marco:" + d.name + "|" + cab.id + "⟧"; } catch (e) { return ""; } }
 
     // Título y autores: los primeros párrafos del texto con esos estilos pasan a la cabecera
     var principal = null;
@@ -86,10 +87,10 @@ function colocar(d, c) {
     }
     function pasar(estilo, nombre, caracter) {
         var hacia = destino(estilo);
-        if (!hacia) { r.push("⚠ la cabecera no tiene párrafo " + hoja(estilo)); return; }
+        if (!hacia) { r.push("Aviso: cabecera: no tiene párrafo " + hoja(estilo) + ": el " + nombre + " se queda en el texto" + marcaCab()); return; }
         var desde = null, ps = principal.paragraphs;
         for (var k = 0; k < Math.min(ps.length, 6); k++) if (ps[k].appliedParagraphStyle.name == hoja(estilo)) { desde = ps[k]; break; }
-        if (!desde) { r.push("sin " + nombre + " en el Word: se deja el de la muestra"); return; }
+        if (!desde) { r.push("Aviso: cabecera: sin " + nombre + " en el Word: se deja el de la muestra (cámbialo a mano)" + marcaCab()); return; }
         var muestra = sinRetorno(hacia);
         var punto = muestra ? muestra.insertionPoints[0] : hacia.insertionPoints[0];
         var texto = sinRetorno(desde), largo = texto ? texto.characters.length : 0;
@@ -102,7 +103,7 @@ function colocar(d, c) {
             var ec = null, todos = d.allCharacterStyles;
             for (var k = 0; k < todos.length; k++) if (todos[k].name == caracter) ec = todos[k];
             if (ec) sinRetorno(destino(estilo)).appliedCharacterStyle = ec;
-            else r.push("⚠ no está el estilo de carácter " + caracter);
+            else r.push("Aviso: cabecera: no está el estilo de carácter " + caracter + marcaCab());
         }
         // El párrafo del texto, ya vacío, se borra
         for (var k = 0; k < Math.min(principal.paragraphs.length, 6); k++) {
@@ -161,6 +162,11 @@ function colocar(d, c) {
 (function () {
     var d = app.documents.itemByName(ARGS[0]);
     if (!d.isValid) return "Cabecera: «" + ARGS[0] + "» no está abierto";
-    try { return "Cabecera: " + colocar(d, leerJSON(ARGS[1])).join("; "); }
-    catch (e) { return "⚠ Cabecera: " + e.message + " (línea " + e.line + ")"; }
+    // Lo normal en una línea «Cabecera: …; …»; los avisos («Aviso: cabecera: …»), cada uno en la suya
+    try {
+        var r = colocar(d, leerJSON(ARGS[1])), info = [], av = [];
+        for (var i = 0; i < r.length; i++) (r[i].indexOf("Aviso: ") == 0 ? av : info).push(r[i]);
+        return ["Cabecera: " + info.join("; ")].concat(av).join("\n");
+    }
+    catch (e) { return "Aviso: cabecera: no se ha podido colocar: " + e.message + " (línea " + e.line + ")"; }
 })();

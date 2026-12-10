@@ -388,7 +388,7 @@ def actualizar(toml_ruta, maquetado):
         implica.append('  · La actual se guarda como copia en:\n      %s' % anterior)
     implica += ['  · La configuración (%s) no cambia: solo se anota el maquetado nuevo.' % toml_rel,
                 '  · Las galeradas ya montadas no cambian: la maqueta nueva se usa desde la próxima importación.']
-    informe = '\n'.join(cab + [''] + res + ([''] + ['⚠ ' + a for a in avisos] if avisos else []) + [''] + implica)
+    informe = '\n'.join(cab + [''] + res + ([''] + ['Aviso: ' + a for a in avisos] if avisos else []) + [''] + implica)
     with open(pendiente, 'w', encoding='utf-8') as f:
         json.dump({'toml': toml_ruta, 'maqueta': maqueta, 'nueva': nueva, 'anterior': anterior,
                    'maquetado': maquetado, 'avisos': len(avisos), 'informe': informe}, f, ensure_ascii=False, indent=1)
@@ -484,7 +484,7 @@ def main():
         falta = comprobar(conf, info)
         print('La publicación ya existía: solo se ha rehecho la maqueta. Configuración: publicaciones/%s.toml' % slug)
         if falta:
-            print('⚠ Estilos de la configuración que no están en la maqueta nueva:\n  ' + '\n  '.join(falta))
+            print('\n'.join('Aviso: estilo de la configuración que no está en la maqueta nueva: ' + x for x in falta))
         return
 
     texto, avisos, con_cabecera, _ = proponer(info, maqueta_rel, maquetado, args.nombre)
@@ -495,7 +495,7 @@ def main():
         round(info['pagina']['ancho']), round(info['pagina']['alto']), info['pagina']['columnas'],
         round(info['pagina']['ancho_columna'])))
     if avisos:
-        print('⚠ Papeles sin estilo en la maqueta (revisar): ' + ', '.join(avisos))
+        print('Aviso: papeles sin estilo en la maqueta (revisa sus líneas con «⚠» en la configuración): ' + ', '.join(avisos))
 
 
 if __name__ == '__main__':

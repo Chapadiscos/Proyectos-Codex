@@ -86,8 +86,8 @@ function estado(d, n) {
             cambios.push("Primera página del contenido: «" + sc.pageStart.name + "» → «" + datos.inicio + "»");
         for (var nombre in datos.variables) {
             var v = d.textVariables.itemByName(nombre);
-            if (!v.isValid) { o.push("⚠ No hay variable «" + nombre + "»"); continue; }
-            if (v.variableType != VariableTypes.CUSTOM_TEXT_TYPE) { o.push("⚠ «" + nombre + "» no es de texto personalizado"); continue; }
+            if (!v.isValid) { o.push("Aviso: no hay variable «" + nombre + "» en el documento: no se ha puesto"); continue; }
+            if (v.variableType != VariableTypes.CUSTOM_TEXT_TYPE) { o.push("Aviso: la variable «" + nombre + "» no es de texto personalizado: no se ha puesto"); continue; }
             if (v.variableOptions.contents != datos.variables[nombre])
                 cambios.push("Variable «" + nombre + "»: «" + v.variableOptions.contents + "» → «" + datos.variables[nombre] + "»");
         }

@@ -78,6 +78,10 @@ function icmlEnCelda(d, pagina, celda, ruta) {
     while (c.length && /^[\r\n]$/.test(c[c.length - 1].contents)) c[c.length - 1].remove();
 }
 
+// Avisos (como en Gráficos y Cuadros Excel BdE): «Aviso: …» lo que se aparta de lo del autor o pide
+// mano; al final, la marca de dónde está en InDesign, para que la app lleve allí.
+function marcaMarco(d, f) { try { return " ⟦marco:" + d.name + "|" + f.id + "⟧"; } catch (e) { return ""; } }
+
 // Cornisa del artículo: 1.er párrafo los autores abreviados, 2.º el título (se conserva el formato)
 function rellenarCornisa(marco, lineas) {
     var ps = marco.paragraphs;
@@ -136,8 +140,8 @@ function importar(m) {
                 abajo = marcoP.geometricBounds[2] + 10;
                 res.push("Portadilla: cabecera del artículo en la tabla");
                 if (marcoP.overflows || marcoP.parentStory.tables[0].cells[0].overflows)
-                    res.push("⚠ Portadilla: la cabecera no cabe en la página (sobra texto en la tabla): ajústala a mano");
-            } else res.push("Portadilla: no encuentro en la maqueta el marco «portadilla» con su tabla");
+                    res.push("Aviso: portadilla: la cabecera no cabe en la página (sobra texto en la tabla): ajústala a mano" + marcaMarco(d, marcoP));
+            } else res.push("Aviso: portadilla: no encuentro en la maqueta el marco «portadilla» con su tabla: la cabecera no se ha puesto");
             if (marcoF && m.portadilla.filiacion) {
                 colocarICML(marcoF, m.portadilla.filiacion);
                 marcoF.recompose();
@@ -145,12 +149,12 @@ function importar(m) {
                 res.push("Filiaciones: al pie de la portadilla");
             } else if (marcoF) marcoF.remove();
             if (abajo !== null && marcoF && marcoF.isValid && marcoP.geometricBounds[2] > marcoF.geometricBounds[0])
-                res.push("⚠ Portadilla: la cabecera es tan larga que se monta sobre las filiaciones: ajústala a mano");
+                res.push("Aviso: portadilla: la cabecera es tan larga que se monta sobre las filiaciones: ajústala a mano" + marcaMarco(d, marcoP));
             if (abajo !== null && arriba - abajo < 30) {
                 // Sin sitio para el texto debajo de la cabecera: empieza en la página 2
                 for (var i = 0; i < colsP.length; i++) colsP[i].remove();
                 colsP = [];
-                res.push("⚠ Portadilla: la cabecera ocupa casi toda la página; el texto empieza en la página 2 (ajústalo a mano)");
+                res.push("Aviso: portadilla: la cabecera ocupa casi toda la página; el texto empieza en la página 2 (ajústalo a mano)" + marcaMarco(d, marcoP));
             }
             for (var i = 0; i < colsP.length; i++) {
                 var g = colsP[i].geometricBounds;
@@ -173,8 +177,10 @@ function importar(m) {
                         lineas[1] = pal.join(" ").replace(/[\s,.;:–-]+$/, "") + "…";
                         rellenarCornisa(c0, lineas);
                     }
-                    res.push(cabe() ? "Cornisa: título recortado para que quepa en 3 líneas → «" + lineas[1] + "» (revísalo)"
-                                    : "⚠ Cornisa: los autores solos no caben en 3 líneas: ajústala a mano en la primera y cópiala");
+                    var quitado = lineas[1].replace(/…$/, "");
+                    quitado = completo.substring(quitado.length).replace(/^[\s.]+/, "");
+                    res.push((cabe() ? "Aviso: cornisa: título recortado para que quepa en 3 líneas: «" + lineas[1] + "» (sin «⟪" + quitado + "⟫»)"
+                                     : "Aviso: cornisa: los autores solos no caben en 3 líneas: ajústala a mano en la primera y cópiala") + marcaMarco(d, c0));
                 }
             }
             for (var pg = 0; pg < d.pages.length; pg++) {
@@ -239,7 +245,8 @@ function importar(m) {
                     cf.textFramePreferences.verticalJustification = VerticalJustification.TOP_ALIGN;
             } catch (e) {}
         }
-        res.push("Páginas: " + d.pages.length + (ultimo.overflows ? " (¡sigue sobrando texto!)" : ""));
+        res.push("Páginas: " + d.pages.length);
+        if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
 
         // ---- panelistas --------------------------------------------------------
         // Cabecera de una sección con la lista de sus autores (Comentarios a la literatura de
@@ -262,7 +269,7 @@ function importar(m) {
                 }
             }
             res.push(puesto ? "Panelistas: " + m.panelistas.nombres.length
-                            : "Panelistas: no encuentro en la maqueta el párrafo «" + m.panelistas.estilo + "»");
+                            : "Aviso: panelistas: no encuentro en la maqueta el párrafo «" + m.panelistas.estilo + "»: no se han puesto");
         }
 
         // ---- mesa de trabajo ---------------------------------------------------
@@ -479,7 +486,8 @@ function importar(m) {
             app.findTextPreferences = NothingEnum.NOTHING;
             if (nd) dudas.push(cn.name.replace("Duda ", "") + " " + nd);
         }
-        res.push("Dudas marcadas: " + (dudas.length ? dudas.join(" · ") : "ninguna"));
+        res.push(dudas.length ? "Aviso: dudas marcadas en el texto: " + dudas.join(" · ") + " (revísalas con «Revisar dudas»)"
+                              : "Dudas marcadas: ninguna");
         try { d.conditionalTextPreferences.showConditionIndicators = ConditionIndicatorMode.SHOW_INDICATORS; } catch (e) {}
         try { d.viewPreferences.rulerOrigin = origen; } catch (e) {}
         d.save(destino);

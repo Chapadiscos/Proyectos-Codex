@@ -33,7 +33,7 @@ function leerJSON(ruta) {
         o.push("Páginas: " + antes + " → " + d.pages.length + " (las comunes)");
         for (var nombre in datos.variables) {
             var v = d.textVariables.itemByName(nombre);
-            if (!v.isValid || v.variableType != VariableTypes.CUSTOM_TEXT_TYPE) { o.push("⚠ No hay variable de texto «" + nombre + "»"); continue; }
+            if (!v.isValid || v.variableType != VariableTypes.CUSTOM_TEXT_TYPE) { o.push("Aviso: no hay variable de texto «" + nombre + "» en el documento: no se ha puesto"); continue; }
             o.push("Variable «" + nombre + "»: «" + v.variableOptions.contents + "» → «" + datos.variables[nombre] + "»");
             v.variableOptions.contents = datos.variables[nombre];
         }

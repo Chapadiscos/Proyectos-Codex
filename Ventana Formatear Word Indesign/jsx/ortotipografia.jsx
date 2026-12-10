@@ -42,7 +42,7 @@ function procesar(d, reglas, aplicar) {
                     ej.push("      " + pares[i][0].contents.replace(/\r/g, "") + "  ⟂  " + pares[i][1].contents.replace(/\r/g, ""));
                 if (aplicar) { pares[i][0].spaceAfter = 0; pares[i][1].spaceBefore = 0; }
             }
-            if (pares.length) { total += pares.length; lineas.push("   " + rg.nombre + ": " + pares.length + "\n" + ej.join("\n")); }
+            if (pares.length) { total += pares.length; lineas.push((aplicar ? "Cambio: " : "   ") + rg.nombre + ": " + pares.length + "\n" + ej.join("\n")); }
             continue;
         }
         var hs = hallazgos(d, rg, ESTILOS);
@@ -50,7 +50,7 @@ function procesar(d, reglas, aplicar) {
         total += hs.length;
         var ej = [];
         for (var i = 0; i < (DETALLE ? hs.length : Math.min(3, hs.length)); i++) ej.push("      " + contexto(hs[i].t).replace(/\r/g, " "));
-        lineas.push("   " + rg.nombre + ": " + hs.length + "\n" + ej.join("\n"));
+        lineas.push((aplicar ? "Cambio: " : "   ") + rg.nombre + ": " + hs.length + "\n" + ej.join("\n"));
         if (aplicar && rg.estilo) {
             for (var i = 0; i < hs.length; i++) {
                 try { hs[i].t.appliedCharacterStyle = hs[i].ec; }
@@ -87,7 +87,7 @@ function procesar(d, reglas, aplicar) {
     app.findGrepPreferences = NothingEnum.NOTHING;
     app.changeGrepPreferences = NothingEnum.NOTHING;
     return "== " + d.name + ": " + total + (aplicar ? " cambios hechos" : " cambios posibles") + "\n" + lineas.join("\n") +
-        (errores.length ? "\n   ERRORES (" + errores.length + "): " + errores.slice(0, 3).join(" · ") : "");
+        (errores.length ? "\nAviso: " + errores.length + " correcciones no se han podido hacer: " + errores.slice(0, 3).join(" · ") : "");
 }
 
 function principal() {

@@ -246,7 +246,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         nuevo = m_cap.group(0)
         viejo = renumerar_referencias(elementos, nuevo)
         if viejo:
-            print('Figuras y tablas: el Word las numera como capítulo %s; renumeradas como %s.x' % (viejo, nuevo))
+            print('Aviso: figuras y tablas: el Word las numera como capítulo ⟪%s⟫; renumeradas como ⟪%s⟫.x' % (viejo, nuevo))
 
     def numero_nuevo(n):
         return nuevo + n[len(viejo):] if viejo and n.startswith(viejo + '.') else n
@@ -398,7 +398,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             if libres:
                 avisos.append('Archivos de la carpeta sin usar: ' + ', '.join(libres))
         if not archivos:
-            print('⚠ Imagen del Word perdida al convertir el .doc y sin archivo suelto (párrafo %d)' % e.origen)
+            print('Aviso: imagen del Word perdida al convertir el .doc y sin archivo suelto (párrafo %d): no se ha colocado' % e.origen)
             continue
         sueltas.append({
             'archivos': archivos,
@@ -566,7 +566,7 @@ def main():
     print('Word: ' + ' + '.join('%s%s' % (os.path.basename(d), ' (texto)' if k == 0 and len(m['words']) > 1 and not seguidos else '')
                                 for k, d in enumerate(m['words'])))
     if m['convertidos']:
-        print('⚠ Convertido de .doc a .docx con textutil (%s): las imágenes incrustadas y las notas al pie del '
+        print('Aviso: convertido de .doc a .docx con textutil (%s): las imágenes incrustadas y las notas al pie del '
               '.doc pueden perderse; si el autor manda .docx, mejor ese' % ', '.join(os.path.basename(d) for d in m['convertidos']))
     print('Preparado: %s (%d dudas en el texto, %d figuras, %d tablas, %d imágenes sin pie)' % (
         os.path.relpath(ruta, AQUI), m['dudas_en_texto'], len(m['figuras']), len(m['tablas']), len(m['sueltas'])))
