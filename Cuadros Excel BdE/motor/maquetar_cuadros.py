@@ -7317,6 +7317,36 @@ def comprobar(trabajo, ruta_texto):
     return {"trabajo": str(trabajo), **estado, "comprobacion": lineas}
 
 
+def vista_limpia(ruta):
+    """Los EXCEL se guardan siempre con la retícula a la vista y sin color de fondo (petición del usuario,
+    2026-12-10): si el libro se guardó en Excel con la vista de la app («Ocultar retícula», «Fondo»), se repone.
+    Devuelve lo que se ha repuesto."""
+    cambios, hecho = {}, []
+    with zipfile.ZipFile(ruta) as z:
+        for n in z.namelist():
+            if re.fullmatch(r'xl/worksheets/sheet\d+\.xml', n):
+                x = z.read(n).decode("utf-8")
+                x2 = re.sub(r'<picture\b[^>]*/>', "", x)
+                if x2 != x:
+                    cambios[n] = x2.encode("utf-8")
+                    hecho.append("quitado el color de fondo de la hoja")
+            elif re.fullmatch(r'xl/drawings/drawing\d+\.xml', n):
+                d = z.read(n).decode("utf-8")
+
+                def mostrar(m):
+                    a = m.group(0)
+                    if not es_reticula(a):
+                        return a
+                    return re.sub(r'(<xdr:cNvPr\b[^>]*?)\s+hidden="(?:1|true)"', r"\1", a, count=1)
+                d2 = ANCLA.sub(mostrar, d)
+                if d2 != d:
+                    cambios[n] = d2.encode("utf-8")
+                    hecho.append("vuelta a poner a la vista la retícula")
+    if cambios:
+        reescribir_zip(ruta, ruta, cambios)
+    return sorted(set(hecho))
+
+
 def terminar(trabajo):
     """Guarda la copia de trabajo como «… EXCEL.xlsx» junto al original y borra todo lo generado: las dos
     copias de trabajo y la carpeta de pasos. El original del autor no se toca."""
@@ -7343,11 +7373,12 @@ def terminar(trabajo):
         destino = nombre_terminado(origen if origen.name else trabajo, carpeta, traducido=traducida)
     shutil.copyfile(copia_actual(trabajo), destino)
     os.chmod(destino, 0o644)
+    vista = vista_limpia(destino)
     # La huella de los textos del mismo cuadro en el otro idioma, junto al EXCEL (para «Actualizar desde el otro idioma»)
     if estado.get("huella_pareja"):
         ruta_huella(destino).parent.mkdir(exist_ok=True)
         ruta_huella(destino).write_text(json.dumps(estado["huella_pareja"], ensure_ascii=False), encoding="utf-8")
-    return {"terminado": str(destino), "original": str(origen) if origen.name else None,
+    return {"terminado": str(destino), "vista": vista, "original": str(origen) if origen.name else None,
             "modelo_usado": modelo_usado,
             "ancla_original": ancla_reticula_original(Path(modelo_usado) if modelo_usado else origen,
                                                       None if modelo_usado else estado.get("hoja")),

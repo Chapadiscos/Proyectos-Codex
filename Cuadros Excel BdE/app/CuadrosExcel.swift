@@ -108,6 +108,7 @@ struct Respuesta: Decodable {
     let comparado: String?
     let original: String?
     let terminado: String?
+    let vista: [String]?
     let ancla_original: [Int]?
     let original_autor: Bool?
     let encuadre_pt: [Double]?
@@ -589,6 +590,11 @@ final class Taller: ObservableObject {
     /// trabajo (petición del usuario, 2026-12-02). Al guardar como EXCEL se quedan detrás a propósito (2026-11-25)
     var abiertosParaComparar: [URL] = []
     var igualado: Bool { pasos.contains { $0.titulo == "Igual que el modelo" && $0.n <= actual } }
+    /// ¿Igualada ya la traducción (con la encontrada o con otro EXCEL) en la versión elegida?
+    var traducida: Bool { pasos.contains { ($0.titulo == "Traducción igualada" || $0.titulo == "Traducción igualada a otro EXCEL") && $0.n <= actual } }
+    /// Hay el mismo cuadro en el otro idioma: la traducción prevalece sobre el modelo de la misma serie (la mayoría de
+    /// las veces es una traducción; petición del usuario, 2026-12-10)
+    var hayTraduccion: Bool { traduccion != nil }
 
     /// Avisos del paso con ese título en las versiones hasta la elegida (la última vez que se hizo)
     func avisos(de titulo: String) -> [String] {
@@ -1320,6 +1326,22 @@ final class Taller: ObservableObject {
     /// y confirmación.
     func terminar() {
         guard let trabajo, enCurso == nil else { return }
+        // Retícula oculta o fondo de vista puestos: se avisa antes de guardar; los EXCEL se guardan siempre con la
+        // retícula a la vista y sin color de fondo (petición del usuario, 2026-12-10)
+        if reticulaOculta || fondoPuesto {
+            let que = [reticulaOculta ? "la retícula está oculta" : nil, fondoPuesto ? "está puesto el color de fondo (#\(colorFondoVista))" : nil]
+                .compactMap { $0 }.joined(separator: " y ")
+            pregunta = Pregunta(titulo: "Antes de guardar: \(que)",
+                                texto: "Los EXCEL se guardan siempre con la retícula a la vista y sin ningún color de fondo. Se vuelve a poner la retícula y se quita el fondo en Excel, y se sigue con «Guardar como EXCEL».",
+                                boton: "Reponer y seguir") {
+                Task {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    await self.reponerVista(trabajo)
+                    self.terminar()
+                }
+            }
+            return
+        }
         Task {
             await self.reponerVista(trabajo)
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
@@ -1363,8 +1385,20 @@ final class Taller: ObservableObject {
     """
 
     private func confirmarTerminar(_ trabajo: URL) {
+        // Con traducción y sin igualar: se pregunta antes; prevalece sobre el modelo (petición del usuario, 2026-12-10)
+        if let t = traduccion, !traducida, !igualado {
+            pregunta = Pregunta(titulo: "Falta «Igualar traducción»",
+                                texto: "Este cuadro está en el otro idioma («\(t)») y no se ha igualado la traducción. Si guardas así, puede no quedar igual que el cuadro del otro idioma.",
+                                boton: "Guardar sin igualar") {
+                Task {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    self.confirmarSinModelo(trabajo)
+                }
+            }
+            return
+        }
         // Con modelo y sin igualar: se pregunta antes (petición del usuario, 2026-11-24)
-        if let m = modelo, !igualado {
+        if let m = modelo, !igualado, !traducida {
             pregunta = Pregunta(titulo: "Falta «Igualar al modelo»",
                                 texto: "Este cuadro tiene modelo («\(m)») y no se ha igualado. Si guardas así, puede no quedar igual que el mismo cuadro de los otros países.",
                                 boton: "Guardar sin igualar") {
@@ -1389,6 +1423,9 @@ final class Taller: ObservableObject {
                           let hecho = r.terminado else { return false }
                     let url = URL(fileURLWithPath: hecho)
                     self.anotar(id, "Guardado: \(url.lastPathComponent)")
+                    if let v = r.vista, !v.isEmpty {
+                        self.anotar(id, "⚠ El libro estaba guardado con la vista de la app: " + v.joined(separator: " y ") + " en el EXCEL (siempre con la retícula a la vista y sin color de fondo)")
+                    }
                     // Fuera de Excel también lo abierto para comparar: el original del autor y, en las traducciones,
                     // el EXCEL del otro idioma (sin guardar: no se tocan). Ya no se abre el resultado: los libros se
                     // superponen al comparar, al terminar el paso 4, como en Gráficos (petición del usuario, 2026-12-09)
@@ -2435,7 +2472,8 @@ struct TarjetaMaquetar: View {
             let fondosListos = taller.pasos.contains { $0.titulo == "Líneas y fondos" && $0.n <= taller.actual }
             let igualado = taller.igualado
             // Con modelo y sin igualar: resaltada, con el nombre del modelo y una marca de aviso
-            let pendiente = taller.modelo != nil && !igualado
+            // (con traducción, la que queda pendiente es la traducción: prevalece sobre el modelo, 2026-12-10)
+            let pendiente = taller.modelo != nil && !igualado && !taller.hayTraduccion
             Accion(icono: herramientaModelo.icono, titulo: herramientaModelo.titulo + (pendiente ? " · hay modelo" : ""),
                    detalle: pendiente ? "Este cuadro tiene modelo: «\(taller.modelo ?? "")». Iguálalo después de «Líneas y fondos» y antes de guardar: copia sus anchos, altos y formatos, con tus retoques a mano"
                                       : (taller.modelo == nil ? "Sin modelo encontrado para este cuadro: al pulsar, lo eliges tú (por ejemplo, uno retocado fuera de la app o guardado con otro nombre). " : "") + herramientaModelo.detalle,
@@ -2447,9 +2485,11 @@ struct TarjetaMaquetar: View {
             // Traducción del autor: sin pasos (petición del usuario, 2026-11-25; sustituye a «Actualizar desde el otro idioma»)
             let traducida = taller.pasos.contains { $0.titulo == "Traducción igualada" && $0.n <= taller.actual }
             let traducidaOtro = taller.pasos.contains { $0.titulo == "Traducción igualada a otro EXCEL" && $0.n <= taller.actual }
-            Accion(icono: herramientaTraduccion.icono, titulo: "Igualar traducción con otro EXCEL…" + (taller.traduccion != nil && !traducida && !traducidaOtro ? " · hay traducción" : ""),
+            let traduccionPendiente = taller.hayTraduccion && !traducida && !traducidaOtro && !igualado
+            Accion(icono: herramientaTraduccion.icono, titulo: "Igualar traducción con otro EXCEL…" + (traduccionPendiente ? " · hay traducción" : ""),
                    detalle: (taller.traduccion.map { "En el otro idioma: «\($0)» (te pregunta si igualar con él o elegir otro). " } ?? "No encuentro el mismo cuadro en el otro idioma: al pulsar, lo eliges tú. ") + herramientaTraduccion.detalle,
-                   color: colorApp, principal: false, marca: traducida || traducidaOtro ? "checkmark.circle.fill" : nil,
+                   color: traduccionPendiente ? .orange : colorApp, principal: traduccionPendiente,
+                   marca: traducida || traducidaOtro ? "checkmark.circle.fill" : traduccionPendiente ? "exclamationmark.circle.fill" : nil,
                    avisos: taller.avisos(de: traducidaOtro ? "Traducción igualada a otro EXCEL" : "Traducción igualada").count,
                    verAvisos: { if let v = taller.version(de: traducidaOtro ? "Traducción igualada a otro EXCEL" : "Traducción igualada") { taller.ir(v) } }) { taller.igualarTraduccion() }
                 .disabled(taller.trabajo == nil || taller.publicacionActual == nil || taller.enCurso != nil)

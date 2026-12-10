@@ -792,3 +792,11 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
     propuestas).
   - «NOTA 61: …» (llamada del autor a una nota al pie del texto, 3_C1) no es el rótulo «NOTA:»: queda tal cual, en
     párrafo aparte.
+- App, «Guardar como EXCEL» (2026-12-10, usuario): con la retícula oculta o el color de fondo de la vista puestos,
+  avisa antes de guardar («Reponer y seguir»): los EXCEL se guardan siempre con la retícula a la vista y sin color de
+  fondo. Además, el motor lo repone en el EXCEL guardado si el libro se guardó así en Excel (⌘S): quita la imagen de
+  fondo de la hoja y quita «oculta» a la retícula (`vista_limpia`), y la app lo anota.
+- App, traducción antes que modelo (2026-12-10, usuario): si el motor encuentra el mismo cuadro en el otro idioma,
+  lo pendiente es «Igualar traducción» (resaltado en naranja, «· hay traducción») y no «Igualar al modelo»; al
+  guardar sin igualar, pregunta por la traducción. El modelo de la misma serie solo queda pendiente si no hay
+  traducción.
