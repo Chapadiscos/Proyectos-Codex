@@ -199,7 +199,9 @@ tablas hechas en celdas, con la pastilla, «Cuadro N», el título, las unidades
      en las columnas de datos (si solo la primera columna ocupa varias líneas, al centro, como el 1.5).
    - **Formato de número sin relleno** (2026-11-17, publicado del 3.1): el relleno de los lados del formato del autor
      («0.00_m_m_m», «#,##0\ _€», «@_m_m_n») descentra las cifras; se quita («0.00», «#,##0», «@»). Los formatos de
-     contabilidad («_-* …») se dejan.
+     contabilidad («_-* …») se dejan. Excepción, las cifras con «%»: llevan «_n_i» delante («0.0%» → «_n_i0.0%»), el
+     hueco de lo que mide el «%», para que la cifra quede centrada y el «%» sobresalga (regla del usuario, 2026-12-10;
+     así venían ya en el Memoria 3.2_C1 del autor). El «%» se queda en las cifras aunque las unidades digan «%».
    - **Salto de línea del autor en la cabecera** (publicado del 3.1): si el texto cabe en una línea, se quita
      («Peso VAB⏎2023» → «Peso VAB 2023») y se avisa; el de antes de un paréntesis se queda (publicado del 1.5).
    - **Sitio del cuadro** (decisión del usuario, 2026-11-17): las unidades, justo bajo la pastilla (0,3 mm); la

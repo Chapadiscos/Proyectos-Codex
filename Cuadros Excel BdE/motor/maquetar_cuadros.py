@@ -2068,7 +2068,7 @@ class Estilos:
         clave = ("c", i)
         if clave in self.cache:
             return self.cache[clave]
-        base = sin_relleno_codigo(formato_numero(self, i))
+        base = ";".join(con_hueco_porcentaje(sec) for sec in sin_relleno_codigo(formato_numero(self, i)).split(";"))
         nf = self.id_formato(base)
         xf = self.xf(i)
         apertura = re.match(r'<xf\b[^>]*?(/?)>', xf)
@@ -2211,7 +2211,8 @@ class Estilos:
         codigo = formato_numero(self, i)
         if "*" in codigo:
             return None   # contabilidad («_-* #,##0…»): el relleno es parte del formato
-        nuevo = ";".join(re.sub(r'(?:_.|\\ )+$', "", re.sub(r'^(?:_.)+', "", sec)) for sec in codigo.split(";"))
+        nuevo = ";".join(con_hueco_porcentaje(re.sub(r'(?:_.|\\ )+$', "", re.sub(r'^(?:_.)+', "", sec)))
+                         for sec in codigo.split(";"))
         if nuevo == codigo:
             return None
         internos = {v: k for k, v in FORMATOS_INTERNOS.items()}
@@ -2406,6 +2407,21 @@ def digito_maximo(estilos_xml):
 FORMATOS_INTERNOS = {0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00",
                      37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)"}
 COLUMNA_ESTRECHA = 3          # columnas de menos de este ancho (en caracteres): separaciones del autor
+
+
+HUECO_PORCENTAJE = "_n_i"
+
+
+def con_hueco_porcentaje(seccion):
+    """Una sección de cifras con «%» lleva «_n_i» delante (el hueco de una «n» y una «i», lo que mide el «%»): la
+    cifra queda centrada en la columna y el «%» sobresale a la derecha, como en los publicados (regla del usuario,
+    2026-12-10: «se pone _n_i delante de la cifra para que quede centrada»)."""
+    limpia = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", seccion)
+    if "%" in limpia and re.search(r'[0#?]', limpia) and "@" not in limpia and "*" not in limpia \
+            and HUECO_PORCENTAJE not in seccion:
+        cabeza = re.match(r'(?:\[[^\]]*\])*', seccion).group(0)   # (color y condición, al principio)
+        return cabeza + HUECO_PORCENTAJE + seccion[len(cabeza):]
+    return seccion
 
 
 def sin_relleno_codigo(codigo):
