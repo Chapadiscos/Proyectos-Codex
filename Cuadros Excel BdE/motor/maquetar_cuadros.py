@@ -5065,6 +5065,8 @@ def pub_cabecera(pub, estado):
     pub = {**pub, "_recuadro": True}
     if pub.get("cabecera_recuadro"):
         pub["colores_cabecera"] = dict(zip(("matiz1", "matiz2", "matiz3", "solido"), pub["cabecera_recuadro"]))
+    # (en los recuadros, la esquina vacía de una cabecera de una fila va sin color: publicados de LATAM 1_C1 y 1_C3)
+    pub.pop("esquina_una_fila", None)
     return pub
 
 

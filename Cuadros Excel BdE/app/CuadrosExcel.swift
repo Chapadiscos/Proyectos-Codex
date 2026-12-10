@@ -1847,6 +1847,15 @@ final class Taller: ObservableObject {
         return (p.fondo_recuadro ?? pastillaDe(p.color)).uppercased()
     }
 
+    /// El color con el que se ve el fondo en Excel: el de la página, salvo si es casi blanco (LATAM, #F9F8F9), que no
+    /// deja distinguir las celdas transparentes de las blancas: entonces un gris claro (petición del usuario, 2026-12-10)
+    var colorFondoVista: String {
+        let hex = colorFondo
+        guard let v = UInt32(hex, radix: 16) else { return hex }
+        let canales = [(v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]
+        return canales.allSatisfy { $0 >= 0xF0 } ? "D9D9D9" : hex
+    }
+
     private static let guionVista = """
     on run argv
         tell application "Microsoft Excel"
@@ -1928,7 +1937,8 @@ final class Taller: ObservableObject {
 
     func alternarFondo() {
         let poner = !fondoPuesto
-        let hex = colorFondo
+        let hex = colorFondoVista
+        let casiBlanco = hex != colorFondo
         tarea(poner ? "Fondo de la publicación" : "Quitar el fondo") { id in
             var png = ""
             if poner {
@@ -1941,7 +1951,9 @@ final class Taller: ObservableObject {
             let r = await self.vistaExcel(id, poner ? "fondo_poner" : "fondo_quitar", png)
             guard r == "ok" else { return false }
             self.fondoPuesto = poner
-            self.anotar(id, poner ? "Fondo #\(hex) detrás de las celdas, solo para verlo: las celdas transparentes lo dejan ver, como el fondo del recuadro en la página; las que tienen relleno lo tapan. No guardes el libro (⌘S) así; «Quitar fondo» o cambiar de versión lo quita."
+            self.anotar(id, poner ? "Fondo #\(hex) detrás de las celdas, solo para verlo: las celdas transparentes lo dejan ver, como el fondo del recuadro en la página; las que tienen relleno lo tapan."
+                                  + (casiBlanco ? " (El de la página, #\(self.colorFondo), es casi blanco: se enseña en gris para distinguir las celdas transparentes de las blancas.)" : "")
+                                  + " No guardes el libro (⌘S) así; «Quitar fondo» o cambiar de versión lo quita."
                                   : "Fondo quitado.")
             return true
         }
