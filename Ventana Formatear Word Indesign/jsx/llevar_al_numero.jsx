@@ -83,7 +83,14 @@ function tituloEn(p, nombre) {
 
 function historiaPrincipal(p) {
     for (var j = 0; j < p.textFrames.length; j++)
-        if (p.textFrames[j].nextTextFrame || p.textFrames[j].previousTextFrame) return p.textFrames[j].parentStory;
+        if (!p.textFrames[j].label && (p.textFrames[j].nextTextFrame || p.textFrames[j].previousTextFrame)) return p.textFrames[j].parentStory;
+    return null;
+}
+
+// La de la primera página que la tenga (en una Monografía con la cabecera larga, el texto
+// empieza en la página 2: la portadilla solo lleva la tabla)
+function historiaDesde(paginas, desde, hasta) {
+    for (var i = desde; i < hasta; i++) { var h = historiaPrincipal(paginas[i]); if (h) return h; }
     return null;
 }
 
@@ -243,13 +250,14 @@ function diferenciasDeEstilos(n, g) {
                 for (var i = desdeS; i < n.spreads.length; i++) try { n.spreads[i].allowPageShuffle = true; } catch (e) {}
 
                 // Columnas otra vez enlazadas
-                var gh = historiaPrincipal(g.pages[0]), alto = 0;
+                var gh = historiaDesde(g.pages, 0, g.pages.length), alto = 0;
                 if (gh) { var b0 = gh.textContainers[0].geometricBounds; alto = (b0[2] - b0[0]) * 0.5; }
                 var cols = [];
                 for (var i = 0; i < nuevas.length; i++) {
                     var c = [];
                     for (var j = 0; j < nuevas[i].textFrames.length; j++) {
                         var f = nuevas[i].textFrames[j], b = f.geometricBounds;
+                        if (f.label) continue;                    // portadilla, cornisa, filiación…
                         if (b[2] - b[0] >= alto) c.push(f);      // las columnas: marcos altos
                     }
                     c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
@@ -300,7 +308,7 @@ function diferenciasDeEstilos(n, g) {
             try { g.viewPreferences.rulerOrigin = origenG; } catch (e) {}
         }
 
-        var h = historiaPrincipal(n.pages[desde]), gh2 = historiaPrincipal(g.pages[0]);
+        var h = historiaDesde(n.pages, desde, desde + g.pages.length), gh2 = historiaDesde(g.pages, 0, g.pages.length);
         var igual = h && gh2 && String(h.contents) == String(gh2.contents);
         o.push("Hecho: «" + nombres[clave] + "» va de la «" + n.pages[desde].name + "» a la «" + n.pages[desde + g.pages.length - 1].name +
                "»; el número, de la «" + n.pages[0].name + "» a la «" + n.pages[n.pages.length - 1].name + "».");

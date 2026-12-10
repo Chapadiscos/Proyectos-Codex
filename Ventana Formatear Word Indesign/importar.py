@@ -30,8 +30,8 @@ import zipfile
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
-from formatear.docx import Documento          # noqa: E402
-from formatear.clasificar import clasificar, renumerar_referencias    # noqa: E402
+from formatear.docx import Documento, Trozo   # noqa: E402
+from formatear.clasificar import Elemento, clasificar, renumerar_referencias    # noqa: E402
 from formatear import figuras, icml, publicacion    # noqa: E402
 
 
@@ -48,7 +48,8 @@ def leer_words(docxs, conf):
                     capitulo_a_titulo=r.get('capitulo_a_titulo', False),
                     ladillos_sin_numero=r.get('ladillos_sin_numero', False),
                     casos_por_columnas=r.get('casos_por_columnas', False),
-                    casos_por_figuras=r.get('casos_por_figuras', False))
+                    casos_por_figuras=r.get('casos_por_figuras', False),
+                    pies_video=r.get('pies_video', False))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
     leidos = []
@@ -175,6 +176,37 @@ def apartar_anterior(ruta):
     print('El documento anterior con ese nombre está en la Papelera: %s' % os.path.basename(ruta))
 
 
+# Papeles de la cabecera del artículo que van a la tabla de la portadilla ([portadilla] tabla)
+CABECERA = ('titulo', 'titulo_ing', 'autores', 'centro', 'comunicacion', 'titulo_resumen', 'resumen',
+            'abstract', 'palabras_clave', 'palabras_clave_en')
+PARTICULAS = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'da', 'do', 'dos', 'das', 'van', 'von', 'di', 'el'}
+
+
+def abreviar_autores(e):
+    """Autores de la cornisa, como en la revista: «José Alberto Reche Sainz¹, Federico G. Velez⁵»
+    → «J. A. Reche Sainz, F. G. Velez». Nombres de pila = las palabras de delante (las iniciales
+    siempre) mientras queden más de dos apellidos posibles; las partículas («de Molina») van con
+    el apellido."""
+    texto = ''.join(t.texto for t in e.trozos if t.pos != 'sup')
+    res = []
+    for nombre in re.split(r'\s*,\s*|\s+y\s+|\s*;\s*', texto.strip().rstrip('.')):
+        pal = nombre.split()
+        if not pal:
+            continue
+        pila = [pal[0]]
+        k = 1
+        while k < len(pal) - 1:
+            resto = [p for p in pal[k:] if p.lower() not in PARTICULAS]
+            if re.fullmatch(r'[A-ZÁÉÍÓÚÑ]\.(?:-?[A-ZÁÉÍÓÚÑ]\.)?', pal[k]) or len(resto) > 2:
+                pila.append(pal[k])
+                k += 1
+            else:
+                break
+        iniciales = ' '.join(p if p.endswith('.') else '-'.join(x[0] + '.' for x in p.split('-')) for p in pila)
+        res.append(iniciales + ' ' + ' '.join(pal[k:]))
+    return ', '.join(res)
+
+
 def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     """carpeta_indd: dónde van el documento y sus imágenes (Enlaces) si no es destino_dir (el
     ICML y el manifiesto se quedan siempre en destino_dir)."""
@@ -257,6 +289,26 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         if empate:
             aviso += '; había otros con la misma coincidencia'
         return [os.path.join(carpeta, a) for a in archivos], [aviso]
+    # [portadilla] tabla = true (Acta Estrabológica): la cabecera del artículo (sección, títulos,
+    # autores, resumen…) no va al principio del texto sino en la tabla de la portadilla de la
+    # maqueta; las filiaciones numeradas, en el pie de la portadilla; y la cornisa, con los autores
+    # abreviados y el título.
+    portadilla = None
+    if conf.get('portadilla', {}).get('tabla'):
+        cab = [e for e in elementos if e.papel in CABECERA]
+        fil = [e for e in elementos if e.papel == 'filiacion']
+        if cab:
+            elementos = [e for e in elementos if e.papel not in CABECERA and e.papel != 'filiacion']
+            nombre_sec = conf['portadilla'].get('seccion') or conf.get('nombre', '')
+            sec = [Elemento('seccion_portadilla', [Trozo(nombre_sec)])] if nombre_sec else []
+            tit = next((e for e in cab if e.papel == 'titulo'), None)
+            aut = next((e for e in cab if e.papel == 'autores'), None)
+            portadilla = {
+                'icml': escribir('portadilla.icml', gen.historia(sec + cab)),
+                'filiacion': escribir('filiacion.icml', gen.historia(fil)) if fil else '',
+                'cornisa': {'autores': abreviar_autores(aut) if aut else '',
+                            'titulo': tit.texto.strip() if tit else ''},
+            }
     historia = escribir('historia.icml', gen.historia(elementos))
 
     cap = next((e for e in elementos if e.papel == 'capitulo'), None)
@@ -399,6 +451,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'convertidos': list(convertidos.values()),
         'seccion': conf.get('seccion', ''),     # sección de la publicación ([secciones.<clave>])
     }
+    if portadilla:
+        manifiesto['portadilla'] = portadilla
     # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
     panel = conf.get('comentarios', {}).get('panelistas')
     if panel:

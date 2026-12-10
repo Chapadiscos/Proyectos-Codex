@@ -61,6 +61,7 @@ bibliografia        = "Bibliografia"
 titulo_tabla        = "Tablas/Titulo Tabla"
 pie_tabla           = "Tablas/Pie Tabla"
 pie_figura          = "Pie figura"
+seccion_portadilla  = "Portadilla/Seccion"     # nombre de la sección, arriba en la tabla de la portadilla
 celda_cabecera      = "Tablas/Cabecera celda"
 celda               = "Tablas/Texto tabla (Izda)"
 
@@ -112,6 +113,41 @@ pegar_a_vinetas     = true
 
 
 # ---- Secciones ---------------------------------------------------------------
+
+# Monografía breve: un artículo con su portadilla (tabla de una celda arriba de la primera
+# página: sección, títulos, autores, centro, resumen y abstract) y el texto a dos columnas.
+# Maqueta: págs. 6 (A-Portadilla) y 7 (B-Interior) del 2026 N.1; la cornisa (autores y título del
+# artículo) va en las maestras.
+[secciones.monografia]
+nombre  = "Monografía breve"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.monografia.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"     # «Palabras clave: …»
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"      # «Keywords: …»
+filiacion           = "Portadilla/Filiacion Pie"             # filiaciones numeradas: al pie de la portadilla
+
+titulo_ideas        = "Ladillos/Ladillo 1"                   # «Puntos clave» (recuadro del Word)
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+# La cabecera va en la tabla de la portadilla (marco «portadilla» de la maqueta), las filiaciones
+# numeradas en el marco «filiacion» y la cornisa (marcos «cornisa»: autores abreviados y título)
+[secciones.monografia.portadilla]
+tabla   = true
+seccion = "Monografía Breve"     # así va en la portadilla de la revista
+
+[secciones.monografia.reglas]
+cabecera            = "articulo"
+ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2 (el texto del autor va a veces en «Título 1»)
+pies_video          = true       # «Vídeo 1. …»: pie de vídeo (en papel, fotograma o QR: duda)
+quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas voladas («Laura Soldevila¹˒²»)
+negritas_con_vineta = "auto"
+
 
 # Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
 # comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la

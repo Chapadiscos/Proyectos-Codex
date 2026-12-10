@@ -10,6 +10,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+MC = '{http://schemas.openxmlformats.org/markup-compatibility/2006}'
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -194,6 +195,12 @@ class Documento:
                     ppr = el.find(W + 'pPr')
                     if ppr is not None and ppr.find(W + 'sectPr') is not None:
                         self._cerrar_seccion(ppr.find(W + 'sectPr'))
+                # Cuadros de texto anclados en el párrafo («Puntos clave»): su texto va detrás.
+                # Word guarda cada uno dos veces (la versión VML de reserva, en mc:Fallback).
+                reserva = {id(x) for fb in el.iter(MC + 'Fallback') for x in fb.iter(W + 'txbxContent')}
+                for caja in el.iter(W + 'txbxContent'):
+                    if id(caja) not in reserva:
+                        self._recorrer(caja, rels, 'cuadro de texto')
             elif el.tag == W + 'tbl':
                 filas, combinadas = [], []
                 for tr in el.findall(W + 'tr'):

@@ -52,9 +52,40 @@ function primerMarco(pagina) {
     var mejor = null;
     for (var i = 0; i < pagina.textFrames.length; i++) {
         var f = pagina.textFrames[i];
+        if (f.label) continue;          // marcos con nombre de la maqueta: portadilla, cornisa…
         if (!f.previousTextFrame && (f.nextTextFrame || !mejor)) mejor = f;
     }
     return mejor;
+}
+
+// Marcos de la maqueta con nombre (etiqueta de script): «portadilla», «filiacion», «cornisa»
+function marcosCon(contenedor, etiqueta) {
+    var r = [], fs = contenedor.textFrames.everyItem().getElements();
+    for (var i = 0; i < fs.length; i++) if (fs[i].label == etiqueta) r.push(fs[i]);
+    return r;
+}
+
+// Texto de un ICML dentro de una celda (la de la tabla de la portadilla): se coloca en un marco
+// provisional y se pasa a la celda, que queda solo con él.
+function icmlEnCelda(d, pagina, celda, ruta) {
+    var tmp = pagina.textFrames.add({ geometricBounds: [0, -300, 400, -100] });
+    var st = colocarICML(tmp, ruta);
+    celda.contents = "";
+    st.texts[0].duplicate(LocationOptions.AT_BEGINNING, celda.insertionPoints[0]);
+    tmp.remove();
+    // sin el retorno del final
+    var c = celda.characters;
+    while (c.length && /^[\r\n]$/.test(c[c.length - 1].contents)) c[c.length - 1].remove();
+}
+
+// Cornisa del artículo: 1.er párrafo los autores abreviados, 2.º el título (se conserva el formato)
+function rellenarCornisa(marco, lineas) {
+    var ps = marco.paragraphs;
+    for (var i = 0; i < lineas.length && i < ps.length; i++) {
+        var p = ps[i], tx = String(p.contents), fin = tx.length - (/\r$/.test(tx) ? 1 : 0);
+        if (fin > 0) p.characters.itemByRange(0, fin - 1).contents = lineas[i];
+        else p.insertionPoints[0].contents = lineas[i];
+    }
 }
 
 function importar(m) {
@@ -89,12 +120,62 @@ function importar(m) {
         d.sections[0].continueNumbering = true;
         var p1 = d.pages[0];
 
+        // ---- portadilla del artículo (Acta Estrabológica) ------------------------
+        // La cabecera (sección, títulos, autores, resumen…) en la tabla del marco «portadilla»;
+        // las filiaciones en el marco «filiacion» (abajo); las columnas de la página, entre los dos.
+        // La cornisa («cornisa»: autores abreviados y título), en todas las páginas.
+        if (m.portadilla) {
+            var marcoP = marcosCon(p1, "portadilla")[0], marcoF = marcosCon(p1, "filiacion")[0];
+            // Por su id (getElements): las referencias por posición cambian al colocar texto
+            var colsP = [], todos = p1.textFrames.everyItem().getElements();
+            for (var i = 0; i < todos.length; i++) if (!todos[i].label) colsP.push(todos[i]);
+            var abajo = null, arriba = colsP.length ? colsP[0].geometricBounds[2] : 0;
+            if (marcoP && marcoP.parentStory.tables.length) {
+                icmlEnCelda(d, p1, marcoP.parentStory.tables[0].cells[0], m.portadilla.icml);
+                marcoP.recompose();
+                abajo = marcoP.geometricBounds[2] + 10;
+                res.push("Portadilla: cabecera del artículo en la tabla");
+                if (marcoP.overflows || marcoP.parentStory.tables[0].cells[0].overflows)
+                    res.push("⚠ Portadilla: la cabecera no cabe en la página (sobra texto en la tabla): ajústala a mano");
+            } else res.push("Portadilla: no encuentro en la maqueta el marco «portadilla» con su tabla");
+            if (marcoF && m.portadilla.filiacion) {
+                colocarICML(marcoF, m.portadilla.filiacion);
+                marcoF.recompose();
+                arriba = marcoF.geometricBounds[0] - 5;
+                res.push("Filiaciones: al pie de la portadilla");
+            } else if (marcoF) marcoF.remove();
+            if (abajo !== null && marcoF && marcoF.isValid && marcoP.geometricBounds[2] > marcoF.geometricBounds[0])
+                res.push("⚠ Portadilla: la cabecera es tan larga que se monta sobre las filiaciones: ajústala a mano");
+            if (abajo !== null && arriba - abajo < 30) {
+                // Sin sitio para el texto debajo de la cabecera: empieza en la página 2
+                for (var i = 0; i < colsP.length; i++) colsP[i].remove();
+                colsP = [];
+                res.push("⚠ Portadilla: la cabecera ocupa casi toda la página; el texto empieza en la página 2 (ajústalo a mano)");
+            }
+            for (var i = 0; i < colsP.length; i++) {
+                var g = colsP[i].geometricBounds;
+                colsP[i].geometricBounds = [abajo !== null ? abajo : g[0], g[1], arriba, g[3]];
+            }
+            var lineas = [m.portadilla.cornisa.autores, m.portadilla.cornisa.titulo];
+            for (var pg = 0; pg < d.pages.length; pg++) {
+                var cs = marcosCon(d.pages[pg], "cornisa");
+                for (var i = 0; i < cs.length; i++) rellenarCornisa(cs[i], lineas);
+            }
+            var c0 = marcosCon(p1, "cornisa")[0];
+            if (c0 && (c0.overflows || c0.lines.length > 2))
+                res.push("⚠ Cornisa: los autores y el título no caben en dos líneas: acórtala a mano en la primera y cópiala");
+        }
+
         // ---- texto -------------------------------------------------------------
         var plantilla = [];          // columnas de la página de interior, relativas a la página
         var estilosCol = [];         // y su estilo de objeto («Justificar vertical» en Acta)
         var pInt = d.pages[1], bi = pInt.bounds;
         var cols = [];
-        for (var i = 0; i < pInt.textFrames.length; i++) cols.push(pInt.textFrames[i]);
+        var fijos = [];              // marcos con nombre de la página de interior (la cornisa): se copian
+        for (var i = 0; i < pInt.textFrames.length; i++) {
+            if (pInt.textFrames[i].label) { fijos.push(pInt.textFrames[i]); continue; }
+            cols.push(pInt.textFrames[i]);
+        }
         cols.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
         for (var i = 0; i < cols.length; i++) {
             var g = cols[i].geometricBounds;
@@ -103,13 +184,17 @@ function importar(m) {
         }
         var maestra = pInt.appliedMaster;
 
-        var primero = primerMarco(p1);
+        var primero = primerMarco(p1) || primerMarco(d.pages[1]);
         var historia = colocarICML(primero, m.historia);
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         var vueltas = 0;
         while (ultimo.overflows && vueltas < 300) {
             var np = d.pages.add(LocationOptions.AT_END, { appliedMaster: maestra });
             var bn = np.bounds;
+            for (var c = 0; c < fijos.length; c++) {
+                var fg = fijos[c].geometricBounds, dup = fijos[c].duplicate(np);
+                dup.geometricBounds = [fg[0] - bi[0] + bn[0], fg[1] - bi[1] + bn[1], fg[2] - bi[0] + bn[0], fg[3] - bi[1] + bn[1]];
+            }
             for (var c = 0; c < plantilla.length; c++) {
                 var t = plantilla[c];
                 var nf = np.textFrames.add({ geometricBounds: [bn[0] + t[0], bn[1] + t[1], bn[0] + t[2], bn[1] + t[3]] });
@@ -122,7 +207,7 @@ function importar(m) {
         // Páginas sobrantes al final (si el texto ocupa menos que la maqueta).
         for (var i = d.pages.length - 1; i > 1; i--) {
             var pg = d.pages[i], usada = false;
-            for (var j = 0; j < pg.textFrames.length; j++) if (pg.textFrames[j].characters.length) usada = true;
+            for (var j = 0; j < pg.textFrames.length; j++) if (!pg.textFrames[j].label && pg.textFrames[j].characters.length) usada = true;
             if (usada) break;
             pg.remove();
         }

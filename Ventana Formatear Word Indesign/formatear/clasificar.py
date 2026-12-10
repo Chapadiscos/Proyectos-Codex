@@ -10,7 +10,7 @@ RE_CAPITULO = re.compile(r'^\s*Cap[ií]tulo\s+(\d+)\s*[.:\-–]?\s*(.*)$', re.I 
 RE_AUTORES = re.compile(r'^\s*Autor(?:es|as|a)?\s*:\s*', re.I)
 # También con el número del ladillo escrito delante: «5. BIBLIOGRAFÍA»
 RE_BIBLIO = re.compile(r'^\s*(?:\d+(?:\.\d+)*\.?\s+)?(bibliograf[ií]a(\s+recomendada|\s+de\s+consulta)?|referencias?(\s+bibliogr[aá]ficas?)?)\s*\.?\s*:?\s*$', re.I)
-RE_IDEAS = re.compile(r'^\s*ideas\s+b[aá]sicas', re.I)
+RE_IDEAS = re.compile(r'^\s*(ideas\s+b[aá]sicas|ideas\s+clave|puntos\s+clave|key\s+points)', re.I)
 RE_MATERIAL = re.compile(r'^\s*((leyendas?|pies?)(\s+de\s+(las\s+)?(figuras?|im[aá]genes))?|figuras(\s+y\s+tablas)?|tablas(\s+y\s+figuras)?)\s*\.?\s*:?\s*$', re.I)
 RE_FIGURA = re.compile(r'^\s*Fig(?:ura|s)?\.?\s*(\d+(?:\.\d+)*)\s*([A-Za-z])?\b', re.I)   # «Figura 3», «Figura 16.10A»
 RE_ETIQUETAS = re.compile(r'^\s*(Fig(?:ura)?\.?\s*\d+(?:\.\d+)*\s*[A-Za-z]?\s*)+$', re.I)
@@ -130,7 +130,7 @@ def _expandir_figuras(bloques):
 def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas=False,
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
-               casos_por_figuras=False, comentarista=''):
+               casos_por_figuras=False, comentarista='', pies_video=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -149,7 +149,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     casos_por_columnas: en un Word con secciones de dos columnas (el texto), lo que va a una
     columna con título propio, imagen y texto es un caso clínico (titulo_caso, texto_caso).
     casos_por_figuras: si cada figura numerada lleva detrás un solo párrafo que la describe
-    (capítulo-atlas), cada figura con su descripción es un caso clínico."""
+    (capítulo-atlas), cada figura con su descripción es un caso clínico.
+    pies_video: «Vídeo 1. …» es el pie de un vídeo (estilo del pie de figura, con duda)."""
     elementos = []
     zona = 'texto'          # 'texto' | 'ideas' | 'bibliografia' | 'material'
     bloques = _expandir_figuras(doc.bloques)
@@ -203,6 +204,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
             if b is titulo_word and not n_linea:
                 el.datos['titulo_word'] = True
             el.datos['nivel_titulo'] = rango_titulos.get(_nivel_titulo(b.estilo_word), 0)
+            el.datos['estilo_word'] = b.estilo_word
             _papel(el, b, texto, zona, hubo_capitulo, siguiente_es_tabla(k), elementos, ladillos_mayusculas)
             if el.papel == 'capitulo':
                 hubo_capitulo = True
@@ -235,6 +237,9 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     if casos_por_figuras:
         _casos_por_figuras(elementos)
     _pies_sin_rotulo(elementos)
+    _pies_continuados(elementos)
+    if pies_video:
+        _pies_video(elementos)
     _titulos_bajo_tabla(elementos)
     _tabla_sin_numero_de_capitulo(elementos)
     _saltos_sobrantes(elementos)
@@ -432,6 +437,44 @@ def _titulo_capitulo(elementos):
 
 
 RE_PIE_SERIE = re.compile(r'^\s*Fig(?:ura)?\.?\s*(\d+(?:\.\d+)*)\s*[A-Za-z]?\s*[.:\-–]\s*\S')
+
+
+# Párrafo corto que sigue explicando la figura de antes: «Izquierda: …», «Derecha: …», «(A) …»
+RE_CONTINUA_PIE = re.compile(r'^\s*(izquierda|derecha|arriba|abajo|superior|inferior|centro|\(?[A-H]\))\s*[:.)\-–]', re.I)
+RE_VIDEO = re.compile(r'^\s*v[ií]deo\s+(\d+)\s*[.:\-–]?\s*', re.I)
+
+
+def _pies_continuados(elementos):
+    """«Figura 9. …» y debajo «Izquierda: …» y «Derecha: …» en párrafos aparte: son del pie."""
+    for k in range(1, len(elementos)):
+        e, a = elementos[k], elementos[k - 1]
+        if e.papel == 'texto' and len(e.texto) < 300 and RE_CONTINUA_PIE.match(e.texto) and a.papel == 'pie_figura':
+            e.papel = 'pie_figura'
+            e.notas.append('sigue el pie de la figura de antes')
+
+
+def _pies_video(elementos):
+    """«Vídeo 1» (y el texto que lo describe en el párrafo siguiente) o «Vídeo 2. Motilidad…»:
+    pie de un vídeo, en el texto con el estilo del pie de figura. El vídeo no se puede imprimir:
+    va con un fotograma o un código QR, a decidir."""
+    k = 0
+    while k < len(elementos):
+        e = elementos[k]
+        m = RE_VIDEO.match(e.texto) if e.papel in ('texto', 'pie_figura') else None
+        if not m or len(e.texto) > 600:
+            k += 1
+            continue
+        if m.end() >= len(e.texto.rstrip()) and k + 1 < len(elementos) and elementos[k + 1].papel == 'texto':
+            sig = elementos.pop(k + 1)
+            base = e.trozos[-1]
+            e.trozos = [replace(x, b=True) for x in limpiar_bordes(e.trozos)[0]]
+            e.trozos += [replace(base, texto='. ', b=False, i=False, pos='')] + sig.trozos
+            e.notas.append('juntado con su descripción, que venía en el párrafo siguiente')
+        e.papel = 'pie_video'
+        e.datos['video'] = m.group(1)
+        e.dudas.append('vídeo %s: en papel va con un fotograma o un código QR (archivo «video %s.mp4» junto al Word)'
+                       % (m.group(1), m.group(1)))
+        k += 1
 
 
 def _pies_sin_rotulo(elementos):
@@ -637,6 +680,8 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
         return
     if RE_IDEAS.match(texto) and corto:
         el.papel = 'titulo_ideas'
+        if b.origen == 'cuadro de texto':
+            el.dudas.append('recuadro «%s» (cuadro de texto del Word): ¿dónde y cómo va?' % texto.strip())
         return
     if RE_TABLA.match(texto) and (antes_de_tabla or zona == 'material'):
         el.papel = 'titulo_tabla'
@@ -876,6 +921,12 @@ def _tabla_sin_numero_de_capitulo(elementos):
 RE_RESUMEN = re.compile(r'^\s*(resumen|abstract|summary)\s*(?:/\s*(abstract|resumen|summary))?\s*([:.])?\s*', re.I)
 RE_CLAVE = re.compile(r'^\s*(palabras?[\s-]+claves?|key[\s-]*words?)\s*(?:/\s*(key[\s-]*words?|palabras?[\s-]+claves?))?\s*([:.])?\s*', re.I)
 RE_IDIOMA = re.compile(r'^\s*(espa[nñ]ol|castellano|english|ingl[eé]s)\s*:?\s*$', re.I)
+# Etiquetas de formulario en un párrafo propio delante de los autores o de su centro («Autores»)
+RE_ETIQUETA_CABECERA = re.compile(r'^\s*(autor(?:es|as)?|filiaci[oó]n(?:es)?|afiliaci[oó]n(?:es)?|centros?(?: de trabajo)?)\s*:?\s*$', re.I)
+# Subtítulo del artículo (estilo de Word «Subtítulo»)
+RE_ESTILO_SUBTITULO = re.compile(r'^sub\s*t[ií]?t?ulo|^subtitle', re.I)
+SUPERINDICES = str.maketrans('⁰¹²³⁴⁵⁶⁷⁸⁹˒⁺⁻', '0123456789,+-')
+RE_SUPERINDICES = re.compile('[⁰¹²³⁴⁵⁶⁷⁸⁹˒]+')
 RE_TEXTO_ARTICULO = re.compile(r'^\s*texto\s+del\s+art[ií]culo\s*:?\s*$', re.I)
 RE_CENTRO = re.compile(r'hospital|universi|cl[ií]nica|instituto|servicio|departament|facultad|centro\b|fundaci[oó]n|'
                        r'especialista|jubilad|correspondencia|correo|e-?mail|@', re.I)
@@ -987,7 +1038,7 @@ def _quitar_filiaciones(elementos):
     k = 0
     while k < min(len(elementos), 12):
         e = elementos[k]
-        if e.papel == 'centro' and not RE_CORRESPONDENCIA.search(e.texto):
+        if e.papel in ('centro', 'filiacion') and not RE_CORRESPONDENCIA.search(e.texto):
             del elementos[k]
             continue
         if e.papel != 'autores':
@@ -1002,6 +1053,22 @@ def _quitar_filiaciones(elementos):
             e.notas.append('quitada la filiación «%s»' % elementos[k + 1].texto.strip())
             del elementos[k + 1]
         k += 1
+
+
+def _superindices(trozos):
+    """«Reche Sainz¹, … Silvestre³˒⁴»: las llamadas en caracteres volados de Unicode pasan a
+    cifras con formato de superíndice (en la revista, el estilo Super)."""
+    res = []
+    for tr in trozos:
+        pos = 0
+        for m in RE_SUPERINDICES.finditer(tr.texto):
+            if m.start() > pos:
+                res.append(replace(tr, texto=tr.texto[pos:m.start()]))
+            res.append(replace(tr, texto=m.group(0).translate(SUPERINDICES), pos='sup'))
+            pos = m.end()
+        if pos < len(tr.texto):
+            res.append(replace(tr, texto=tr.texto[pos:]))
+    return res
 
 
 def _con_texto(e, papel, texto):
@@ -1021,6 +1088,7 @@ def _cabecera_articulo(elementos):
     resumen = {'es': [], 'en': []}
     claves = {'es': None, 'en': None}
     fase, modo, idioma_clave, fin = 'titulo', None, None, len(elementos)
+    forzado, subtitulo, n_filiacion = None, [], 0
 
     def clave(e, idioma, inicio):
         etiqueta = 'Palabras clave: ' if idioma == 'es' else 'Keywords: '
@@ -1040,6 +1108,32 @@ def _cabecera_articulo(elementos):
         if RE_TEXTO_ARTICULO.match(t):
             fin = k + 1
             break
+        if fase in ('titulo', 'datos') and RE_ETIQUETA_CABECERA.match(t):
+            # «Autores» del formulario: no va; el párrafo siguiente es lo que anuncia
+            forzado = 'autores' if RE_ETIQUETA_CABECERA.match(t).group(1).lower().startswith('autor') else 'centro'
+            k += 1
+            continue
+        if fase == 'titulo' and titulo and not autores and titulo_ing is None \
+                and RE_ESTILO_SUBTITULO.match(e.datos.get('estilo_word', '')):
+            subtitulo.append(e)
+            k += 1
+            continue
+        if forzado == 'autores' and not autores:
+            autores.append(e)
+            fase, forzado = 'datos', None
+            k += 1
+            continue
+        if fase == 'datos' and autores and (forzado == 'centro' or e.papel == 'lista_num') \
+                and not RE_RESUMEN.match(t) and not RE_CLAVE.match(t):
+            # Filiaciones numeradas con la lista de Word («1. Servicio de…»): el número, volado
+            if e.papel == 'lista_num':
+                n_filiacion += 1
+                e = replace(e, trozos=[replace(e.trozos[0], texto=str(n_filiacion), pos='sup', b=False, i=False),
+                                       replace(e.trozos[0], texto=' ', pos='', b=False, i=False)] + e.trozos)
+                e.datos['filiacion'] = True
+            centro.append(e)
+            k += 1
+            continue
         m = RE_RESUMEN.match(t)
         if m and (m.end() == len(t) or m.group(3)):
             dos = m.group(2)
@@ -1119,15 +1213,30 @@ def _cabecera_articulo(elementos):
         if n:
             trozos.append(replace(e.trozos[0], texto=' '))
         trozos += e.trozos
+    for e in subtitulo:
+        # «Título. Subtítulo» (así van en la revista: «Síndrome de Brown… Características…»)
+        if not re.search(r'[.:?!]\s*$', ''.join(x.texto for x in trozos)):
+            trozos.append(replace(trozos[-1], texto='.', b=False, i=False, pos=''))
+        trozos.append(replace(e.trozos[0], texto=' ', b=False, i=False, pos=''))
+        trozos += [replace(x, b=False) for x in e.trozos]
     res.append(Elemento('titulo', trozos, origen=t0.origen, procedencia=t0.procedencia,
-                        notas=['título del artículo'] + (['juntadas %d líneas' % len(titulo)] if len(titulo) > 1 else [])))
+                        notas=['título del artículo'] + (['juntadas %d líneas' % len(titulo)] if len(titulo) > 1 else []),
+                        dudas=['subtítulo juntado al título: «%s»' % ' '.join(e.texto.strip() for e in subtitulo)] if subtitulo else []))
     if titulo_ing is not None:
         titulo_ing.papel = 'titulo_ing'
         res.append(titulo_ing)
     for e in autores:
         e.papel = 'autores'
+        e.trozos = _superindices(e.trozos)
+        # «…, Federico G. Velez⁵.»: sin el punto final; y no es un ladillo (venía en negrita)
+        if e.trozos and e.trozos[-1].texto.rstrip().endswith('.') and not re.search(r'\b[A-Z]\.\s*$', e.trozos[-1].texto):
+            e.trozos[-1] = replace(e.trozos[-1], texto=e.trozos[-1].texto.rstrip()[:-1])
+            if not e.trozos[-1].texto:
+                e.trozos.pop()
+        e.dudas = [d for d in e.dudas if not d.startswith('negrita corta')]
     for e in centro:
-        e.papel = 'centro'
+        # Filiaciones numeradas («¹ Servicio de…»): en Acta van al pie de la portadilla
+        e.papel = 'filiacion' if e.datos.get('filiacion') else 'centro'
     for e in comunic:
         e.papel = 'comunicacion'
     res += autores + centro + comunic
@@ -1140,6 +1249,8 @@ def _cabecera_articulo(elementos):
                 e.dudas = [d for d in e.dudas if not d.startswith('parece continuación')]
             res += resumen[idioma]
         if claves[idioma] is not None:
+            if idioma == 'en':
+                claves[idioma].papel = 'palabras_clave_en'     # «Keywords:», con el estilo del abstract si lo hay
             res.append(claves[idioma])
     res += otros
     cuerpo = elementos[fin:]
@@ -1433,7 +1544,7 @@ CORTAN_LISTA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'bibl
                 'titulo_caso', 'texto_caso',
                 'texto_ideas', 'titulo_tabla', 'tabla', 'pie_tabla', 'pie_figura', 'imagen', 'rotulo_material',
                 'etiqueta_imagen', 'capitulo', 'autores', 'titulo', 'titulo_ing', 'centro', 'comunicacion',
-                'titulo_resumen', 'resumen', 'abstract', 'palabras_clave',
+                'titulo_resumen', 'resumen', 'abstract', 'palabras_clave', 'palabras_clave_en', 'filiacion', 'pie_video',
                 'comentarista', 'titulo_comentario', 'autor_comentario', 'ladillo_comentario')
 
 

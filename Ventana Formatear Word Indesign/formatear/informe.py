@@ -14,7 +14,8 @@ NOMBRES = {
     'etiqueta_imagen': 'Etiqueta (se omite)',
     'titulo': 'Título', 'titulo_ing': 'Título en inglés', 'centro': 'Centro', 'comunicacion': 'Comunicación',
     'titulo_resumen': 'Título resumen', 'resumen': 'Resumen', 'abstract': 'Abstract',
-    'palabras_clave': 'Palabras clave', 'primer_texto': 'Primer párrafo',
+    'palabras_clave': 'Palabras clave', 'palabras_clave_en': 'Keywords', 'primer_texto': 'Primer párrafo',
+    'filiacion': 'Filiación', 'pie_video': 'Pie vídeo',
     'titulo_caso': 'Título caso clínico', 'texto_caso': 'Texto caso clínico',
 }
 COLORES = {
@@ -25,6 +26,7 @@ COLORES = {
     'pie_figura': '#ad1457', 'imagen': '#ad1457', 'rotulo_material': '#bdbdbd', 'etiqueta_imagen': '#bdbdbd',
     'titulo': '#7b1fa2', 'titulo_ing': '#7b1fa2', 'centro': '#7b1fa2', 'comunicacion': '#7b1fa2',
     'titulo_resumen': '#00838f', 'resumen': '#00838f', 'abstract': '#00838f', 'palabras_clave': '#00838f',
+    'palabras_clave_en': '#00838f', 'filiacion': '#7b1fa2', 'pie_video': '#ad1457',
     'titulo_caso': '#4527a0', 'texto_caso': '#7e57c2',
     'primer_texto': '#9e9e9e',
 }

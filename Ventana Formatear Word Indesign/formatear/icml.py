@@ -33,7 +33,7 @@ def condicion(motivo):
 
 # Lo que no va en el texto corrido: se coloca en la mesa de trabajo o se omite.
 FUERA_DEL_TEXTO = ('pie_figura', 'imagen', 'rotulo_material', 'etiqueta_imagen', 'titulo_tabla', 'tabla', 'pie_tabla')
-SIN_CITAS = ('bibliografia', 'titulo_tabla', 'pie_figura', 'capitulo', 'autores',
+SIN_CITAS = ('bibliografia', 'titulo_tabla', 'pie_figura', 'pie_video', 'capitulo', 'autores', 'filiacion', 'palabras_clave_en',
              'titulo', 'titulo_ing', 'centro', 'comunicacion', 'titulo_resumen', 'palabras_clave',
              'comentarista', 'titulo_comentario', 'autor_comentario')
 # Papel → clave de [parrafo] cuando no se llaman igual.
@@ -109,8 +109,9 @@ class Generador:
         self.parrafo = dict(conf['parrafo'])
         for papel, otro in (('texto_vineta', 'texto'), ('texto_ideas', 'texto'), ('titulo_ideas', 'ladillo2'),
                             ('titulo_caso', 'ladillo2'), ('texto_caso', 'texto'), ('pie_figura_caso', 'pie_figura'),
-                            ('ladillo_comentario', 'texto')):
-            if not self.parrafo.get(papel):
+                            ('ladillo_comentario', 'texto'), ('pie_video', 'pie_figura'),
+                            ('palabras_clave_en', 'palabras_clave'), ('filiacion', 'centro')):
+            if not self.parrafo.get(papel) and otro in self.parrafo:
                 self.parrafo[papel] = self.parrafo[otro]
         self.caracter = conf['caracter']
         self.usados_p, self.usados_c = set(), set()
