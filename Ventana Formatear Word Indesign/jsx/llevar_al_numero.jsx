@@ -250,15 +250,30 @@ function diferenciasDeEstilos(n, g) {
                 for (var i = desdeS; i < n.spreads.length; i++) try { n.spreads[i].allowPageShuffle = true; } catch (e) {}
 
                 // Columnas otra vez enlazadas
-                var gh = historiaDesde(g.pages, 0, g.pages.length), alto = 0;
-                if (gh) { var b0 = gh.textContainers[0].geometricBounds; alto = (b0[2] - b0[0]) * 0.5; }
+                // Solo los marcos que en la galerada eran del hilo del texto principal (misma página y
+                // posición): un marco aparte (p. ej. el Abstract en otra tabla, puesto a mano) no se
+                // encadena; si se encadenara, su historia se juntaría con el texto y el primer párrafo
+                // («Introducción») tomaría el estilo del último de ese marco.
+                var gh = historiaDesde(g.pages, 0, g.pages.length), delHilo = {};
+                function claveMarco(pi, f) {    // página y posición respecto a la página (izquierda o derecha)
+                    var b = f.geometricBounds, pb = f.parentPage.bounds;
+                    return pi + "|" + Math.round(b[0] - pb[0]) + "|" + Math.round(b[1] - pb[1]) + "|" +
+                           Math.round(b[2] - pb[0]) + "|" + Math.round(b[3] - pb[1]);
+                }
+                if (gh) {
+                    var tc = gh.textContainers;
+                    for (var i = 0; i < tc.length; i++) {
+                        try { delHilo[claveMarco(tc[i].parentPage.documentOffset, tc[i])] = true; } catch (e) {}
+                    }
+                }
                 var cols = [];
                 for (var i = 0; i < nuevas.length; i++) {
                     var c = [];
-                    for (var j = 0; j < nuevas[i].textFrames.length; j++) {
-                        var f = nuevas[i].textFrames[j], b = f.geometricBounds;
+                    var nf = nuevas[i].textFrames.everyItem().getElements();
+                    for (var j = 0; j < nf.length; j++) {
+                        var f = nf[j];
                         if (f.label) continue;                    // portadilla, cornisa, filiación…
-                        if (b[2] - b[0] >= alto) c.push(f);      // las columnas: marcos altos
+                        if (delHilo[claveMarco(i, f)]) c.push(f); // las columnas del texto
                     }
                     c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
                     cols = cols.concat(c);
