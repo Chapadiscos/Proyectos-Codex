@@ -3767,7 +3767,7 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
 
     def medir_de(c, f):
         """La medida de la variante que llevará la celda: Roboto Medium si el autor la puso en negrita."""
-        if (c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total))) \
+        if (c == primera and (f in titulos_ligeros or f in como_cifras)) or (recuadro_ and f in filas_total) \
                 or (recuadro_ and f <= fin_cab):
             return medir
         return medir_medium if f in filas_suma or (c == primera and f in madres) or es_negrita(estilos.fuente_de(d(c, f)["s"])) else medir
@@ -4389,8 +4389,8 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
             if tipos_c:
                 correcciones.append(f"{ref(c, f)} «{con_por.strip()[:35]}» → «{corregido.strip()[:35]}» ({', '.join(tipos_c)})")
                 con_por = corregido
-            if con_por != con_espacio and idioma == "es":
-                porcentajes.append(ref(c, f))
+            if con_por != con_espacio and idioma == "es" and re.search(r'\d[ \u202f]?%', con_espacio):
+                porcentajes.append(ref(c, f))   # (solo si había un «%»: «m. USD» → «M$» no lo es, LATAM 1_C2)
             if con_por != t:
                 nuevo = t = con_por
             if f <= fin_cab and re.fullmatch(r'\s*total\s*', t, re.I) and t.strip() != "Total":
@@ -4734,13 +4734,14 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                                                  cuerpo=UNIDADES_PT)
                 continue
             # (en los recuadros, «TOTAL» también en Light: .ai IA 1.4_C2, LATAM 1_C2, 6_C1, 6_C3)
-            ligera = c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total))
+            # (y sus cifras, sin la negrita del autor: LATAM 1_C2; petición del usuario, 2026-12-10)
+            ligera = (c == primera and (f in titulos_ligeros or f in como_cifras)) or (recuadro_ and f in filas_total)
             # Recuadros: la cabecera entera en Light, sin la negrita del autor (.ai IA 1.7_C2: «Clasificación
             # funcional»; petición del usuario, 2026-12-09)
             ligera = ligera or (recuadro_ and f <= fin_cab)
             nuevos_s[(c, f)] = estilos.nuevo(x["s"], al, negrita=LIGERA if ligera else (f in filas_suma or (c == primera and f in madres)))
     negritas = [ref(c, f) for (c, f) in nuevos_s if es_negrita(estilos.fuente_de(d(c, f)["s"])) and d(c, f)["texto"].strip()
-                and not (c == primera and (f in titulos_ligeros or f in como_cifras or (recuadro_ and f in filas_total)))
+                and not (c == primera and (f in titulos_ligeros or f in como_cifras)) and not (recuadro_ and f in filas_total)
                 and not (recuadro_ and f <= fin_cab)]
     sin_negrita = [f for f in sorted(titulos_ligeros) if es_negrita(estilos.fuente_de(d(primera, f)["s"]))]
     if como_cifras:
@@ -4753,7 +4754,10 @@ def celdas(z, hoja, idioma="es", propuestas_salida=None, pub=None, fin_autor=Non
                        + ", ".join(f"«{d(primera, f)['texto'].strip()[:30]}» (fila {f})" for f in sin_negrita)
                        + marca([ref(primera, f) for f in sin_negrita]))
     sumas_txt = [f for f in sorted(filas_suma) if not RE_TOTAL.match(d(primera, f)["texto"])]
-    if filas_total:
+    if filas_total and recuadro_:
+        detalle.append("Recuadro: fila TOTAL entera (también las cifras) en " + LETRA_CELDA + ", sin la negrita del autor: fila "
+                       + ", ".join(map(str, sorted(filas_total))) + marca([ref(primera, f) for f in sorted(filas_total)]))
+    elif filas_total:
         detalle.append("Fila TOTAL entera (también las cifras) en " + LETRA_CELDA_NEGRITA + ": fila "
                        + ", ".join(map(str, sorted(filas_total))) + marca([ref(primera, f) for f in sorted(filas_total)]))
     madres_txt = [f for f in sorted(madres) if f not in filas_suma]
@@ -5146,13 +5150,16 @@ def cabeceras(z, hoja, cuadro, pub):
     textos_f1 = [c for c in range(c1, c2 + 1) if texto(c, f1)]
     if 1 <= len(textos_f1) <= 2 and not any((c, f1) in combinada and combinada[(c, f1)][2] > combinada[(c, f1)][0] for c in textos_f1):
         fila_bajo_nota = next((g for g in range(f1 + 1, fin_cab + 1) if sum(1 for c in range(c1, c2 + 1) if texto(c, g)) >= 2), None)
+    sin_textos = {c for c in range(primera, c2 + 1) if not any(texto(c, g).strip() for g in range(f1, f2 + 1))}
     for f in range(f1, fin_cab + 1):
         for c in range(primera, c2 + 1):
             a1, b1, a2, b2 = combinada.get((c, f), (c, f, c, f))
             ancla = (a1, b1)
             if ancho_col(c) == 0 and texto(*ancla):
                 continue   # columna oculta del autor con texto («Descuadre», Memoria 2.1): no se toca
-            estrecha = ancho_col(c) < COLUMNA_ESTRECHA and a1 == a2
+            # (estrecha y sin textos en todo el cuadro: una de datos estrecha, «n.º» de 18 pt en LATAM 1_C2, no es una
+            # separación y lleva el color de la cabecera; petición del usuario, 2026-12-10)
+            estrecha = ancho_col(c) < COLUMNA_ESTRECHA and a1 == a2 and c in sin_textos
             vacia = not texto(*ancla) and ancla not in [(k[0], k[1]) for k in combinada.values()]
             unidades = c == primera and RE_UNIDADES.match(texto(*ancla)) is not None
             # Esquina vacía de una cabecera de una sola fila, con el color de la cabecera (publicado de LATAM/Economía
@@ -5194,7 +5201,10 @@ def cabeceras(z, hoja, cuadro, pub):
                 # recuadros, la esquina de la primera columna lleva debajo la línea blanca que separa la cabecera de la
                 # primera fila, de lado a lado del cuadro (.ai IA 1.7_C1; petición del usuario, 2026-12-09)
                 abajo = {"bottom": LINEA_BLANCA} if pub.get("_recuadro") and c == primera and f == fin_cab and not estrecha else {}
-                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno="", borde=abajo)
+                # (recuadros de LATAM: las separaciones, en blanco también en la cabecera: la línea blanca entre grupos de
+                # países sube hasta arriba; petición del usuario, 2026-12-10, 1_C2)
+                blanca = estrecha and c != primera and pub.get("_recuadro") and pub.get("recuadro_separaciones_blancas")
+                nuevos[(c, f)] = estilos.variante(estilo(c, f), relleno=BLANCO if blanca else "", borde=abajo)
                 continue
             nivel = min(4, nivel_de(b2))
             clave_color, letra = NIVELES_CABECERA[nivel]
@@ -5244,7 +5254,7 @@ def cabeceras(z, hoja, cuadro, pub):
     if not pub.get("solo_lineas"):
         detalle.append("Líneas blancas finas entre las celdas de la cabecera y entre sus niveles"
                        + ("; también debajo de la cabecera, antes de la primera fila (recuadro)" if pub.get("_recuadro") else ""))
-    estrechas = [ref(c, 1)[:-1] for c in range(primera + 1, c2 + 1) if 0 < ancho_col(c) < COLUMNA_ESTRECHA]
+    estrechas = [ref(c, 1)[:-1] for c in range(primera + 1, c2 + 1) if 0 < ancho_col(c) < COLUMNA_ESTRECHA and c in sin_textos]
     if estrechas:
         detalle.append("Columnas de separación sin relleno (hueco blanco entre grupos): " + ", ".join(estrechas))
     if pub.get("esquina_una_fila") and f1 == fin_cab and not texto(primera, f1):
@@ -5568,6 +5578,10 @@ def lineas_y_fondos(z, hoja, cuadro, pub=None):
             if es_total:
                 relleno = fondo_total if f == principal else BLANCO_MATIZ_2
                 letra = letra_total if f == principal else None
+                # Recuadros: la fila TOTAL, con línea blanca encima y debajo (PDF de LATAM 1_C2; petición del usuario,
+                # 2026-12-10); la gris de entre filas no se ve sobre su fondo
+                if recuadro_lineas and lados.get("bottom") == linea_filas:
+                    lados["bottom"] = ("thin", BLANCO)
             if apartados and siguiente in bloques:
                 lados["bottom"] = LINEA_OSCURA
             # Línea más oscura entre grupos, de lado a lado (petición del usuario, 2026-11-20, como el publicado 05)

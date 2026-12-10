@@ -753,3 +753,12 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   La columna TOTAL (con las de su grupo: «Total / n.º, M$») va en blanco matiz 2 D9D9D9 con líneas blancas entre
   filas (`recuadro_columna_total_gris`; usuario, 2026-12-10, publicado 1_C2: el .ai usa K 14,8 % = D9D9D9 y K 5,1 %
   = F2F2F2; en el PDF salen más claros), salvo en filas sin datos («Pro memoria:», sin fondo).
+- LATAM 1_C2, más (2026-12-10, usuario):
+  - Fila TOTAL de los recuadros con línea blanca encima y debajo (la gris de entre filas no se ve sobre su fondo).
+  - Las separaciones en blanco también en la cabecera (la línea blanca entre grupos de países sube hasta arriba).
+  - Columna estrecha = de separación solo si no tiene textos en el cuadro: «n.º» (18 pt, menos de 3 caracteres) se
+    quedaba sin el color de la cabecera.
+  - Recuadros: la fila TOTAL entera en Light, también las cifras en negrita del autor (también IA 1.4_C2, LATAM 6_C3).
+  - Textos de los recuadros de LATAM como los publicados: «m. USD»/«mill. USD» → «M$», «, mm USD» → « (mm$)»,
+    «mm USD» → «mm$» (`textos_es_recuadro`); así «M$» cabe en una línea en todas las columnas.
+  - El aviso «espacio que no parte línea antes de %» solo cuenta las celdas con «%» (antes sumaba otros cambios).
