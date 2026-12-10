@@ -2634,7 +2634,7 @@ def maquetar_grafico(xml, ancho_pt=None):
     for etiqueta, antes, sz, nombre in (
             ("legend", ["extLst"], 700, "leyenda 7 pt"),
             ("valAx", ["crossAx"], 700, "eje de valores 7 pt"),
-            ("dateAx", ["crossAx"], 700, "eje de valores 7 pt"), ("serAx", ["crossAx"], 700, "eje de valores 7 pt"),
+            ("dateAx", ["crossAx"], cuerpo_forzado(xml) or 700, "eje de valores 7 pt"), ("serAx", ["crossAx"], 700, "eje de valores 7 pt"),
             ("dLbls", ["dLblPos", "showLegendKey"], 600, "etiquetas de datos 6 pt"),
             ("dTable", ["extLst"], 600, "tabla de datos 6 pt")):
         n = [0]
@@ -4581,6 +4581,12 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                     if filas_f > filas or alto_cat_f > alto_cat + 0.01:
                         linea += " del mismo alto que los demás paneles de la fila;"
                     filas, alto_cat = max(filas, filas_f), max(alto_cat, alto_cat_f)
+                # Filas de más o de menos elegidas a mano («Alto del panel» en «Cambios en el gráfico»); el trazado,
+                # como mínimo 3 filas por encima de las categorías
+                extra_filas = int((estado.get("filas_panel") or {}).get(ruta_graf, 0) or 0)
+                if extra_filas:
+                    filas = max(filas_cat + 3, filas + extra_filas)
+                    linea += f" {filas} filas de alto (elegido a mano: {extra_filas:+d});"
                 # Si la leyenda (en la columna 2) no cabe en el alto del panel, el panel crece las filas que falten
                 # (G_IA2025_1.22, panel a: seis entradas, dos de dos líneas; si no, Excel las monta)
                 if not motivo and not horizontal and medir and re.search(r'<c:legend>', xml):
@@ -6074,7 +6080,11 @@ def direccion_categorias(z, xml, trazado, hojas, medir, forzada=None):
         # Explícito: así Excel no las inclina por su cuenta
         return xml.replace(eje.group(0), poner_rotacion(eje.group(0), "0"), 1), None
     # Verticales: cuántas líneas caben a lo ancho del hueco (7 pt; si no cabe ni una, 6 pt)
-    sz = next((t for t in (7, 6) if hueco >= t * INTERLINEA), None)
+    fz = cuerpo_forzado(xml)
+    if fz:
+        sz = fz / 100 if hueco >= fz / 100 * INTERLINEA else None
+    else:
+        sz = next((t for t in (7, 6) if hueco >= t * INTERLINEA), None)
     if sz is None:
         return xml, (f"Aviso: las etiquetas del eje horizontal no caben ni en horizontal ni en vertical a 6 pt "
                      f"(hueco de {hueco:.1f} pt por categoría): hay que resolverlo a mano").replace(".", ",")
@@ -6100,7 +6110,7 @@ def direccion_categorias(z, xml, trazado, hojas, medir, forzada=None):
                 return "\n".join(lineas)
         return e
     nuevo_eje = poner_rotacion(eje.group(0), ROT_VERTICAL)
-    nuevo_eje = re.sub(r'(<c:txPr>.*?</c:txPr>)', lambda t: fijar_letra(t.group(1), sz * 100, ROBOTO), nuevo_eje, count=1, flags=re.S)
+    nuevo_eje = re.sub(r'(<c:txPr>.*?</c:txPr>)', lambda t: fijar_letra(t.group(1), round(sz * 100), ROBOTO), nuevo_eje, count=1, flags=re.S)
     xml = xml.replace(eje.group(0), nuevo_eje, 1)
     xml, partidas, formulas = cambiar_categorias(z, xml, hojas, partir)
     nota = (f"etiquetas del eje horizontal en vertical, de abajo arriba, a {sz} pt («{larga}» no cabe en horizontal ni "
@@ -9588,7 +9598,7 @@ def series(trabajo, pid=None, n_version=None):
             xml = z.read(ruta_graf).decode("utf-8")
             borradas = {int(i) for i in re.findall(r'<c:legendEntry><c:idx val="(\d+)"/><c:delete val="1"/>', xml)}
             lista = [{"k": k, **ficha_serie(t, s, k in borradas)} for k, (t, s) in enumerate(series_en_orden(xml))]
-            paneles.append({"n": n, "series": lista, "ejes": ejes_de_valores(xml)})
+            paneles.append({"n": n, "series": lista, "ejes": ejes_de_valores(xml), **ficha_panel(xml, ruta_graf, estado)})
     return {"version_series": n_v, "paneles_series": paneles,
             "estilos": [{"n": i, "nombre": e["nombre"], "color": e["linea"][0],
                          "relleno": (e.get("relleno") or e["trama"][1]) if (e.get("relleno") or e.get("trama")) else None}
@@ -9596,6 +9606,31 @@ def series(trabajo, pid=None, n_version=None):
 
 
 LADOS_EJE = {"l": "izquierdo", "r": "derecho", "b": "abajo", "t": "arriba"}
+
+
+def ficha_panel(xml, ruta_graf, estado):
+    """Para el formulario de retoques: lo que tiene ahora el panel (leyenda, eje de categorías, su cuerpo e
+    intervalo, filas de más) y en qué eje va cada serie."""
+    eje = next((e for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', xml, re.S)
+                if '<c:delete val="1"/>' not in e.group(0)), None)
+    ficha = {"leyenda": "<c:legend>" in xml, "tarta": es_tarta(xml), "eje_categorias": eje.group(1) if eje else None,
+             "cuerpo_elegido": (estado.get("cuerpo_categorias") or {}).get(ruta_graf),
+             "filas_extra": (estado.get("filas_panel") or {}).get(ruta_graf)}
+    if eje:
+        h = hijos(eje.group(0))
+        sz = re.search(r'<c:txPr>.*?<a:defRPr\b[^>]*\bsz="(\d+)"', eje.group(0), re.S)
+        ficha["cuerpo"] = int(sz.group(1)) if sz else None
+        if eje.group(1) == "catAx":
+            ficha["intervalo"] = valor(hijo(h, "tickLblSkip"))
+        else:
+            ficha["intervalo"] = valor(hijo(h, "majorUnit"))
+            ficha["unidad_intervalo"] = valor(hijo(h, "majorTimeUnit")) or valor(hijo(h, "baseTimeUnit"))
+            ficha["base_fechas"] = valor(hijo(h, "baseTimeUnit"))
+    principales = sorted(re.findall(r'<c:axId val="(\d+)"/>', GRUPOS.search(xml).group(0))) if GRUPOS.search(xml) else []
+    ficha["en_derecho"] = [k for k, (g, ser) in enumerate((g.group(0), s_) for g in GRUPOS.finditer(xml)
+                                                         for s_ in re.findall(r'<c:ser>.*?</c:ser>', g.group(0), re.S))
+                           if sorted(re.findall(r'<c:axId val="(\d+)"/>', g)) != principales]
+    return ficha
 
 
 def ejes_de_valores(xml):
@@ -9917,6 +9952,48 @@ def retocar(trabajo, pid, datos):
     if cambio == "escala":
         xml, detalle = retocar_escala(xml, d["panel"], v)
         return nuevo_paso(trabajo, f"{RETOQUE} panel {d['panel']}", {ruta_graf: xml.encode("utf-8")}, detalle)
+    if cambio in ("etiqueta_punto", "leyenda", "intervalo", "eje_serie"):
+        if cambio == "etiqueta_punto":
+            xml, texto = etiqueta_punto(xml, k, v)
+        elif cambio == "leyenda":
+            xml, texto = leyenda_entrada(xml, k, v)
+        elif cambio == "intervalo":
+            xml, texto = intervalo_categorias(xml, v)
+        else:
+            with zipfile.ZipFile(base) as z:
+                ruta_d = dibujo_de_hoja(z, HOJA_GRAFICO)
+                dibujo = z.read(ruta_d).decode("utf-8")
+                rel_d = rels(z, ruta_d)
+                caja = medidas_hoja(z, dibujo)
+                ancla = next((a for a in partes_dibujo(dibujo) if ANCLA.fullmatch(a) and "<c:chart " in a and
+                              rel_d.get(re.search(r'<c:chart\b[^>]*\br:id="([^"]+)"', a).group(1), ("", ""))[1] == ruta_graf), None)
+            W = caja(ancla)[2] / EMU_PT if ancla else 0
+            xml, textos = serie_a_eje(xml, k, v, W, medidor())
+            texto = "; ".join(t for t in textos if not t.startswith("Aviso"))
+            avisos = [t for t in textos if t.startswith("Aviso")]
+            return nuevo_paso(trabajo, f"{RETOQUE} panel {d['panel']}", {ruta_graf: xml.encode("utf-8")},
+                              [f"Panel {d['panel']}: {texto}"] + [f"Aviso: panel {d['panel']}: " + a.split("Aviso: ", 1)[1] for a in avisos])
+        partes_t = texto.split(" — Aviso: ")
+        detalle = [f"Panel {d['panel']}: {partes_t[0]}"] + [f"Aviso: panel {d['panel']}: {a}" for a in partes_t[1:]]
+        return nuevo_paso(trabajo, f"{RETOQUE} panel {d['panel']}", {ruta_graf: xml.encode("utf-8")}, detalle)
+    if cambio == "cuerpo_categorias":
+        t = str(v or "auto").strip().lower().replace(",", ".")
+        sz = None if t in ("", "auto") else round(float(t) * 100) if re.fullmatch(r'\d+(\.\d+)?', t) else -1
+        if sz is not None and not 500 <= sz <= 800:
+            raise Fallo(f"«{v}»: el cuerpo va de 5 a 8 pt")
+        que = "según la regla de la guía" if sz is None else f"a {sz / 100:g} pt".replace(".", ",")
+        return ruta_y_rehacer(trabajo, pid, "cuerpo_categorias", ruta_graf, sz,
+                              f"Panel {d['panel']}: etiquetas del eje de categorías {que} (elegido en Cambios en el gráfico)")
+    if cambio == "alto_panel":
+        t = str(v or "0").strip().replace("+", "")
+        if not re.fullmatch(r'-?\d+', t) or not -10 <= int(t) <= 20:
+            raise Fallo(f"«{v}»: tiene que ser un número de filas, de −10 a +20")
+        if es_tarta(xml):
+            raise Fallo("En las tartas no: el alto lo da el anillo")
+        n_f = int(t)
+        return ruta_y_rehacer(trabajo, pid, "filas_panel", ruta_graf, n_f or None,
+                              f"Panel {d['panel']}: " + (f"{n_f:+d} filas de alto" if n_f else "alto según la regla de la guía")
+                              + " (elegido en Cambios en el gráfico)")
     hechos, fallos = [], []
     if cambio == "linea_base":
         try:
@@ -11263,7 +11340,10 @@ def huecos_categorias(xml):
 
 def cuerpo_categorias(xml, ancho_pt, sin_disposicion=False):
     """7 pt; si alguna palabra no cabe en el hueco de su categoría (Excel la corta o gira las etiquetas),
-    6,5 pt, y si tampoco, 6 pt."""
+    6,5 pt, y si tampoco, 6 pt. El elegido a mano en «Cambios en el gráfico», si lo hay."""
+    fz = cuerpo_forzado(xml)
+    if fz:
+        return fz, "elegido a mano en Cambios en el gráfico"
     medir = medidor()
     etiquetas = etiquetas_categorias(xml)
     if not medir or not ancho_pt or not etiquetas:
@@ -13142,6 +13222,406 @@ def actualizar_datos(trabajo, pid, ruta_nuevo):
     return nuevo_paso(trabajo, DATOS_ACTUALIZADOS, cambios, detalle)
 
 
+# ---------------------------------------------------------------- más retoques para correcciones posteriores
+# (petición del usuario, 2026-12-10: etiqueta de un punto, cuerpo de las categorías, leyenda, alto del panel,
+# intervalo de las fechas y serie al eje derecho)
+
+TIPOS_SIN_RETOQUE_PUNTO = ("pieChart", "pie3DChart", "doughnutChart", "ofPieChart")
+
+
+def punto_de_serie(xml, ser, punto):
+    """Índice del punto elegido: «último», «primero», su número (desde 1) o el texto de su categoría."""
+    bloque = (re.search(r'<c:(?:val|yVal)>.*?</c:(?:val|yVal)>', ser, re.S) or re.match("", "")).group(0)
+    con_dato = sorted(int(i) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', bloque) if v.strip())
+    if not con_dato:
+        raise Fallo("La serie no tiene datos")
+    # En un eje de fechas con mínimo o máximo fijados, solo los puntos que se ven
+    fechas = re.search(r'<c:dateAx>.*?</c:dateAx>', xml, re.S)
+    if fechas:
+        sc = re.search(r'<c:scaling>.*?</c:scaling>', fechas.group(0), re.S)
+        lee = lambda e: float(re.search(rf'<c:{e} val="([^"]+)"/>', sc.group(0)).group(1)) if sc and f"<c:{e} " in sc.group(0) else None
+        fmin, fmax = lee("min"), lee("max")
+        cat = (re.search(r'<c:cat>.*?</c:cat>', ser, re.S) or re.match("", "")).group(0)
+        x = {int(i): v for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', cat)}
+        dentro = lambda i: not re.fullmatch(r'-?[\d.]+', x.get(i, "")) or (
+            (fmin is None or float(x[i]) >= fmin) and (fmax is None or float(x[i]) <= fmax))
+        if any(dentro(i) for i in con_dato):
+            con_dato = [i for i in con_dato if dentro(i)]
+    p = (punto or "").strip().lower()
+    if p in ("", "ultimo", "último", "last"):
+        return con_dato[-1]
+    if p in ("primero", "first"):
+        return con_dato[0]
+    if re.fullmatch(r'\d+', p):
+        i = int(p) - 1
+    else:
+        cat = (re.search(r'<c:(?:cat|xVal)>.*?</c:(?:cat|xVal)>', ser, re.S) or re.match("", "")).group(0)
+        limpio = lambda t: re.sub(r'\s+', " ", html.unescape(t)).strip().lower()
+        i = next((int(k) for k, t in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', cat) if limpio(t) == limpio(punto)), None)
+        if i is None:
+            raise Fallo(f"No encuentro la categoría «{punto}» en la serie")
+    if i not in con_dato:
+        raise Fallo(f"El punto {i + 1} no tiene dato")
+    return i
+
+
+def posicion_etiqueta(tipo, grupo, donde):
+    """dLblPos válido para el tipo de gráfico (None: las áreas no lo admiten)."""
+    if tipo in ("areaChart", "area3DChart"):
+        return None
+    if tipo in TIPOS_BARRAS:
+        apiladas = bool(re.search(r'<c:grouping val="(?:stacked|percentStacked)"/>', grupo))
+        return {"arriba": "inEnd" if apiladas else "outEnd", "derecha": "inEnd" if apiladas else "outEnd",
+                "abajo": "inBase", "izquierda": "inBase", "centro": "ctr"}[donde]
+    return {"arriba": "t", "abajo": "b", "derecha": "r", "izquierda": "l", "centro": "ctr"}[donde]
+
+
+def etiqueta_punto(xml, k, valor_txt):
+    """Retoque «Etiqueta de un punto»: `valor_txt` = «punto;poner|quitar;arriba|abajo|derecha|izquierda|centro».
+    La etiqueta, con el valor (Roboto 6 pt, los decimales de los datos, como «Valor sobre cada barra"). Devuelve
+    (xml, texto)."""
+    partes = (str(valor_txt or "") + ";;").split(";")
+    punto, accion, donde = partes[0], (partes[1].strip() or "poner"), (partes[2].strip() or "arriba")
+    if accion not in ("poner", "quitar"):
+        raise Fallo(f"«{accion}»: tiene que ser «poner» o «quitar»")
+    if donde not in ("arriba", "abajo", "derecha", "izquierda", "centro"):
+        raise Fallo(f"Posición «{donde}» no válida")
+    lista = series_en_orden(xml)
+    if not 0 <= k < len(lista):
+        raise Fallo("Para la etiqueta de un punto, elige una serie")
+    tipo, ser = lista[k]
+    if tipo in TIPOS_SIN_RETOQUE_PUNTO:
+        raise Fallo("En las tartas no: sus etiquetas las pone el paso 1")
+    grupo = next(g.group(0) for g in GRUPOS.finditer(xml) if ser in g.group(0))
+    i = punto_de_serie(xml, ser, punto)
+    h = hijos(ser)
+    dl = hijo(h, "dLbls")
+    dlh = hijos(dl) if dl else []
+    todas = bool(dl) and valor(hijo(dlh, "showVal")) == "1" and hijo(dlh, "delete") is None
+    tenia = [t for n, t in dlh if n == "dLbl" and valor(hijo(hijos(t), "idx")) == str(i)]
+    dlh = [[n, t] for n, t in dlh if not (n == "dLbl" and valor(hijo(hijos(t), "idx")) == str(i))]
+    nombre = nombre_serie(ser)
+    cat = (re.search(rf'<c:(?:cat|xVal)>.*?<c:pt idx="{i}"[^>]*>\s*<c:v>([^<]*)</c:v>', ser, re.S))
+    que = f"punto {i + 1}" + (f" ({texto_categoria(ser, html.unescape(cat.group(1)))})" if cat else "")
+    if accion == "poner":
+        codigo = re.search(r'<c:numFmt formatCode="([^"]*)"', etiquetas_valor_barra(ser, False, xml)).group(1)
+        pos = posicion_etiqueta(tipo, grupo, donde)
+        nuevo = (f'<c:dLbl><c:idx val="{i}"/><c:numFmt formatCode="{codigo}" sourceLinked="0"/>{SIN_FONDO}'
+                 f'<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="600" b="0">{NEGRO}<a:latin typeface="{ROBOTO}"/>'
+                 f'<a:ea typeface="{ROBOTO}"/></a:defRPr></a:pPr><a:endParaRPr lang="es-ES"/></a:p></c:txPr>'
+                 + (f'<c:dLblPos val="{pos}"/>' if pos else "") +
+                 '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/>'
+                 '<c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbl>')
+        texto = f"«{nombre}»: etiqueta con el valor en el {que}, {donde} (Roboto 6 pt)"
+    else:
+        if not tenia and not todas:
+            raise Fallo(f"El {que} de «{nombre}» no tiene etiqueta")
+        nuevo = f'<c:dLbl><c:idx val="{i}"/><c:delete val="1"/></c:dLbl>' if todas else None
+        texto = f"«{nombre}»: sin la etiqueta del {que}"
+    if nuevo:
+        dlh.append(["dLbl", nuevo])
+    etiquetas_p = sorted((t for n, t in dlh if n == "dLbl"), key=lambda t: int(valor(hijo(hijos(t), "idx"))))
+    resto = [[n, t] for n, t in dlh if n != "dLbl"]
+    if not etiquetas_p and not todas:
+        nuevo_dl = None
+    else:
+        if not resto:
+            resto = [["spPr", SIN_FONDO], ["showLegendKey", '<c:showLegendKey val="0"/>'], ["showVal", '<c:showVal val="0"/>'],
+                     ["showCatName", '<c:showCatName val="0"/>'], ["showSerName", '<c:showSerName val="0"/>'],
+                     ["showPercent", '<c:showPercent val="0"/>'], ["showBubbleSize", '<c:showBubbleSize val="0"/>']]
+        nuevo_dl = "<c:dLbls>" + "".join(etiquetas_p) + "".join(t for _, t in resto) + "</c:dLbls>"
+    poner(h, ORDEN_SERIE.get(tipo, ORDEN_SERIE["lineChart"]), "dLbls", nuevo_dl)
+    nueva = "<c:ser>" + "".join(t for _, t in h) + "</c:ser>"
+    return xml.replace(ser, nueva, 1), texto
+
+
+MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+def texto_categoria(ser, v):
+    """La categoría como se lee: las fechas (número de serie de Excel con formato de fecha), «mes año»."""
+    fc = re.search(r'<c:cat>.*?<c:formatCode>([^<]*)</c:formatCode>', ser, re.S)
+    codigo = re.sub(r'"[^"]*"|\[[^\]]*\]', "", html.unescape(fc.group(1))).lower() if fc else ""
+    if re.fullmatch(r'\d+(\.0+)?', v) and re.search(r'[ym]', codigo) and 1 < float(v) < 2958466:
+        f = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(float(v)))
+        return f"{f.day} {MESES_CORTOS[f.month - 1]} {f.year}" if "d" in codigo else f"{MESES_CORTOS[f.month - 1]} {f.year}"
+    return re.sub(r'\s+', " ", v).strip()
+
+
+def leyenda_entrada(xml, k, accion):
+    """Retoque «Leyenda: quitar/poner una serie»: la entrada de la serie elegida fuera de la leyenda (la serie se
+    sigue viendo) o de vuelta. Devuelve (xml, texto)."""
+    accion = (accion or "quitar").lower()
+    leg = re.search(r'<c:legend>.*?</c:legend>', xml, re.S)
+    if not leg:
+        raise Fallo("Este panel no tiene leyenda propia (la común puede ir en otro panel)")
+    lista = series_en_orden(xml)
+    if not 0 <= k < len(lista):
+        raise Fallo("Elige la serie que quitar o poner en la leyenda")
+    if lista[k][0] in TIPOS_SIN_RETOQUE_PUNTO:
+        raise Fallo("En las tartas la leyenda va por porciones: no se puede aquí")
+    nombre = nombre_serie(lista[k][1])
+    h = hijos(leg.group(0))
+    entrada = next((t for n, t in h if n == "legendEntry" and valor(hijo(hijos(t), "idx")) == str(k)), None)
+    borrada = entrada is not None and '<c:delete val="1"/>' in entrada
+    if accion == "quitar":
+        if borrada:
+            raise Fallo(f"«{nombre}» ya no está en la leyenda")
+        h = [[n, t] for n, t in h if t != entrada]
+        h.append(["legendEntry", f'<c:legendEntry><c:idx val="{k}"/><c:delete val="1"/></c:legendEntry>'])
+        texto = f"«{nombre}» fuera de la leyenda (la serie se sigue viendo)"
+    elif accion == "poner":
+        if not borrada:
+            raise Fallo(f"«{nombre}» ya está en la leyenda")
+        h = [[n, t] for n, t in h if t != entrada]
+        texto = f"«{nombre}» otra vez en la leyenda"
+    else:
+        raise Fallo(f"«{accion}»: tiene que ser «quitar» o «poner»")
+    entradas = sorted((t for n, t in h if n == "legendEntry"), key=lambda t: int(valor(hijo(hijos(t), "idx"))))
+    antes = [t for n, t in h if n == "legendPos"]
+    despues = [t for n, t in h if n not in ("legendPos", "legendEntry")]
+    nueva = "<c:legend>" + "".join(antes + entradas + despues) + "</c:legend>"
+    xml = xml.replace(leg.group(0), nueva, 1)
+    visibles = len(lista) - sum(1 for t in entradas if '<c:delete val="1"/>' in t)
+    if visibles <= 0:
+        texto += " — Aviso: la leyenda se queda vacía: quítala o pon el gráfico solo en la columna 1"
+    return xml, texto
+
+
+UNIDADES_FECHA = {"dias": "days", "días": "days", "meses": "months", "años": "years", "anos": "years"}
+
+
+def intervalo_categorias(xml, valor_txt):
+    """Retoque «Intervalo de las etiquetas del eje horizontal»: `valor_txt` = «N» (una de cada N categorías;
+    «auto» = Excel) y, en ejes de fechas, «N;días|meses|años». Devuelve (xml, texto)."""
+    partes = (str(valor_txt or "") + ";").split(";")
+    n_txt, unidad = partes[0].strip().lower(), partes[1].strip().lower()
+    auto = n_txt in ("", "auto", "0")
+    if not auto:
+        if not re.fullmatch(r'\d+', n_txt) or int(n_txt) < 1:
+            raise Fallo(f"«{n_txt}»: tiene que ser un número entero (una de cada N)")
+        if int(n_txt) > 500:
+            raise Fallo("Demasiado grande")
+    eje = next((e for e in re.finditer(r'<c:(catAx|dateAx)>.*?</c:\1>', xml, re.S)
+                if '<c:delete val="1"/>' not in e.group(0)), None)
+    if not eje:
+        raise Fallo("Este panel no tiene eje de categorías a la vista")
+    tipo = eje.group(1)
+    h = hijos(eje.group(0))
+    orden = ORDEN_EJE[tipo]
+    if tipo == "catAx":
+        poner(h, orden, "tickLblSkip", None if auto else f'<c:tickLblSkip val="{n_txt}"/>')
+        poner(h, orden, "tickMarkSkip", None if auto else f'<c:tickMarkSkip val="{n_txt}"/>')
+        texto = ("etiquetas del eje de categorías con el intervalo automático" if auto else
+                 f"una etiqueta (y una marca) de cada {n_txt} categorías" if n_txt != "1" else "todas las etiquetas del eje de categorías")
+    else:
+        base = valor(hijo(h, "baseTimeUnit")) or "days"
+        unidad_x = UNIDADES_FECHA.get(unidad, unidad if unidad in ("days", "months", "years") else None) or base
+        orden_u = ["days", "months", "years"]
+        if orden_u.index(unidad_x) < orden_u.index(base):
+            raise Fallo(f"Las fechas van por {ES_UNIDAD_FECHA[base]}: el intervalo no puede ir en {ES_UNIDAD_FECHA[unidad_x]}")
+        poner(h, orden, "majorUnit", None if auto else f'<c:majorUnit val="{n_txt}"/>')
+        poner(h, orden, "majorTimeUnit", None if auto else f'<c:majorTimeUnit val="{unidad_x}"/>')
+        texto = ("fechas del eje con el intervalo automático" if auto else
+                 f"una fecha de cada {n_txt} {ES_UNIDAD_FECHA[unidad_x]}" if n_txt != "1" else f"una fecha cada {ES_UNIDAD_FECHA[unidad_x][:-1] if unidad_x != 'months' else 'mes'}")
+    nuevo = f"<c:{tipo}>" + "".join(t for _, t in h) + f"</c:{tipo}>"
+    if nuevo == eje.group(0):
+        raise Fallo("El eje ya tiene ese intervalo")
+    return xml.replace(eje.group(0), nuevo, 1), texto
+
+
+ES_UNIDAD_FECHA = {"days": "días", "months": "meses", "years": "años"}
+
+
+def serie_a_eje(xml, k, lado, W, medir):
+    """Retoque «Serie al eje derecho/izquierdo»: la serie pasa a un grupo del mismo tipo sobre los ejes secundarios
+    (que se crean si no hay: el de categorías oculto y el de valores a la derecha, a la vista con el formato de la
+    guía) o vuelve a los principales (los secundarios que se queden sin series se quitan). El trazado se estrecha o
+    ensancha para los números del eje derecho. Devuelve (xml, textos)."""
+    lado = (lado or "derecho").lower()
+    if lado not in ("derecho", "izquierdo"):
+        raise Fallo(f"«{lado}»: tiene que ser «derecho» o «izquierdo»")
+    lista = series_en_orden(xml)
+    if not 0 <= k < len(lista):
+        raise Fallo("Elige la serie que cambiar de eje")
+    tipo, ser = lista[k]
+    if tipo in TIPOS_SIN_RETOQUE_PUNTO or tipo in ("scatterChart", "bubbleChart") or "3D" in tipo:
+        raise Fallo("Solo en barras, líneas y áreas")
+    nombre = nombre_serie(ser)
+    grupos = [(g.group(1), g.group(0)) for g in GRUPOS.finditer(xml)]
+    ejes = {valor(re.search(r'<c:axId\b[^>]*/>', e.group(0)).group(0)): (e.group(1), e.group(0)) for e in EJES.finditer(xml)}
+    ids_de = lambda g: sorted(re.findall(r'<c:axId val="(\d+)"/>', g))
+    principales = ids_de(grupos[0][1])
+    g_tipo, g_txt = next((t, g) for t, g in grupos if ser in g)
+    en_principal = ids_de(g_txt) == principales
+    if (lado == "derecho") != en_principal:
+        raise Fallo(f"«{nombre}» ya va en el eje {lado}")
+    if lado == "derecho":
+        en_izquierdo = [s_ for t, g in grupos if ids_de(g) == principales for s_ in re.findall(r'<c:ser>.*?</c:ser>', g, re.S)]
+        if len(en_izquierdo) <= 1:
+            raise Fallo(f"«{nombre}» es la única serie del eje izquierdo: el eje derecho es para una segunda escala")
+    antes_derecha = ancho_numeros_derecha(xml, medir) if medir else 0
+    textos = []
+    if lado == "derecho":
+        destino = next((ids_de(g) for _, g in grupos if ids_de(g) != principales), None)
+        if destino is None:
+            # Ejes secundarios nuevos, copiados de los principales
+            cid, vid = (next(i for i in principales if ejes[i][0] != "valAx"), next(i for i in principales if ejes[i][0] == "valAx"))
+            maximo = max(int(i) for i in ejes)
+            ncid, nvid = str(maximo + 1), str(maximo + 2)
+            tc, cat = ejes[cid]
+            hc = hijos(cat)
+            poner(hc, ORDEN_EJE[tc], "axId", f'<c:axId val="{ncid}"/>')
+            poner(hc, ORDEN_EJE[tc], "delete", '<c:delete val="1"/>')
+            for q in ("majorGridlines", "minorGridlines", "title"):
+                poner(hc, ORDEN_EJE[tc], q, None)
+            poner(hc, ORDEN_EJE[tc], "crossAx", f'<c:crossAx val="{nvid}"/>')
+            nueva_cat = f"<c:{tc}>" + "".join(t for _, t in hc) + f"</c:{tc}>"
+            hv = hijos(ejes[vid][1])
+            o = ORDEN_EJE["valAx"]
+            poner(hv, o, "axId", f'<c:axId val="{nvid}"/>')
+            esc = re.search(r'<c:orientation val="\w+"/>', hijo(hv, "scaling") or "")
+            orientacion = esc.group(0) if esc else '<c:orientation val="minMax"/>'
+            poner(hv, o, "scaling", f'<c:scaling>{orientacion}</c:scaling>')
+            poner(hv, o, "delete", '<c:delete val="0"/>')
+            pos_izq = valor(hijo(hv, "axPos")) or "l"
+            poner(hv, o, "axPos", f'<c:axPos val="{ {"l": "r", "b": "t"}.get(pos_izq, "r") }"/>')
+            for q in ("majorGridlines", "minorGridlines", "title", "crossesAt", "majorUnit", "minorUnit", "dispUnits"):
+                poner(hv, o, q, None)
+            poner(hv, o, "tickLblPos", '<c:tickLblPos val="nextTo"/>')
+            poner(hv, o, "crossAx", f'<c:crossAx val="{ncid}"/>')
+            poner(hv, o, "crosses", '<c:crosses val="max"/>')
+            nuevo_val = "<c:valAx>" + "".join(t for _, t in hv) + "</c:valAx>"
+            ultimo_eje = list(EJES.finditer(xml))[-1]
+            xml = xml[:ultimo_eje.end()] + nueva_cat + nuevo_val + xml[ultimo_eje.end():]
+            destino = [ncid, nvid]
+            textos.append("ejes secundarios nuevos: el de valores a la derecha, con el formato de la guía")
+        else:
+            # Los secundarios que ya había (a menudo, el de valores oculto): a la vista
+            vid2 = next(i for i in destino if ejes[i][0] == "valAx")
+            e2 = ejes[vid2][1]
+            if '<c:delete val="1"/>' in e2 or '<c:tickLblPos val="none"/>' in e2:
+                hv = hijos(e2)
+                poner(hv, ORDEN_EJE["valAx"], "delete", '<c:delete val="0"/>')
+                poner(hv, ORDEN_EJE["valAx"], "tickLblPos", '<c:tickLblPos val="nextTo"/>')
+                xml = xml.replace(e2, "<c:valAx>" + "".join(t for _, t in hv) + "</c:valAx>", 1)
+                textos.append("el eje de valores de la derecha, a la vista")
+    else:
+        destino = principales
+    # La serie, fuera de su grupo y dentro de uno del mismo tipo sobre los ejes de destino
+    g_sin = g_txt.replace(ser, "", 1)
+    vacio = not re.search(r'<c:ser>', g_sin)
+    xml = xml.replace(g_txt, "" if vacio else g_sin, 1)
+    dest = next((g.group(0) for g in GRUPOS.finditer(xml) if g.group(1) == g_tipo and ids_de(g.group(0)) == destino), None)
+    if dest:
+        fin = dest.rindex("</c:ser>") + len("</c:ser>")
+        xml = xml.replace(dest, dest[:fin] + ser + dest[fin:], 1)
+    else:
+        primero = g_txt.index("<c:ser>")
+        cuerpo = re.sub(r'<c:ser>.*?</c:ser>', "", g_txt, flags=re.S)
+        cuerpo = cuerpo[:primero] + ser + cuerpo[primero:]
+        orden_ids = [i for i in destino if ejes.get(i, ("valAx",))[0] != "valAx"] + [i for i in destino if ejes.get(i, ("x",))[0] == "valAx"]
+        if lado == "derecho" and len(orden_ids) != 2:
+            orden_ids = destino
+        ids = iter(orden_ids)
+        cuerpo = re.sub(r'<c:axId val="\d+"/>', lambda m: f'<c:axId val="{next(ids)}"/>', cuerpo)
+        grupos_ahora = list(GRUPOS.finditer(xml))
+        if lado == "derecho":
+            sitio = grupos_ahora[-1].end()
+        else:
+            sitio = grupos_ahora[0].start() if grupos_ahora else list(EJES.finditer(xml))[0].start()
+        xml = xml[:sitio] + cuerpo + xml[sitio:]
+    # Ejes secundarios sin series: fuera
+    if lado == "izquierdo":
+        usados = {i for g in GRUPOS.finditer(xml) for i in ids_de(g.group(0))}
+        for i in ids_de(g_txt):
+            if i not in usados:
+                e = next((e.group(0) for e in EJES.finditer(xml) if valor(re.search(r'<c:axId\b[^>]*/>', e.group(0)).group(0)) == i), None)
+                if e:
+                    xml = xml.replace(e, "", 1)
+                    if e.startswith("<c:valAx>"):
+                        textos.append("sin series en el eje derecho: se quita")
+    else:
+        # El formato de la guía para el eje derecho (como en el paso 3), solo para él
+        vid2 = next(i for i in destino if any(e.group(1) == "valAx" and f'<c:axId val="{i}"/>' in e.group(0) for e in EJES.finditer(xml)))
+        formateado = formato_ejes(xml)[0]
+        busca = lambda x: next((e.group(0) for e in re.finditer(r'<c:valAx>.*?</c:valAx>', x, re.S)
+                                if valor(hijo(hijos(e.group(0)), "axId")) == vid2), None)
+        viejo, nuevo = busca(xml), busca(formateado)
+        if viejo and nuevo:
+            # (sin líneas de división: las del izquierdo bastan)
+            nuevo = re.sub(r'<c:(major|minor)Gridlines\b.*?</c:\1Gridlines>|<c:(major|minor)Gridlines/>', "", nuevo, flags=re.S)
+            xml = xml.replace(viejo, nuevo, 1)
+    textos.insert(0, f"«{nombre}» al eje {lado}")
+    # Trazado: sitio para los números del eje derecho (o lo que dejan)
+    despues_derecha = ancho_numeros_derecha(xml, medir) if medir else 0
+    t = trazado_rel(xml)
+    if t and abs(despues_derecha - antes_derecha) > 0.1 and W:
+        nuevo_w = max(0.2, t[2] - (despues_derecha - antes_derecha) / W)
+        xml = re.sub(r'(<c:plotArea>\s*<c:layout>\s*<c:manualLayout>.*?<c:w val=")[^"]+(")',
+                     lambda m: f"{m.group(1)}{nuevo_w:.6f}{m.group(2)}", xml, count=1, flags=re.S)
+        textos.append((f"trazado {abs(despues_derecha - antes_derecha) / MM:.1f} mm más "
+                       f"{'estrecho' if despues_derecha > antes_derecha else 'ancho'} por los números del eje derecho").replace(".", ","))
+    if lado == "derecho":
+        textos.append("Aviso: pon a mano las unidades del eje derecho (arriba a la derecha), si hacen falta")
+        if g_tipo in TIPOS_BARRAS:
+            textos.append("Aviso: las barras del eje derecho se dibujan encima de las del izquierdo, en el mismo sitio: mira que no tapen")
+    return xml, textos
+
+
+def ruta_y_rehacer(trabajo, pid, clave, ruta_graf, valor_guardado, linea):
+    """Guarda la elección por gráfico en estado.json (None la quita) y rehace la maquetación desde la copia exacta,
+    como «Girar etiquetas» (cambia el alto del gráfico y la colocación de lo de debajo)."""
+    estado = leer_estado(trabajo)
+    hechos = [p["titulo"] for p in estado["pasos"][1:estado["actual"] + 1]]
+    if RETICULA_Y_TEXTOS not in hechos:
+        raise Fallo("Primero el paso 1 («Retícula, pastilla y textos»)")
+    elegidas = estado.setdefault(clave, {})
+    if valor_guardado is None:
+        elegidas.pop(ruta_graf, None)
+    else:
+        elegidas[ruta_graf] = valor_guardado
+    guardar_estado(trabajo, estado)
+    cargar_forzados(trabajo)
+    rehacer_maquetacion(trabajo, hechos, pid)
+    estado = leer_estado(trabajo)
+    ultimo = estado["pasos"][estado["actual"]]
+    ultimo["detalle"] = [linea + ": maquetación rehecha desde la copia exacta para recalcular el alto del gráfico y la "
+                         "colocación de lo de debajo (los cambios a mano de después se pierden)"] + ultimo["detalle"]
+    guardar_estado(trabajo, estado)
+    return {"trabajo": str(trabajo), **estado}
+
+
+CUERPOS_FORZADOS = {}
+
+
+def firma_datos(xml):
+    """Las referencias de los datos de un gráfico: lo reconoce en todas las versiones (no cambian al maquetar)."""
+    return "|".join(sorted(re.findall(r'<c:(?:val|yVal)>\s*<c:numRef>\s*<c:f>([^<]*)</c:f>', xml)))
+
+
+def cargar_forzados(trabajo):
+    """El cuerpo de las categorías elegido a mano por gráfico (estado.json, por ruta del gráfico), por la firma de
+    sus datos, para `cuerpo_categorias`."""
+    CUERPOS_FORZADOS.clear()
+    try:
+        elegidos = leer_estado(trabajo).get("cuerpo_categorias") or {}
+        if not elegidos:
+            return
+        with zipfile.ZipFile(trabajo) as z:
+            for ruta, sz in elegidos.items():
+                if ruta in z.namelist():
+                    f = firma_datos(z.read(ruta).decode("utf-8"))
+                    if f:
+                        CUERPOS_FORZADOS[f] = int(sz)
+    except (Fallo, OSError, ValueError, zipfile.BadZipFile, KeyError):
+        pass
+
+
+def cuerpo_forzado(xml):
+    return CUERPOS_FORZADOS.get(firma_datos(xml)) if CUERPOS_FORZADOS else None
+
+
 def numero_hoja_de(args):
     """El número de gráfico del archivo de la orden («…_G2.xlsx» → "2"): el del original del trabajo o, al empezar,
     el del archivo. None si no lo lleva («_G1-3»: el libro con todos)."""
@@ -13173,6 +13653,8 @@ def main(args):
         return 2
     global NUMERO_HOJA
     NUMERO_HOJA = numero_hoja_de(args)
+    if len(args) > 1 and str(args[1]).lower().endswith((".xlsx", ".xlsm")) and args[0] != "empezar":
+        cargar_forzados(args[1])
     try:
         res = ordenes[args[0]](*args[1:])
         res["publicaciones"] = CONFIG["publicaciones"]

@@ -66,6 +66,16 @@ struct PanelSeries: Decodable, Identifiable {
     let n: Int
     let series: [SerieFicha]
     let ejes: [EjeFicha]?
+    let leyenda: Bool?
+    let tarta: Bool?
+    let eje_categorias: String?
+    let cuerpo: Int?
+    let cuerpo_elegido: Int?
+    let filas_extra: Int?
+    let intervalo: String?
+    let unidad_intervalo: String?
+    let base_fechas: String?
+    let en_derecho: [Int]?
     var id: Int { n }
 }
 
@@ -809,7 +819,7 @@ final class Taller: ObservableObject {
         var datos: [String: Any] = ["panel": panel, "serie": serie, "cambio": cambio]
         if let valor {
             datos["valor"] = Double(valor.replacingOccurrences(of: ",", with: ".")).map { $0 as Any } ?? valor
-            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras", "etiquetas_eje", "escala"].contains(cambio) { datos["valor"] = valor }
+            if ["estilo", "forma_marcador", "trazo", "color", "decimales", "eje_vertical", "valor_barras", "etiquetas_eje", "escala", "etiqueta_punto", "leyenda", "cuerpo_categorias", "alto_panel", "intervalo", "eje_serie"].contains(cambio) { datos["valor"] = valor }
         }
         guard let json = try? JSONSerialization.data(withJSONObject: datos), let texto = String(data: json, encoding: .utf8) else { return }
         hacer(herramientaRetoque, extra: [texto])
@@ -2648,13 +2658,26 @@ struct TarjetaRetoques: View {
     @State private var escalaMin = ""
     @State private var escalaMax = ""
     @State private var escalaSalto = ""
+    @State private var puntoEtiqueta = "último"
+    @State private var accionPunto = "poner"
+    @State private var sitioPunto = "arriba"
+    @State private var accionLeyenda = "quitar"
+    @State private var cuerpoCat = "6"
+    @State private var filasAlto = "1"
+    @State private var intervaloN = "2"
+    @State private var intervaloUnidad = "months"
+    @State private var ladoEje = "derecho"
 
     // (por orden alfabético, agrupadas por lo que cambian: «Línea …», «Marcador …», «Orden …»; petición del usuario,
     // 2026-12-09)
     static let cambios: [(String, String)] = [
-        ("eje_vertical", "Añadir/quitar eje vertical"), ("color", "Color"), ("linea_base", "Crear la línea base"),
-        ("decimales", "Decimales de las etiquetas"), ("escala", "Escala del eje de valores"), ("estilo", "Estilo de la paleta"),
+        ("alto_panel", "Alto del panel"), ("eje_vertical", "Añadir/quitar eje vertical"), ("color", "Color"),
+        ("linea_base", "Crear la línea base"), ("cuerpo_categorias", "Cuerpo de las etiquetas del eje horizontal"),
+        ("decimales", "Decimales de las etiquetas"), ("eje_serie", "Eje de la serie: izquierdo o derecho"),
+        ("escala", "Escala del eje de valores"), ("estilo", "Estilo de la paleta"),
+        ("etiqueta_punto", "Etiqueta de un punto"),
         ("etiquetas_eje", "Girar etiquetas del eje horizontal"),
+        ("intervalo", "Intervalo de las etiquetas del eje horizontal"), ("leyenda", "Leyenda: quitar o poner la serie"),
         ("ancho_linea", "Línea grosor"), ("trazo", "Línea trazo"),
         ("forma_marcador", "Marcador forma"), ("tamano_marcador", "Marcador tamaño"),
         ("bajar", "Orden bajar"), ("subir", "Orden subir"),
@@ -2669,6 +2692,42 @@ struct TarjetaRetoques: View {
     var seriesDelPanel: [SerieFicha] { taller.seriesPaneles.first { $0.n == panel }?.series ?? [] }
     var elegida: SerieFicha? { seriesDelPanel.first { $0.k == serie } }
     var ejesDelPanel: [EjeFicha] { taller.seriesPaneles.first { $0.n == panel }?.ejes ?? [] }
+    var fichaPanel: PanelSeries? { taller.seriesPaneles.first { $0.n == panel } }
+    static let unidadesFecha: [(String, String)] = [("days", "días"), ("months", "meses"), ("years", "años")]
+
+    /// Lo que tiene ahora el panel para el cambio elegido (la fila «Ahora» de los cambios de panel)
+    var ahoraPanel: String? {
+        guard let f = fichaPanel else { return nil }
+        let pt: (Int) -> String = { String(format: "%g pt", Double($0) / 100).replacingOccurrences(of: ".", with: ",") }
+        switch cambio {
+        case "cuerpo_categorias":
+            guard f.eje_categorias != nil else { return "Sin eje de categorías a la vista" }
+            return (f.cuerpo.map(pt) ?? "?") + (f.cuerpo_elegido != nil ? " (elegido a mano)" : " (regla de la guía)")
+        case "alto_panel":
+            if f.tarta == true { return "Tarta: el alto lo da el anillo" }
+            return f.filas_extra.map { "\($0 > 0 ? "+" : "")\($0) filas (elegido a mano)" } ?? "El de la regla de la guía"
+        case "intervalo":
+            guard let e = f.eje_categorias else { return "Sin eje de categorías a la vista" }
+            guard let n = f.intervalo else { return "Automático" }
+            if e == "dateAx" {
+                let u = Self.unidadesFecha.first { $0.0 == f.unidad_intervalo }?.1 ?? (f.unidad_intervalo ?? "")
+                return "Una fecha de cada \(n) \(u)"
+            }
+            return "Una etiqueta de cada \(n) categorías"
+        case "leyenda":
+            if f.leyenda != true { return "El panel no tiene leyenda propia" }
+            if let s = elegida { return s.oculta ? "«\(s.nombre)» no está en la leyenda" : "«\(s.nombre)» está en la leyenda" }
+            return nil
+        case "eje_serie":
+            if let s = elegida { return "«\(s.nombre)» va en el eje " + ((f.en_derecho ?? []).contains(s.k) ? "derecho" : "izquierdo") }
+            return nil
+        default: return nil
+        }
+    }
+
+    var pasoUnoHecho: Bool {
+        taller.publicacionActual != nil && taller.pasos.contains { $0.titulo == "Retícula, pastilla y textos" && $0.n <= taller.actual }
+    }
     var ejeElegido: EjeFicha? { ejesDelPanel.first { $0.k == ejeEscala } ?? ejesDelPanel.first }
 
     /// Las cifras como en español (coma decimal, signo menos)
@@ -2727,6 +2786,12 @@ struct TarjetaRetoques: View {
         case "eje_vertical": return accionEje
         case "valor_barras": return accionValores
         case "etiquetas_eje": return direccionEtiquetas
+        case "etiqueta_punto": return "\(puntoEtiqueta.trimmingCharacters(in: .whitespaces));\(accionPunto);\(sitioPunto)"
+        case "leyenda": return accionLeyenda
+        case "cuerpo_categorias": return cuerpoCat
+        case "alto_panel": return filasAlto.replacingOccurrences(of: "−", with: "-").trimmingCharacters(in: .whitespaces)
+        case "intervalo": return intervaloN == "auto" ? "auto" : "\(intervaloN.trimmingCharacters(in: .whitespaces));\(intervaloUnidad)"
+        case "eje_serie": return ladoEje
         case "escala":
             let limpio: (String) -> String = { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "−", with: "-") }
             return "\(ejeElegido?.k ?? 0);\(limpio(escalaMin));\(limpio(escalaMax));\(limpio(escalaSalto))"
@@ -2744,6 +2809,16 @@ struct TarjetaRetoques: View {
         if cambio == "eje_vertical" || cambio == "columna_1" {
             return taller.publicacionActual != nil
                 && taller.pasos.contains { $0.titulo == "Tamaño y colocación" && $0.n <= taller.actual }
+        }
+        if ["etiqueta_punto", "leyenda", "eje_serie"].contains(cambio) && serie < 0 { return false }
+        if cambio == "leyenda" && fichaPanel?.leyenda != true { return false }
+        if cambio == "intervalo" {
+            return fichaPanel?.eje_categorias != nil && (intervaloN == "auto" || (Int(intervaloN.trimmingCharacters(in: .whitespaces)) ?? 0) >= 1)
+        }
+        if cambio == "cuerpo_categorias" { return pasoUnoHecho && fichaPanel?.eje_categorias != nil }
+        if cambio == "alto_panel" {
+            return pasoUnoHecho && fichaPanel?.tarta != true
+                && Int(filasAlto.replacingOccurrences(of: "−", with: "-").trimmingCharacters(in: .whitespaces)) != nil
         }
         if cambio == "escala" {
             return ejeElegido != nil && esCifraOVacio(escalaMin) && esCifraOVacio(escalaMax) && esCifraOVacio(escalaSalto)
@@ -2788,6 +2863,12 @@ struct TarjetaRetoques: View {
                             }
                         }
                     }
+                    if let a = ahoraPanel, ["cuerpo_categorias", "alto_panel", "intervalo", "leyenda", "eje_serie"].contains(cambio) {
+                        GridRow {
+                            Text("Panel").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            Text(a).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        }
+                    }
                     GridRow {
                         Text("Cambiar").font(.system(size: 11.5)).foregroundStyle(.secondary)
                         Picker("Cambiar", selection: $cambio) {
@@ -2821,6 +2902,13 @@ struct TarjetaRetoques: View {
         .onChange(of: panel) { _, _ in serie = -1; ejeEscala = 0; rellenarEscala() }
         .onChange(of: cambio) { _, c in if c == "escala" { rellenarEscala() } }
         .onChange(of: ejeEscala) { _, _ in rellenarEscala() }
+        .onChange(of: serie) { _, k in
+            // Lo contrario de lo que tiene ahora la serie
+            if let s = elegida {
+                accionLeyenda = s.oculta ? "poner" : "quitar"
+                ladoEje = (fichaPanel?.en_derecho ?? []).contains(k) ? "izquierdo" : "derecho"
+            }
+        }
         .onChange(of: ejesDelPanel) { _, _ in if cambio == "escala" { rellenarEscala() } }
     }
 
@@ -2906,6 +2994,88 @@ struct TarjetaRetoques: View {
                       ? "Vuelve a la regla de la guía (en horizontal si caben; si no, en vertical de abajo arriba). "
                       : "Las etiquetas del eje horizontal del panel, " + (direccionEtiquetas == "horizontal" ? "en horizontal" : "en vertical, de abajo arriba") + ", sin medir. ")
                      + "Para recalcular el alto del gráfico y colocar lo de debajo, la maquetación se rehace desde la copia exacta con los pasos ya hechos: las herramientas y los cambios a mano de después se pierden.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "etiqueta_punto":
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    TextField("último", text: $puntoEtiqueta).frame(width: 140)
+                    ForEach(["último", "primero"], id: \.self) { p in Button(p.capitalized) { puntoEtiqueta = p }.controlSize(.small) }
+                    Picker("Acción", selection: $accionPunto) {
+                        Text("Poner").tag("poner")
+                        Text("Quitar").tag("quitar")
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+                }
+                if accionPunto == "poner" {
+                    Picker("Sitio", selection: $sitioPunto) {
+                        ForEach(["arriba", "abajo", "izquierda", "derecha", "centro"], id: \.self) { p in Text(p.capitalized).tag(p) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+                }
+                Text(serie < 0 ? "Elige una serie" :
+                     "El punto: «último» (el último con dato que se ve), «primero», su número (desde 1) o el texto de su categoría. La etiqueta lleva el valor (Roboto 6 pt, con los decimales de los datos). En barras, arriba es fuera, al final.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "leyenda":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Leyenda", selection: $accionLeyenda) {
+                    Text("Quitar").tag("quitar")
+                    Text("Poner").tag("poner")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 200)
+                Text(serie < 0 ? "Elige una serie" : "La entrada de la serie elegida fuera de la leyenda (la serie se sigue viendo) o de vuelta. Para cambiar su sitio en la leyenda, «Orden subir/bajar».")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "cuerpo_categorias":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Cuerpo", selection: $cuerpoCat) {
+                    ForEach(["7", "6,5", "6", "5,5"], id: \.self) { c in Text("\(c) pt").tag(c) }
+                    Text("Automático").tag("auto")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
+                Text("Las etiquetas del eje horizontal del panel a ese cuerpo (automático: la regla de la guía, 7 pt y menos si no caben). Para recalcular el alto del gráfico y colocar lo de debajo, la maquetación se rehace desde la copia exacta con los pasos ya hechos: los cambios a mano de después se pierden, así que hazlo antes que los demás.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "alto_panel":
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    TextField("filas", text: $filasAlto).frame(width: 50)
+                    Text("filas de la retícula").foregroundStyle(.secondary)
+                    ForEach(["-2", "-1", "+1", "+2"], id: \.self) { f in Button(f.replacingOccurrences(of: "-", with: "−")) { filasAlto = f }.controlSize(.small) }
+                    Button("Como la guía") { filasAlto = "0" }.controlSize(.small)
+                }
+                .font(.system(size: 11.5))
+                Text("Filas de más (o de menos, en negativo) sobre el alto de la guía; el trazado se queda con 3 filas como mínimo. Lo de debajo se recoloca: la maquetación se rehace desde la copia exacta con los pasos ya hechos, y los cambios a mano de después se pierden, así que hazlo antes que los demás.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "intervalo":
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("Una de cada").foregroundStyle(.secondary)
+                    TextField("N", text: $intervaloN).frame(width: 50)
+                    if fichaPanel?.eje_categorias == "dateAx" {
+                        Picker("Unidad", selection: $intervaloUnidad) {
+                            ForEach(Self.unidadesFecha, id: \.0) { u in Text(u.1).tag(u.0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                    } else {
+                        Text("categorías").foregroundStyle(.secondary)
+                    }
+                    Button("Automático") { intervaloN = "auto" }.controlSize(.small)
+                }
+                .font(.system(size: 11.5))
+                Text("Cada cuántas categorías (o fechas) sale una etiqueta en el eje horizontal, para cuando hay más datos y se montan. Automático: lo decide Excel.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        case "eje_serie":
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Eje", selection: $ladoEje) {
+                    Text("Al eje derecho").tag("derecho")
+                    Text("Al eje izquierdo").tag("izquierdo")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
+                Text(serie < 0 ? "Elige una serie" : "La serie elegida pasa al eje de valores de la derecha (se crea con el formato de la guía si no lo hay; el trazado se estrecha para sus números) o vuelve al de la izquierda (el derecho se quita si se queda sin series). Las unidades del eje derecho, a mano.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         case "escala":
