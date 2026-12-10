@@ -1107,8 +1107,9 @@ def renumerar(ancla, siguiente_id, nombre):
 
 
 def color_relleno(ancla, color):
+    """La forma con este relleno (RGB) o, con `color` None, sin relleno."""
     def cambiar(m):
-        return re.sub(r'<a:solidFill>.*?</a:solidFill>', f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill>',
+        return re.sub(r'<a:solidFill>.*?</a:solidFill>', f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill>' if color else "<a:noFill/>",
                       m.group(0), count=1, flags=re.S)
     return re.sub(r'<xdr:spPr>.*?</xdr:spPr>', cambiar, ancla, count=1, flags=re.S)
 
@@ -1251,7 +1252,7 @@ def es_pastilla(ancla):
     """Rectángulo de color sin texto pegado arriba a la izquierda (hasta 1 mm del origen): la pastilla."""
     if "<xdr:sp" not in ancla[:800] or "<xdr:grpSp>" in ancla[:1500] or not sin_texto(ancla) or 'prst="rect"' not in ancla:
         return False
-    if sin_relleno(ancla):
+    if sin_relleno(ancla) and nombre_forma(ancla) != "Pastilla":   # (la de los recuadros, sin relleno, es nuestra)
         return False
     desde = re.search(r'<xdr:from>\s*<xdr:col>(\d+)</xdr:col>\s*<xdr:colOff>(\d+)</xdr:colOff>\s*<xdr:row>(\d+)</xdr:row>'
                       r'\s*<xdr:rowOff>(\d+)</xdr:rowOff>', ancla)
@@ -1346,9 +1347,10 @@ def letra_normal_roboto(z):
                      "(los anchos que ya había, recalculados: en Mac no cambian)"]
 
 
-# Recuadros: sin pastilla, como en los .ai publicados (y en Gráficos). Se deja en blanco en vez de quitarla: «Cuadro N», el
-# título y el cuadro se colocan respecto a ella, y así quedan como en el .ai (rótulo y título arriba, cuadro 4 mm debajo)
-COLOR_PASTILLA_RECUADRO = "FFFFFF"
+# Recuadros: sin pastilla, como en los .ai publicados (y en Gráficos). Se deja sin relleno en vez de quitarla: «Cuadro N»,
+# el título y el cuadro se colocan respecto a ella, y así quedan como en el .ai (rótulo y título arriba, cuadro 4 mm
+# debajo). Antes iba en blanco; sin fondo desde el 2026-12-10 (petición del usuario: que se vea el fondo del recuadro)
+COLOR_PASTILLA_RECUADRO = None
 
 
 def reticula_y_pastilla(z, hoja, pub, recuadro_=False):
@@ -1383,7 +1385,7 @@ def reticula_y_pastilla(z, hoja, pub, recuadro_=False):
     nueva_pas, sig = renumerar(anclar_arriba_izquierda(color_relleno(pl["pastilla_modelo"], color), px, py), sig, "Pastilla")
     detalle.append(f"Retícula de la hoja «Cuadro» en A1, al fondo ({cx / 360000:.2f} × {cy / 360000:.2f} cm)")
     if recuadro_:
-        detalle.append(f"Recuadro: sin pastilla, como en el .ai (en A1 queda una en blanco, #{color}, para colocar el rótulo, "
+        detalle.append(f"Recuadro: sin pastilla, como en el .ai (en A1 queda una sin fondo, para colocar el rótulo, "
                        f"el título y el cuadro; {px / 360000:.2f} × {py / 360000:.2f} cm)")
     else:
         detalle.append(f"Pastilla de {pub['nombre']} en A1, encima de la retícula: matiz 1 de #{pub['color']} = #{color} "

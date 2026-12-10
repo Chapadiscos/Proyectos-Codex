@@ -778,3 +778,6 @@ que el autor sangró desigual quedan iguales (IA 2.3_C1).
   Cambia también el lado de la celda vecina (es la misma línea); por defecto solo recolorea las que ya hay y, con
   «También donde no hay línea», pone una fina donde falta. Orden del motor `color_lineas <trabajo> <pub> <selección>
   <seleccion|filas|columnas> <RGB|quitar> <todas|horizontales|verticales> <0|1>`; deja una versión nueva.
+- Recuadros (2026-12-10, usuario): la pastilla de A1 que queda debajo de «Cuadro N» y el título va SIN RELLENO (antes,
+  en blanco FFFFFF), para que se vea el fondo del recuadro. La forma se mantiene (se llama «Pastilla»): el rótulo, el
+  título y el cuadro se colocan respecto a ella. Los cuadros normales no cambian.
