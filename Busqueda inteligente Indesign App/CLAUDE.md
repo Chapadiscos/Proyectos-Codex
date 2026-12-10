@@ -41,3 +41,9 @@ estado, consultar, ver_pagina y probar_cambio) y solo se usa su `.venv`.
 - Búsquedas guardadas por publicación: `Guardada.publicaciones` (vacía = General). La lista de publicaciones se lee en
   cada uso de los .toml de `../Ventana Formatear Word Indesign/publicaciones/` (sin maqueta-base ni ortotipografia;
   nombre de «Configuración de «X»» en su primera línea). No se escriben a mano (decisión del usuario: evitar duplicados).
+- Límite de páginas («Páginas», solo con Documento, Todos los documentos, Documento del disco y Libro): `nombresDePaginas`
+  convierte «3-7, 12» en nombres de página; `Alcance.paraClaude` se lo dice a Claude y `revision.jsx` (`preparar`) descarta
+  lo que no esté en esas páginas (`paginaDe`, devuelve `omitidosPaginas`; el texto desbordado no tiene página y queda fuera).
+  Prueba: `--paginas "3-7"` junto a `--buscar`.
+- Saber si la app está abierta: el proceso se llama `BusquedaInteligente` (`pgrep -x BusquedaInteligente`); buscar «Búsqueda»
+  con tilde en `ps` no lo encuentra. `compilar_app.sh` borra y rehace la .app aunque esté abierta: comprobarlo y preguntar antes.

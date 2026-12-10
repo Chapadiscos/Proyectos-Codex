@@ -77,6 +77,25 @@ func nombreInDesign() -> String {
 }
 
 /// Texto en JSON (cadena o lista), para escribirlo tal cual dentro de un ExtendScript
+/// «3-7, 12» → ["3", "4", "5", "6", "7", "12"]; vacío → [] (todas); nil si no se entiende.
+/// Los rangos han de ser numéricos; un nombre suelto sin guion (p. ej. «iv») se toma tal cual.
+func nombresDePaginas(_ texto: String) -> [String]? {
+    let limpio = texto.replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "—", with: "-")
+        .replacingOccurrences(of: #"\s*-\s*"#, with: "-", options: .regularExpression)
+    var nombres: [String] = []
+    for trozo in limpio.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " }).map(String.init) {
+        if trozo.contains("-") {
+            let partes = trozo.split(separator: "-", omittingEmptySubsequences: false)
+            guard partes.count == 2, let a = Int(partes[0]), let b = Int(partes[1]), a <= b, b - a <= 5000 else { return nil }
+            nombres += (a...b).map(String.init)
+        } else {
+            nombres.append(trozo)
+        }
+    }
+    var vistos = Set<String>()
+    return nombres.filter { vistos.insert($0).inserted }
+}
+
 func jsonJS(_ v: Any) -> String {
     String(decoding: (try? JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed])) ?? Data("\"\"".utf8), as: UTF8.self)
 }
@@ -145,8 +164,17 @@ struct Alcance {
     var documentos: [String]
     var ref: String?
     var libro: String?
+    /// Nombres de página a los que se limita la búsqueda (vacío = todas) y cómo los escribió el usuario
+    var paginas: [String] = []
+    var textoPaginas = ""
 
     var paraClaude: String {
+        guard !paginas.isEmpty else { return ambitoParaClaude }
+        return ambitoParaClaude + " Solo en las páginas \(textoPaginas) (nombres como en el panel Páginas): busca únicamente"
+            + " en ellas y no incluyas resultados de otras páginas (descarta lo que tenga pagina(o) fuera de esa lista)."
+    }
+
+    private var ambitoParaClaude: String {
         let docs = documentos.map { "«\($0)»" }.joined(separator: ", ")
         switch tipo {
         case .seleccion: return "Ámbito: solo el texto seleccionado en \(docs): resolve(\"\(ref ?? "")\")."
@@ -160,6 +188,10 @@ struct Alcance {
     }
 
     var resumen: String {
+        resumenAmbito + (textoPaginas.isEmpty ? "" : ", págs. \(textoPaginas)")
+    }
+
+    private var resumenAmbito: String {
         switch tipo {
         case .seleccion: return "la selección de «\(corto(documentos.first ?? ""))»"
         case .articulo: return "el artículo de «\(corto(documentos.first ?? ""))»"
@@ -535,6 +567,8 @@ final class Buscador: ObservableObject {
     @Published var archivos: [URL] = []
     /// Documento abierto elegido en la app para «Documento» (nil = el activo de InDesign)
     @Published var documentoElegido: String?
+    /// Páginas a las que se limita la búsqueda, como las escribe el usuario («3-7, 12»; vacío = todas)
+    @Published var paginas = ""
     private var activoAnterior: String?
     @Published var buscando = false
     @Published var inicio: Date?
@@ -662,6 +696,9 @@ final class Buscador: ObservableObject {
         }
     }
 
+    /// Selección y artículo ya son un trozo concreto: el límite de páginas es para los demás ámbitos
+    var admitePaginas: Bool { [.documento, .documentos, .disco, .libro].contains(ambito) }
+
     var descripcionAmbito: String {
         guard contexto.abierto else { return "InDesign no está abierto" }
         let doc = contexto.activo.map { "«\(corto($0))»" } ?? "ningún documento"
@@ -708,6 +745,11 @@ final class Buscador: ObservableObject {
         let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !buscando else { return }
         guard !t.isEmpty else { mensaje = "Escribe qué quieres buscar"; return }
+        let textoPaginas = admitePaginas ? paginas.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        guard let listaPaginas = nombresDePaginas(textoPaginas) else {
+            mensaje = "No entiendo las páginas «\(textoPaginas)»: escríbelas como 3-7, 12"
+            return
+        }
         guard let claude = claudeEjecutable() else {
             aviso = Aviso(titulo: "No encuentro Claude Code",
                           texto: "La búsqueda usa el Claude Code de la extensión de VS Code. Instálala o indica otra ruta con\ndefaults write es.estudioencuadre.busqueda-inteligente claude \"<ruta>\"")
@@ -750,8 +792,10 @@ final class Buscador: ObservableObject {
             guard let c = await leerContexto() else { fallo(mensaje); return }
             contexto = c
             guard c.abierto else { fallo("InDesign no está abierto: ábrelo y vuelve a buscar"); return }
-            guard let a = await prepararAlcance(c) else { return }
+            guard var a = await prepararAlcance(c) else { return }
             guard buscando, !detenida else { return }
+            a.paginas = listaPaginas
+            a.textoPaginas = listaPaginas.isEmpty ? "" : textoPaginas
             alcance = a
             ultimoAlcance = a
             lanzar(claude: claude, python: python, servidor: servidor, nombreApp: nombreApp, alcance: a, texto: t)
@@ -943,7 +987,8 @@ final class Buscador: ObservableObject {
         let resultados = datos["resultados"] as? [[String: Any]] ?? []
         var p = Paso(tipo: .herramienta, titulo: "Prepara la revisión en InDesign")
         pasos.append(p)
-        let r = await enInDesign("cargar", ["resultados": resultados, "cambio": datos["cambio"] ?? [:]], espera: 600)
+        let r = await enInDesign("cargar", ["resultados": resultados, "cambio": datos["cambio"] ?? [:],
+                                            "paginas": alcance?.paginas ?? []], espera: 600)
         buscando = false
         p.fin = Date()
         if let e = r["error"] as? String {
@@ -967,6 +1012,9 @@ final class Buscador: ObservableObject {
         p.ok = true
         if let n = r["omitidosMesa"] as? Int, n > 0 {
             resumen += (resumen.isEmpty ? "" : "\n") + "Se han omitido \(n) resultado\(n == 1 ? "" : "s") de la mesa de trabajo (fuera de las páginas)."
+        }
+        if let n = r["omitidosPaginas"] as? Int, n > 0 {
+            resumen += (resumen.isEmpty ? "" : "\n") + "Se han omitido \(n) resultado\(n == 1 ? "" : "s") de fuera de las páginas \(alcance?.textoPaginas ?? "")."
         }
         p.respuesta = (r["aviso"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Lista para revisar"
         pasos[pasos.count - 1] = p
@@ -1149,6 +1197,7 @@ final class Buscador: ObservableObject {
         Task { _ = await enInDesign("cerrar") }
         vaciarRevision()
         texto = ""
+        paginas = ""
         pasos = []
         errorBusqueda = nil
         alcance = nil
@@ -1740,6 +1789,14 @@ struct Cabecera: View {
                     .fixedSize()
                     .disabled(b.buscando)
                 }
+                if b.admitePaginas {
+                    Text("Páginas").foregroundStyle(.secondary)
+                    TextField("Todas", text: $b.paginas)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 110)
+                        .disabled(b.buscando)
+                        .help("Busca solo en estas páginas, con los números del panel Páginas: 3-7, 12. Vacío = todas.")
+                }
                 Image(systemName: b.ambito.icono).foregroundStyle(.secondary)
                 Text(b.descripcionAmbito)
                     .foregroundStyle(.secondary)
@@ -2330,7 +2387,8 @@ struct BusquedaInteligenteApp: App {
             Ventana(b: b)
                 .frame(minWidth: 1080, minHeight: 640)
                 .task {
-                    // Para pruebas: BusquedaInteligente --buscar "<descripción>" [--ambito libro|disco] [--archivo <.indd>] lanza la búsqueda al abrir
+                    // Para pruebas: BusquedaInteligente --buscar "<descripción>" [--ambito libro|disco] [--archivo <.indd>] [--paginas "3-7"]
+                    // lanza la búsqueda al abrir
                     let a = CommandLine.arguments
                     if let i = a.firstIndex(of: "--buscar"), i + 1 < a.count {
                         // la ventana también lee el estado de InDesign al abrirse: esperar a tenerlo
@@ -2341,6 +2399,7 @@ struct BusquedaInteligenteApp: App {
                         b.texto = a[i + 1]
                         if let j = a.firstIndex(of: "--ambito"), j + 1 < a.count, let am = Ambito(rawValue: a[j + 1]) { b.ambito = am }
                         if let j = a.firstIndex(of: "--archivo"), j + 1 < a.count { b.archivos = [URL(fileURLWithPath: a[j + 1])] }
+                        if let j = a.firstIndex(of: "--paginas"), j + 1 < a.count { b.paginas = a[j + 1] }
                         b.buscar()
                     }
                 }

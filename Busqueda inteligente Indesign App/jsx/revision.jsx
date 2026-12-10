@@ -147,13 +147,29 @@ var ARGV = typeof arguments !== "undefined" ? arguments : [];
         } catch (_) { return false; }
     }
 
-    // Las búsquedas se centran en las páginas: lo que esté en la mesa de trabajo se omite.
+    // Nombre de la página donde está o (null si no está en ninguna: mesa de trabajo o texto desbordado).
+    function paginaDe(o) {
+        try {
+            if (esTexto(o)) {
+                var m = o.parentTextFrames;
+                return m.length && m[0].parentPage ? m[0].parentPage.name : null;
+            }
+            return o.parentPage ? o.parentPage.name : null;
+        } catch (_) { return null; }
+    }
+
+    // Las búsquedas se centran en las páginas: lo que esté en la mesa de trabajo se omite, y si el usuario
+    // limita la búsqueda a unas páginas (datos.paginas), también lo que caiga fuera de ellas.
     function preparar(datos) {
         S.omitidosMesa = 0;
+        S.omitidosPaginas = 0;
+        var paginas = {}, limitar = datos.paginas && datos.paginas.length > 0;
+        if (limitar) for (var n = 0; n < datos.paginas.length; n++) paginas[String(datos.paginas[n])] = true;
         for (var i = 0; i < datos.resultados.length; i++) {
             var d = datos.resultados[i], o = null, e = {d: d, estado: "", delta: 0};
             try { o = resolve(d.ref); } catch (_) {}
             if (o && o.isValid && enMesaDeTrabajo(o)) { S.omitidosMesa++; continue; }
+            if (o && o.isValid && limitar && !paginas.hasOwnProperty(String(paginaDe(o)))) { S.omitidosPaginas++; continue; }
             if (o && o.isValid) {
                 e.doc = docDe(o);
                 e.cdoc = e.doc ? e.doc.toSpecifier() : "";
@@ -380,7 +396,8 @@ var ARGV = typeof arguments !== "undefined" ? arguments : [];
                         post: p.post || "", desc: e.texto ? "" : (e.antes || e.d.texto || ""), propuesta: e.d.propuesta || "",
                         dudoso: !!e.d.dudoso, motivo: e.d.motivo || ""});
         }
-        return estados({items: items, hayCambio: !!S.cambio, aviso: aviso, omitidosMesa: S.omitidosMesa});
+        return estados({items: items, hayCambio: !!S.cambio, aviso: aviso, omitidosMesa: S.omitidosMesa,
+                        omitidosPaginas: S.omitidosPaginas});
     };
 
     // Selecciona un resultado en InDesign y devuelve su antes y después.
