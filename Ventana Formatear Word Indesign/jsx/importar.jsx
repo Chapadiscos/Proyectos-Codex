@@ -84,13 +84,20 @@ function marcaMarco(d, f) { try { return " ⟦marco:" + d.name + "|" + f.id + "�
 
 // Cornisa del artículo: 1.er párrafo los autores abreviados, 2.º el título (se conserva el formato)
 function rellenarCornisa(marco, lineas) {
-    var ps = marco.paragraphs;
+    var ps = marco.parentStory.paragraphs;     // los de la historia: si los autores desbordan, el título no está en el marco
     for (var i = 0; i < lineas.length && i < ps.length; i++) {
         var p = ps[i], tx = String(p.contents), fin = tx.length - (/\r$/.test(tx) ? 1 : 0);
         if (fin > 0) p.characters.itemByRange(0, fin - 1).contents = lineas[i];
         else p.insertionPoints[0].contents = lineas[i];
         // Autores: sin dividir por guiones (la línea solo se parte tras una coma)
         if (i == 0) try { ps[0].hyphenation = false; } catch (e) {}
+    }
+    // Sin título (los autores ocupan las 3 líneas): fuera también su párrafo, para que no quede
+    // una línea vacía debajo
+    if (lineas.length > 1 && lineas[1] === "") {
+        var st = marco.parentStory, ini = ps[0].characters[-1].index;
+        if (String(ps[0].characters[-1].contents) == "\r")
+            st.characters.itemByRange(ini, st.characters.length - 1).remove();
     }
 }
 
@@ -163,14 +170,22 @@ function importar(m) {
                 colsP[i].geometricBounds = [abajo !== null ? abajo : g[0], g[1], arriba, g[3]];
             }
             // Autores (todos, abreviados) y título; si no cabe en el marco (3 líneas), se recorta el
-            // título: primero se quita el subtítulo y luego palabras del final, con «…».
+            // título: primero se quita el subtítulo y luego palabras del final, con «…». Si los
+            // autores solos ya ocupan las 3 líneas, va sin título (ni el abreviado).
             var lineas = [m.portadilla.cornisa.autores, m.portadilla.cornisa.titulo];
             var c0 = marcosCon(p1, "cornisa")[0];
             if (c0) {
                 var completo = lineas[1];
                 rellenarCornisa(c0, lineas);
                 var cabe = function () { c0.recompose(); return !c0.overflows && c0.lines.length <= 3; };
-                if (!cabe()) {
+                c0.recompose();
+                var lineasAutores = c0.paragraphs[0].lines.length;
+                if (lineasAutores >= 3 && completo) {
+                    lineas[1] = "";
+                    rellenarCornisa(c0, lineas);
+                    res.push("Aviso: cornisa: los autores ocupan las 3 líneas: va sin el título «⟪" + completo + "⟫»" + marcaMarco(d, c0));
+                    if (!cabe()) res.push("Aviso: cornisa: los autores solos no caben en 3 líneas: ajústala a mano en la primera y cópiala" + marcaMarco(d, c0));
+                } else if (!cabe()) {
                     var corte = completo.search(/\.\s/);
                     if (corte > 0) { lineas[1] = completo.substring(0, corte); rellenarCornisa(c0, lineas); }
                     var pal = lineas[1].split(" ");
