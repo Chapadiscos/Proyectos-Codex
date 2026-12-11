@@ -56,13 +56,23 @@ struct RegistroAvisos: Codable, Identifiable {
     let titulo: String
     let fecha: Date
     let lineas: [String]
+    /// Los que el usuario ya ha visto y resuelto (o descartado) en el documento: dejan de contar
+    /// (petición del usuario, 2026-12-11: «quitar el aviso de la app y centrarme en los que quedan»).
+    /// Opcional: los guardados antes no lo traen.
+    var resueltos: [Int]? = nil
+
+    /// Los avisos que quedan por mirar, con su posición en «lineas»
+    var pendientes: [(Int, String)] { lineas.enumerated().filter { !(resueltos ?? []).contains($0.offset) }.map { ($0.offset, $0.element) } }
+    var hechos: [(Int, String)] { lineas.enumerated().filter { (resueltos ?? []).contains($0.offset) }.map { ($0.offset, $0.element) } }
 }
 
-/// Lo que enseña la hoja de avisos: uno o varios pasos, cada uno con sus avisos
+/// Lo que enseña la hoja de avisos: uno o varios pasos (acciones) de un documento; los avisos se
+/// leen al vuelo del taller, para que al resolver uno la hoja cambie en el momento
 struct VistaAvisos: Identifiable {
     let id = UUID()
     let titulo: String
-    let grupos: [RegistroAvisos]
+    let documento: String
+    let acciones: [String]
 }
 
 // MARK: - Vistas
@@ -198,35 +208,50 @@ struct SalidaPaso: View {
     }
 }
 
-/// Hoja con los avisos de un paso o de toda la maquetación del documento
+/// Hoja con los avisos de un paso o de toda la maquetación del documento. Cada aviso tiene su
+/// casilla: marcado como resuelto pasa abajo, a «Resueltos», y deja de contar en los globos.
 struct HojaAvisos: View {
     @ObservedObject var taller: Taller
     let vista: VistaAvisos
     @Environment(\.dismiss) private var cerrar
+    @State private var verResueltos = false
 
     var body: some View {
-        let total = vista.grupos.reduce(0) { $0 + $1.lineas.count }
+        let grupos = taller.registros(vista.documento, vista.acciones)
+        let quedan = grupos.reduce(0) { $0 + $1.registro.pendientes.count }
+        let resueltos = grupos.reduce(0) { $0 + $1.registro.hechos.count }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(total > 0 ? .red : .secondary)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(quedan > 0 ? .red : .secondary)
                 Text(vista.titulo).font(.title3.bold())
             }
-            Text(total > 0 ? "Pulsa una línea con diana para ir a ese sitio en InDesign." : "Sin avisos.")
+            Text(quedan > 0 ? "Pulsa una línea con diana para ir a ese sitio en InDesign; cuando lo hayas resuelto o descartado, márcalo con su casilla."
+                            : resueltos > 0 ? "Todos los avisos resueltos." : "Sin avisos.")
                 .font(.callout).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(vista.grupos) { g in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(g.titulo).font(.system(size: 12.5, weight: .semibold))
-                                Spacer()
-                                Text(cuando(g.fecha)).font(.system(size: 11)).foregroundStyle(.secondary)
-                            }
-                            if g.lineas.isEmpty {
-                                Text("Sin avisos").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                            }
-                            ForEach(Array(g.lineas.enumerated()), id: \.offset) { _, l in
-                                FilaDetalle(taller: taller, entera: l, color: .red)
+                    ForEach(grupos, id: \.accion) { g in
+                        if !g.registro.pendientes.isEmpty || (verResueltos && !g.registro.hechos.isEmpty) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(g.registro.titulo).font(.system(size: 12.5, weight: .semibold))
+                                    Spacer()
+                                    if g.registro.pendientes.count > 1 {
+                                        Button("Resolver los \(g.registro.pendientes.count)") {
+                                            taller.resolver(vista.documento, g.accion, g.registro.pendientes.map { $0.0 }, true)
+                                        }
+                                        .controlSize(.small).buttonStyle(.borderless)
+                                    }
+                                    Text(cuando(g.registro.fecha)).font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                                ForEach(g.registro.pendientes, id: \.0) { k, l in
+                                    filaConCasilla(g.accion, k, l, hecho: false)
+                                }
+                                if verResueltos {
+                                    ForEach(g.registro.hechos, id: \.0) { k, l in
+                                        filaConCasilla(g.accion, k, l, hecho: true)
+                                    }
+                                }
                             }
                         }
                     }
@@ -236,11 +261,30 @@ struct HojaAvisos: View {
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
             HStack {
+                if resueltos > 0 {
+                    Toggle("Ver los \(resueltos) resuelto\(resueltos == 1 ? "" : "s")", isOn: $verResueltos)
+                        .toggleStyle(.checkbox).font(.callout)
+                }
                 Spacer()
                 Button("Cerrar") { cerrar() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(22)
-        .frame(width: 720, height: 480)
+        .frame(width: 760, height: 500)
+    }
+
+    @ViewBuilder
+    func filaConCasilla(_ accion: String, _ k: Int, _ linea: String, hecho: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button { taller.resolver(vista.documento, accion, [k], !hecho) } label: {
+                Image(systemName: hecho ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 13)).foregroundStyle(hecho ? Color.green : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(hecho ? "Volver a dejarlo pendiente" : "Resuelto o descartado: deja de contar")
+            FilaDetalle(taller: taller, entera: linea, color: .red)
+                .opacity(hecho ? 0.45 : 1)
+                .strikethrough(hecho)
+        }
     }
 }

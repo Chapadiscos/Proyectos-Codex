@@ -898,17 +898,36 @@ final class Taller: ObservableObject {
         return acciones.compactMap { delDoc[$0] }.max { $0.fecha < $1.fecha }
     }
 
-    func numeroAvisos(_ doc: String?, _ acciones: [String]) -> Int { avisos(doc, acciones)?.lineas.count ?? 0 }
+    /// Los que quedan por resolver
+    func numeroAvisos(_ doc: String?, _ acciones: [String]) -> Int { avisos(doc, acciones)?.pendientes.count ?? 0 }
 
     func verAvisos(_ doc: String?, _ acciones: [String], _ titulo: String) {
-        guard let r = avisos(doc, acciones) else { return }
-        hojaAvisos = VistaAvisos(titulo: titulo, grupos: [r])
+        guard let doc, let delDoc = avisosGuardados[doc],
+              let ultima = acciones.filter({ delDoc[$0] != nil }).max(by: { delDoc[$0]!.fecha < delDoc[$1]!.fecha }) else { return }
+        hojaAvisos = VistaAvisos(titulo: titulo, documento: doc, acciones: [ultima])
     }
 
     /// Todos los avisos del documento (la última vez de cada acción), del más antiguo al último
     func avisosDelDocumento(_ doc: String?) -> [RegistroAvisos] {
         guard let doc, let delDoc = avisosGuardados[doc] else { return [] }
         return delDoc.values.filter { !$0.lineas.isEmpty }.sorted { $0.fecha < $1.fecha }
+    }
+
+    /// Los registros de unas acciones del documento, del más antiguo al último (para la hoja)
+    func registros(_ doc: String, _ acciones: [String]) -> [(accion: String, registro: RegistroAvisos)] {
+        guard let delDoc = avisosGuardados[doc] else { return [] }
+        return acciones.compactMap { a in delDoc[a].map { (a, $0) } }
+            .filter { !$0.registro.lineas.isEmpty }.sorted { $0.registro.fecha < $1.registro.fecha }
+    }
+
+    /// Marca (o desmarca) avisos como resueltos; se guarda con los avisos
+    func resolver(_ doc: String, _ accion: String, _ cuales: [Int], _ resuelto: Bool) {
+        guard var r = avisosGuardados[doc]?[accion] else { return }
+        var s = Set(r.resueltos ?? [])
+        if resuelto { s.formUnion(cuales) } else { s.subtract(cuales) }
+        r.resueltos = s.sorted()
+        avisosGuardados[doc]?[accion] = r
+        if let datos = try? JSONEncoder().encode(avisosGuardados) { UserDefaults.standard.set(datos, forKey: "avisos") }
     }
 
     /// La diana de un aviso: InDesign va a lo que dice su marca (jsx/ver_marca.jsx del motor)
@@ -1592,14 +1611,19 @@ struct RecorridoCapitulo: View {
                     Spacer()
                     // Todos los avisos de esta maquetación (la última vez de cada paso), como en Gráficos y Cuadros
                     let todos = taller.avisosDelDocumento(doc)
-                    let n = todos.reduce(0) { $0 + $1.lineas.count }
-                    if n > 0 {
-                        Button { taller.hojaAvisos = VistaAvisos(titulo: "Avisos en esta maquetación · \(doc)", grupos: todos) } label: {
-                            Label("\(n) aviso\(n == 1 ? "" : "s") en esta maquetación", systemImage: "exclamationmark.triangle.fill")
+                    let n = todos.reduce(0) { $0 + $1.pendientes.count }
+                    let total = todos.reduce(0) { $0 + $1.lineas.count }
+                    if total > 0 {
+                        Button {
+                            taller.hojaAvisos = VistaAvisos(titulo: "Avisos en esta maquetación · \(doc)", documento: doc,
+                                                            acciones: Array((taller.avisosGuardados[doc] ?? [:]).keys))
+                        } label: {
+                            Label(n > 0 ? "\(n) aviso\(n == 1 ? "" : "s") en esta maquetación" : "Avisos resueltos",
+                                  systemImage: n > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle")
                                 .font(.system(size: 11.5, weight: .semibold))
                         }
                         .controlSize(.small)
-                        .tint(.red)
+                        .tint(n > 0 ? .red : .green)
                         .buttonStyle(.bordered)
                         .help("Los avisos de la última vez que se hizo cada paso en este documento")
                     }
