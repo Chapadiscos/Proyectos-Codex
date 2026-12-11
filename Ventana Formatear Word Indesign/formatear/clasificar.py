@@ -994,10 +994,11 @@ RE_DATOS_ENVIO = re.compile(r'^\s*(secci[oó]n\s+de\s+la\s+revista|(?:fuentes?\s
                             r'consentimiento(?:\s+informado)?|inter[eé]s\s+comercial|presentaci[oó]n\s+previa|'
                             r'secci[oó]n(?:\s+propuesta)?(?=\s*:))\b[^:.\n]{0,40}[:.]', re.I)
 # Datos del formulario que no se publican (en ningún número de la revista salen): recuentos
-# de palabras, de figuras o de citas, «Presentación previa en congreso: no»
+# de palabras, de figuras o de citas, «Versión: Definitiva» («Presentación previa en congreso:
+# no» sí va: al pie con los datos del envío, usuario 2026-12-11)
 RE_DATOS_FORMULARIO = re.compile(r'^\s*((?:n\.?\s*[ºo°]\.?|n[uú]mero)\s+de\s+palabras|recuento\s+de\s+palabras|'
                                  r'unidades\s+de\s+reproducci[oó]n|citas\s+bibliogr[aá]ficas\s*:|'
-                                 r'presentaci[oó]n\s+previa[^:]{0,40}:\s*no\b|versi[oó]n\s*:)', re.I)
+                                 r'versi[oó]n\s*:)', re.I)
 # Rótulos de la hoja del formulario que no van («ACTA ESTRABOLÓGICA - COMUNICACIÓN CORTA»,
 # «HOJA DE IDENTIFICACIÓN», «RESUMEN Y PALABRAS CLAVE»)
 RE_ROTULO_FORMULARIO = re.compile(r'^\s*(acta\s+estrabol[oó]gica\b.{0,40}|hoja\s+de\s+identificaci[oó]n|'
