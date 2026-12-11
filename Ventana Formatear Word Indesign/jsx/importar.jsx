@@ -700,15 +700,18 @@ function importar(m) {
             quitarPaginasSobrantes();
             res.push("Páginas (con las figuras y tablas): " + d.pages.length);
         }
-        // La última columna con texto (y las vacías de detrás) arriba: con justificación vertical,
-        // unas pocas líneas se repartirían por toda la altura del marco
-        var conts = historia.textContainers, enUltima = false;
-        for (var i = conts.length - 1; i >= 0 && !enUltima; i--) {
-            var cf = conts[i];
-            enUltima = cf.characters.length > 0;
+        // Marcos de texto con alineación superior, no con justificación vertical (usuario,
+        // 2026-12-11: si hace falta, la pone a mano). Los alineados abajo o al centro a propósito
+        // (el pie de filiaciones de la portadilla) se quedan como están.
+        var todosTF = d.allPageItems, nJust = 0;
+        for (var i = 0; i < todosTF.length; i++) {
             try {
-                if (cf.textFramePreferences.verticalJustification == VerticalJustification.JUSTIFY_ALIGN)
-                    cf.textFramePreferences.verticalJustification = VerticalJustification.TOP_ALIGN;
+                if (todosTF[i].constructor.name != "TextFrame") continue;
+                var tfp = todosTF[i].textFramePreferences;
+                if (String(tfp.verticalJustification) == String(VerticalJustification.JUSTIFY_ALIGN)) {
+                    tfp.verticalJustification = VerticalJustification.TOP_ALIGN;
+                    nJust++;
+                }
             } catch (e) {}
         }
         if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
