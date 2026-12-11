@@ -30,3 +30,7 @@ tmp/
 # Conversaciones exportadas de Claude y Codex (privadas)
 Conversaciones/Claude/
 Conversaciones/Codex/
+
+# Vídeos (tutoriales de referencia, pesan mucho)
+*.mp4
+*.mov

@@ -1,0 +1,140 @@
+# Tutorial «Excel planos» — transcripción automática
+
+Del vídeo `Excel planos.Tutorial.mp4` (21 min, 01/07/2025), transcrito con el reconocimiento de voz de macOS: puede haber palabras mal oídas («Ecel» = Excel, «AV/AB» = artículo del Boletín).
+
+- **[00:06]** Hola, buenos días. Tutorial que vamos a ver hoy es el de Ecel Planos. Porque he estado observando que
+- **[00:18]** no se hacen todos igual. Y bueno, pues vamos a ver si. con este tutorial lo conseguimos hacer y además hay algún cambio.
+- **[00:28]** que le está dando una vuelta y igual hacemos alguna cosa que se puede que se puede hacer mejor o más fácil de lo que lo hacemos. Entonces vamos a empezar.
+- **[00:41]** He dejado dos plantillas de planos en nuestra carpeta de recursos.
+- **[00:53]** Plantillas cercel, imagen de 2024 y aquí está es el plano castellano e inglés.
+- **[01:02]** 2025. Vale.
+- **[01:07]** Entonces, ya conocéis cómo son, tienen el apartado este, la celda que es para el título del AV. Voy a hacer un ejemplo con un AV porque es el 95 % de los casos son para el artículo de boletín, con lo cual
+- **[01:24]** lo demás sería cambiar el título y ya está. Zelda para gráfico para título número de gráfico, título de gráfico. Fuentes.
+- **[01:35]** Título de panel, las unidades aquí leyendas
+- **[01:43]** y fechas o lo que haya en la parte del ejeX. Entonces es simplemente. pasar la información de un gráfico
+- **[01:57]** a un tercer plano. ¿Con qué objetivo con el objetivo de que quien se lo descargue pueda saber cuál es el dato correspondiente
+- **[02:06]** a cada leyenda y cada fecha. Y al principio pensaba que era como para que se descargara, pudiera replicar ese gráfico haciéndolo él en un Ecel, pero no es
+- **[02:21]** para que se puedan consultar simplemente los datos que tiene ese gráfico con lo cual. Bueno, una cosa que no que hacíamos que no tenía mucho sentido, entonces vamos a
+- **[02:36]** hacer un caso práctico, ¿vale? Vamos a abrir un gráfico, por ejemplo de un AV que se llama efecto de regulación que tengo aquí un ejemplo.
+- **[02:48]** Tiene dos paneles.
+- **[02:54]** Vale, lo primero es sería guardar
+- **[03:00]** El archivo con el nombre correspondiente
+- **[03:06]** a B de artículo de boletín 25 del año 2025 y tercer trimestre.
+- **[03:17]** Tercer trimestre que es el que estamos. Luego, pondríamos el título del
+- **[03:25]** AB que sería efecto regulación.
+- **[03:33]** Y por último, el número de gráficos que es el 01.
+- **[03:39]** Vale, la tenemos guardado con nuestro nombre el extraplano.
+- **[03:47]** Vale, aquí tenemos que buscar el título del AB, suele venir en el suele venir en el propio correo que nos mandan. Si no, pues nos vamos a publicaciones.
+- **[04:01]** A la carpeta de Olga
+- **[04:07]** con mucho cuidado, ya sabéis.
+- **[04:11]** Efecto regulación.
+- **[04:16]** Ah, aquí.
+- **[04:22]** abrimos el Word.
+- **[04:29]** copiamos
+- **[04:34]** Y nos lo pegamosgamos en nuestro título. Y luego esto lo cerramos sin guardar
+- **[04:44]** y cerramos también su carpeta por si acaso. Vale, como veis, una cosa que no se suele hacer bien es
+- **[04:54]** que el título esta celda que Coboy está combinada,
+- **[05:02]** Tiene que englobar a todo el Ece del plano, es decir, si tuvieras 18 paneles, pues tendrías que llegar hasta los 18 paneles. Esta misma celda combinada. Si tienes solamente dos paneles,
+- **[05:16]** pues entonces habría que descombinar y combinar hasta donde tuviera que ser. ¿vale?
+- **[05:26]** Que eso muchas veces se hace mal. entonces englobamos todo para quede todo centradito.
+- **[05:35]** Y bien, entonces ya tenemos nuestro título. Vamos a nuestro gráfico.
+- **[05:44]** Empezamos. El gráfico uno
+- **[05:54]** Ah, título de gráfico.
+- **[06:04]** Bueno, a saber que puede estar.
+- **[06:10]** Escrito directamente de una caja de texto, en este caso te dirige la celda A
+- **[06:17]** Bestaña de dosda A5, pues aquí vamos a por él ya lo tenemos y las fuentes. las fuentes siempre están aquí.
+- **[06:32]** Este es formato que tienen que tener las fuentes es su formato y si está mal, pues hay que ponerlo bien en este caso, está bien puesto.
+- **[06:42]** Podemos dejar aquí el puntico o quitarlo veramos.
+- **[06:48]** Yo quito lo dejo como está. Venga.
+- **[06:54]** Empezamos con el panel. título de panel de 122. Hay que mirar siempre dónde va, porque si no
+- **[07:04]** Hay veces que tenemos aquí. 18 paneles en los datos y no sabemos bien dónde nos está llevando. En este caso nos lleva aquí.
+- **[07:22]** Y lo veamos. Vale, hasta ahora. Siempre hemos hecho esto hemos hecho esto de dejar alineado
+- **[07:32]** La primera letra del título del panel a la fila de abajo.
+- **[07:42]** Hay veces que, según como si tú lo tienes así, tú lo ves bien, pero si lo abre otro con otro tipo de resolución, se descuadra.
+- **[07:53]** Y empieza a quedar así. Otras veces no se hace porque se olvida.
+- **[08:01]** Me pasa una tontería seguir haciendo esto, con lo cual novedad.
+- **[08:06]** No hace falta dejar el intentado este aquí, porque realmente es para leer el título del panel. Y yo creo que esto no va a infar influir en nada y va a evitar errores. Entonces lo dejamos así.
+- **[08:20]** Y así, si lo abro yo o lo hablo a otra persona o lo abre el que se descargue el descer plano, no se van a encontrar a contar esto descuadrado. B a estar así. tampoco es una cosa de edición esto, esto es simplemente para que se vean datos, así que así
+- **[08:35]** lo dejamos tal cual. Unidad de la izquierda.
+- **[08:42]** C7, pues venga.
+- **[08:50]** Las ponemos aquí como uno lleva a la derecha, pues las quitamos.
+- **[08:58]** Vale, ahora ya sabéis, hay que observar cómo es el panel. Tiene desde marzo de 24 a febrero de 25
+- **[09:09]** y tiene 1, 12,345, seis leyendas. Hay veces que, aunque tenga aquí seis leyendas, en los datos aparecen 18 leyendas. No hay que poner a 18 leyendas, solo se ponen las leyendas que aparecen
+- **[09:26]** en el gráfico dibujado. Entonces, como son seis leyendas, dejamos aquí el apartado
+- **[09:35]** un 2, 3, 4, 5, insertamos una más. Ahí estamos.
+- **[09:44]** Entonces ahora cogemos y vemos qué datos están seleccionados.
+- **[09:54]** Vale, pues está cogiendo todos. Vamos aquí que está de marzo de 24. a febrero de 25, que es exactamente lo que tenemos
+- **[10:02]** dibujado aquí. ¿Qué pasaría si aquí en los datos hubiera fechas anteriores a 24? 18, 20, 21
+- **[10:13]** Pues evidentemente, no hay que copiar todas las fechas, sino que solamente las que se muestren en el gráfico.
+- **[10:23]** Vale, en este caso son estas de aquí. Como sabéis.
+- **[10:29]** Vale, cogemos estas. El formato que tiene que tener es es este de aquí. si se puede. En este caso, aunque aquí venga.
+- **[10:40]** marzo, abril, mayo y tal, realmente si en los datos. como se ve aquí arriba, aparece la fecha entera, nosotros tenemos que poner la fecha entera aquí. ¿Por qué? Pues porque así.
+- **[11:01]** Hay más información para que se quiera descargar ese dato. Vale, ya te tenemos aquí colocado. Hay veces que esto esto así. No, esto tiene que quedar así. ¿Vale? Un poquito de espacio, pero no
+- **[11:16]** dejar un espacio grande. Lo dejamos así.
+- **[11:29]** Muy bien, si te queda muy pegado, lo abrimos un poquito. Venga.
+- **[11:36]** Otra novedad. Ya sabías que esto hace tiempo que se copia directamente. y se coloca aquí sin pasar por el Work como pasábamos antes.
+- **[11:48]** Teníamos establecido que si no era 0,0 algo, se ponía un decimal y cuando había 0,0
+- **[12:00]** algo, pues se ponían dos decimales. Se ha unificado a todo dos decimales, porque realmente
+- **[12:09]** pues tampoco es lo mismo y no tienes que estar mirando porque aquí hay pocos datos, pero imagos que hay aquí 400 filas y tenemos que estar mirando se hay un 0,01 en algún sitio o no sé qué.
+- **[12:21]** Unificamos siempre dos decimales y ya está. No creo que le importe a nadie. De hecho, luego tú cuando pinchas es un tema estético. Cuando tú pinchas en cualquier celda, en este caso no. en este caso, por ejemplo, aquí arriba hay
+- **[12:38]** tropecientos000 decimales que como he dicho antes, es más información para que se lo descargue, porque en miles de millones de euros, pues igual este 808 es importante para que se lo descargue, así que nada. Estéticamente dos decimales
+- **[12:54]** Y luego cada uno si quieres saber la cifra completa, pues que la consulte ahí.
+- **[13:03]** Ya tenemos el primer panel hecho.
+- **[13:10]** Comprobamos que están a leyendas que tienen que estar son todas estas bien panellos.
+- **[13:19]** De dos N2.
+- **[13:24]** Este.
+- **[13:31]** Lo tenemos.
+- **[13:35]** Unidades porcentaje. es que ni lo miro, porque en este caso lo pongo directamente y me cuesta menos.
+- **[13:46]** Hecho. Cuando las señudades realmente no ocupan mucho espacio, pues podemos subir esto un poquito para que mejor estéticamente. Pensar que cuanto mejor quede dentro de las posibilidades que da
+- **[14:03]** un FL plano, pues mejor.
+- **[14:08]** Venga. En este caso, es un panel que tiene como dos alturas.
+- **[14:18]** Vale.
+- **[14:23]** Estoy aquí. Estos datos que son estos que hay aquí encima.
+- **[14:32]** Pero no está cogiendo los años a los que se refiere. Como la persona que vea este gráfico, este tercer plano, tiene que saber
+- **[14:44]** qué está mirando y en este gráfico se está poniendo aquí en los años de cada uno
+- **[14:54]** de las líneas, pues tenemos que coger en el plano y ponerlos, vale?
+- **[15:05]** Entonces, en este caso, habría que coger
+- **[15:09]** Todo esto.
+- **[15:15]** Y llevárnoslo aquí.
+- **[15:22]** Vale.
+- **[15:27]** Esto no se pone aquí como tiene formato de fecha, le ponemos formato.
+- **[15:36]** general y ya está arreglado. Vale, entonces tenemos aquí.
+- **[15:46]** colocados el eje de abajo.
+- **[15:53]** En estos casos, como esto engloba estos datos combinamos y centramos.
+- **[16:04]** Combinamos y centramos. Todo esto para que en lo mire sin tener que mirar el gráfico.
+- **[16:12]** Pues vea que esto está aquí.
+- **[16:18]** en global lo mismo con los años.
+- **[16:28]** Vale.
+- **[16:33]** Esto lo podemos cerrar un poco porque es demasiado grande. He tiene tres leyendas, estas tres, vale.
+- **[16:47]** He adivinado la última.
+- **[16:53]** Y estos datos los copio
+- **[16:58]** y me lo llevo.
+- **[17:11]** Vale, con dos decimales, como he dicho antes, no hay que estar buscando cifras, se deja así y ya está.
+- **[17:19]** En este caso, esta línea no nos sirve para nada, la adivinamos. Y esta tampoco la eliminamos.
+- **[17:29]** Bueno, tampoco es el fin del mundo si la dejamos, pero bueno. Que a lo mejor así, porque se ve claramente que esto es un apartado, esto es otro
+- **[17:39]** y esto es otro. así que vale. Pues ya estaría.
+- **[17:47]** He visto también que a veces se deja así. Y se guarda así. él es el plano se deja en el tamaño normal, vale si tiene
+- **[17:58]** La guardamos. Si tiene por aquí unas paneles, pues que le toque, pues que se vaya para allá. pero no se puede dejar así porque no se ve nada. Y queda fatal. Entonces,
+- **[18:10]** Lo normal es dejarlo así.
+- **[18:16]** Vale, pues ya está. Pues ya tenemos el plano hecho.
+- **[18:23]** Vamos para terminar entonces a hacer el tercer plano inglés.
+- **[18:31]** Que también tener alguna novedad, ¿no? Ya sabéis lo de la macro.
+- **[18:37]** Vale, entonces. Este lo guardamos.
+- **[18:44]** Ya sabéis que esto lo duplicamos, cogemos, lo copiamos, los de español lo ponemos en la carpeta de inglés, aquí no hace falta, porque va a ser un ejemplo.
+- **[18:56]** Le colocamos aquí.
+- **[19:05]** La coletilla de inglés
+- **[19:09]** Y vamos a utilizar la macro.
+- **[19:16]** Vamos a hacer una cosa, vamos a coger el título porque si no no lo podemos hacer.
+- **[19:25]** Este es. Y utilizamos la macro. Contro SIF M y le ponemos.
+- **[19:40]** El documento
+- **[19:44]** arriba le ponemos esta barra para que haga un enter y aquí ponemos el título.
+- **[19:53]** Inglés, voy a poner esto porque no ir a buscarlo, pero vamos, el título que sea en inglés. Aceptamos.
+- **[20:04]** Muy bien. A veces da error, pero bueno, lo que haya hecho lo hace. Aquí nos cambia.
+- **[20:14]** Nos pone el título que lo hemos puesto, nos cambia a chard 1.
+- **[20:20]** nos cambia el formato de las fechas si tenemos fechas y nos cambia y nos pone directamente lo de las unidades en inglés, con lo cual
+- **[20:30]** Está guay, solamente hace falta ir a nuestro gráfico en inglés.
+- **[20:37]** El título del gráfico en inglés, las fuentes en inglés, los títulos de los paneles,
+- **[20:49]** Las unidades si hace falta aquí como no hace falta pues la misma y
+- **[20:56]** Todos los textos que hay en castellano.
+- **[21:01]** Y ya está, hacer el es el plano en inglés es son cinco minutos o sea, no debería llevar más de eso.
+- **[21:10]** Venga, pues ya está. Esto es todo. Muchas gracias por la atención hasta otra.
