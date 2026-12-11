@@ -201,12 +201,14 @@ struct SeccionPublicacion: Decodable, Hashable {
     let clave: String
     let nombre: String
     let maqueta: String?
+    /// Otras palabras de las carpetas de sus Word («caso clínico»: Comunicaciones cortas)
+    let carpetas: String?
 
     /// Las secciones del .toml (con el Python del motor, que trae tomllib); vacío si no tiene
     static func leer(_ toml: String) -> [SeccionPublicacion] {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: python)
-        p.arguments = ["-I", "-c", "import tomllib,json,sys; s=tomllib.load(open(sys.argv[1],'rb')).get('secciones',{}); print(json.dumps([{'clave':k,'nombre':v.get('nombre',k),'maqueta':v.get('maqueta')} for k,v in s.items()]))", toml]
+        p.arguments = ["-I", "-c", "import tomllib,json,sys; s=tomllib.load(open(sys.argv[1],'rb')).get('secciones',{}); print(json.dumps([{'clave':k,'nombre':v.get('nombre',k),'maqueta':v.get('maqueta'),'carpetas':' '.join(v.get('carpetas',[]))} for k,v in s.items()]))", toml]
         let salida = Pipe()
         p.standardOutput = salida
         p.standardError = FileHandle.nullDevice
@@ -217,14 +219,15 @@ struct SeccionPublicacion: Decodable, Hashable {
     }
 
     /// La que encaja con el nombre de la carpeta de los Word («Comentarios Literatura» →
-    /// comentarios): alguna palabra de su clave o su nombre, sin tildes ni mayúsculas
+    /// comentarios): alguna palabra de su clave, su nombre o sus «carpetas», sin tildes ni
+    /// mayúsculas
     static func propuesta(_ lista: [SeccionPublicacion], carpeta: String) -> SeccionPublicacion? {
         func palabras(_ x: String) -> Set<String> {
             Set(x.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
                 .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 })
         }
         let c = palabras(carpeta)
-        return lista.first { !palabras($0.clave + " " + $0.nombre).isDisjoint(with: c) }
+        return lista.first { !palabras($0.clave + " " + $0.nombre + " " + ($0.carpetas ?? "")).isDisjoint(with: c) }
     }
 }
 
