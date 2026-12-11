@@ -279,6 +279,49 @@ quitar_filiaciones  = false
 negritas_con_vineta = "auto"
 
 
+# Videoartículo: como la comunicación corta; el vídeo va a todo el ancho con el rótulo
+# «VIDEOARTÍCULO» y su fotograma (imagen montada a mano), sin leyenda impresa (2025 N.2, 2026 N.1).
+[secciones.videoarticulo]
+nombre  = "Videoartículo"
+carpetas = ["videoartículo", "videoarticulo", "vídeo-artículo"]
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.videoarticulo.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.videoarticulo.portadilla]
+tabla   = true
+seccion = "Videoartículo"          # así va en la portadilla de la revista (2025 N.2, 2026 N.1)
+
+[secciones.videoarticulo.reglas]
+cabecera            = "articulo"
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+videoarticulo       = true          # la «Leyenda del vídeo» no va; el vídeo, con rótulo y fotograma ([secciones.videoarticulo.video])
+
+[secciones.videoarticulo.video]
+# El vídeo, a todo el ancho y cerca de su cita, como en 2026 N.1: rótulo encima y el marco del
+# fotograma (la imagen con la tira de película se monta a mano)
+rotulo = "VIDEOARTÍCULO"
+fuente = "Times New Roman\tBold"
+cuerpo = 10        # pt
+ancho  = 126       # mm, el fotograma (centrado)
+alto   = 84
+
+
 # Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
 # comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la
 # portadilla de la sección (pág. 26 del número: «Comentarios a la literatura», Coordinadora y

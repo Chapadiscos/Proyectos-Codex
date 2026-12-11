@@ -132,7 +132,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
-               autores_con_coma=False, pie_filiaciones=False):
+               autores_con_coma=False, pie_filiaciones=False, videoarticulo=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -159,7 +159,9 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     columna con título propio, imagen y texto es un caso clínico (titulo_caso, texto_caso).
     casos_por_figuras: si cada figura numerada lleva detrás un solo párrafo que la describe
     (capítulo-atlas), cada figura con su descripción es un caso clínico.
-    pies_video: «Vídeo 1. …» es el pie de un vídeo (estilo del pie de figura, con duda)."""
+    pies_video: «Vídeo 1. …» es el pie de un vídeo (estilo del pie de figura, con duda).
+    videoarticulo: la «Leyenda del vídeo» del final no va (en la revista, el vídeo va sin
+    leyenda: 2025 N.2, 2026 N.1); se quita con aviso."""
     elementos = []
     zona = 'texto'          # 'texto' | 'ideas' | 'bibliografia' | 'material'
     bloques = _expandir_figuras(doc.bloques)
@@ -249,6 +251,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 % (len(c), (' '.join(c[:2])[:90] + '…') if c else ''))
     if cabecera == 'articulo':
         elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones)
+    if videoarticulo:
+        _leyenda_videoarticulo(elementos)
     elif cabecera == 'comentarios':
         elementos[:] = _cabecera_comentarios(elementos, comentarista)
     _notas_de_maquetacion(elementos)
@@ -263,6 +267,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _casos_por_columnas(elementos)
     if casos_por_figuras:
         _casos_por_figuras(elementos)
+    _huecos_bibliografia(elementos)
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
     if pies_video:
@@ -771,6 +776,9 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
             if m and not b.lista:
                 el.trozos = quitar_inicio(t, m.end())
                 el.notas.append('quitado el número «%s» escrito a mano' % m.group(1))
+                n = re.match(r'\d+', m.group(1).strip())
+                if n:
+                    el.datos['num_manual'] = int(n.group())
             return
     if zona == 'ideas':
         el.papel = 'texto_ideas'
@@ -982,12 +990,12 @@ RE_DATOS_ENVIO = re.compile(r'^\s*(secci[oó]n\s+de\s+la\s+revista|(?:fuentes?\s
                             r'conflictos?\s+de\s+inter[eé]s(?:es)?|originalidad|cesi[oó]n\s+de\s+derechos|'
                             r'recuento\s+de\s+palabras|comit[eé]\s+de\s+[eé]tica|aprobaci[oó]n\s+[eé]tica|'
                             r'consentimiento(?:\s+informado)?|inter[eé]s\s+comercial|presentaci[oó]n\s+previa|'
-                            r'secci[oó]n(?=\s*:))\b[^:.\n]{0,40}[:.]', re.I)
+                            r'secci[oó]n(?:\s+propuesta)?(?=\s*:))\b[^:.\n]{0,40}[:.]', re.I)
 # Datos del formulario que no se publican (en ningún número de la revista salen): recuentos
 # de palabras, de figuras o de citas, «Presentación previa en congreso: no»
 RE_DATOS_FORMULARIO = re.compile(r'^\s*((?:n\.?\s*[ºo°]\.?|n[uú]mero)\s+de\s+palabras|recuento\s+de\s+palabras|'
                                  r'unidades\s+de\s+reproducci[oó]n|citas\s+bibliogr[aá]ficas\s*:|'
-                                 r'presentaci[oó]n\s+previa[^:]{0,40}:\s*no\b)', re.I)
+                                 r'presentaci[oó]n\s+previa[^:]{0,40}:\s*no\b|versi[oó]n\s*:)', re.I)
 # Rótulos de la hoja del formulario que no van («ACTA ESTRABOLÓGICA - COMUNICACIÓN CORTA»,
 # «HOJA DE IDENTIFICACIÓN», «RESUMEN Y PALABRAS CLAVE»)
 RE_ROTULO_FORMULARIO = re.compile(r'^\s*(acta\s+estrabol[oó]gica\b.{0,40}|hoja\s+de\s+identificaci[oó]n|'
@@ -997,11 +1005,29 @@ RE_TITULO_ROTULADO = re.compile(r'^\s*t[ií]tulo(?:\s+en)?\s+(espa[nñ]ol|castel
 # «Afiliación: Hospital…», «Institución: …»: el centro con su rótulo delante
 RE_CENTRO_ROTULADO = re.compile(r'^\s*(?:afiliaci[oó]n(?:es)?|filiaci[oó]n(?:es)?|instituci[oó]n(?:es)?|'
                                 r'centros?(?:\s+de\s+trabajo)?)\s*:\s*(?=\S)', re.I)
+# «Correspondencia:» solo, con el nombre y el correo en los párrafos de debajo
+RE_ROTULO_CORRESPONDENCIA = re.compile(r'^\s*(?:autor(?:a|es)?\s+(?:para|de)\s+(?:la\s+)?)?correspondencia\s*:?\s*$', re.I)
+# Filiación numerada a mano: «1. Servicio de Oftalmología…»
+RE_FILIACION_NUMERADA = re.compile(r'^\s*(\d{1,2})[.)]?\s+(?=\S)')
+# Bloque de declaraciones del final del Word (financiación, conflictos…): al pie de la portadilla
+RE_DECLARACIONES = re.compile(r'^\s*declaraci[oó]n(?:es)?(?:\s+de\s+los\s+autores)?\s*:?\s*$', re.I)
+# Datos de las declaraciones que no dicen nada: no van («No aplicable», «Pendiente de completar»,
+# «Agradecimientos: Ninguno»)
+RE_DECLARACION_VACIA = re.compile(r'^[^:]{1,60}:\s*(no\s+aplica(?:ble)?|pendiente\b.*|n/a)\s*\.?\s*$|'
+                                  r'^\s*agradecimientos\s*:\s*ningun[oa]s?\s*\.?\s*$', re.I)
+RE_LEYENDA_VIDEO = re.compile(r'^\s*leyendas?\s+del?\s+(?:los\s+)?v[ií]deos?\s*:?\s*$', re.I)
 # La carta al editor que algunos mandan al final del Word: no se publica
 RE_CARTA_EDITOR = re.compile(r'^\s*carta\s+(al\s+editor|de\s+presentaci[oó]n)\s*:?\s*$', re.I)
 PALABRAS_ES = set('el la de que y en los las del se por con una su para es al lo como más sus fue'.split())
 PALABRAS_EN = set('the of and to in is was that with for as by on his this from are an which were its'.split())
 MINUSCULAS_NOMBRE = set('y e de del la las los da das do dos van von der di le i'.split())
+
+
+def sin_espanol(texto):
+    """Ni tildes ni eñes ni palabras frecuentes del español («Optic transplantation after
+    pediatric cataract surgery»): un título en inglés con palabras que no están en la lista."""
+    pal = re.findall(r'[a-záéíóúüñ]+', texto.lower())
+    return bool(pal) and not re.search(r'[áéíóúñ¿¡]', texto.lower()) and not any(p in PALABRAS_ES for p in pal)
 
 
 def ingles(texto):
@@ -1199,6 +1225,28 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
     envio = []          # datos del envío (pie_filiaciones): al pie de la portadilla
     formulario = []     # datos del formulario que no se publican (recuentos…): fuera, con aviso
     rotulos_quitados = []
+    declaraciones_vacias, declaraciones = [], []
+
+    if pie_filiaciones:
+        # «Declaraciones» al final del Word (Financiación:, Conflictos de intereses:…): al pie
+        # de la portadilla con los datos del envío; los que no dicen nada, fuera (con aviso)
+        for i in range(len(elementos) - 1, -1, -1):
+            if RE_DECLARACIONES.match(elementos[i].texto) and i > len(elementos) // 2:
+                j = i + 1
+                while j < len(elementos) and re.match(r'^\s*[^:\n]{2,60}:\s*\S', elementos[j].texto) \
+                        and elementos[j].papel not in ('imagen', 'tabla', 'titulo_bibliografia'):
+                    j += 1
+                bloque = elementos[i + 1:j]
+                del elementos[i:j]
+                for e in bloque:
+                    if RE_DECLARACION_VACIA.match(e.texto.strip()):
+                        declaraciones_vacias.append(e.texto.strip())
+                        continue
+                    e.papel = 'texto'
+                    e.trozos = [replace(x, b=False) for x in e.trozos]
+                    e.notas.append('venía en las declaraciones del final del Word')
+                    declaraciones.append(e)
+                break
 
     def clave(e, idioma, inicio):
         etiqueta = 'Palabras clave: ' if idioma == 'es' else 'Keywords: '
@@ -1259,7 +1307,8 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             k += 1
             continue
         if fase == 'datos' and autores and (forzado == 'centro' or e.papel == 'lista_num') \
-                and not RE_RESUMEN.match(t) and not RE_CLAVE.match(t):
+                and not RE_RESUMEN.match(t) and not RE_CLAVE.match(t) \
+                and not (pie_filiaciones and RE_DATOS_ENVIO.match(t)):
             # Filiaciones numeradas con la lista de Word («1. Servicio de…»): el número, volado
             if e.papel == 'lista_num':
                 n_filiacion += 1
@@ -1336,7 +1385,8 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             otros.append(e)
         elif RE_COMUNICACION.search(t):
             comunic.append(e)
-        elif fase == 'titulo' and titulo and titulo_ing is None and not autores and ingles(t):
+        elif fase == 'titulo' and titulo and titulo_ing is None and not autores \
+                and (ingles(t) or (sin_espanol(t) and len(t.split()) >= 3)):
             titulo_ing = e
         elif e.papel == 'autores' or (fase != 'titulo' or titulo) and not autores and parece_autores(t):
             autores.append(e)
@@ -1406,6 +1456,27 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
                        ([replace(llamada, texto=' ', pos='')] if llamada.texto != llamada.texto.rstrip() else []) + e.trozos[1:]
             e.papel = 'filiacion'
     if pie_filiaciones:
+        # «Correspondencia:» solo, con el nombre debajo: «Correspondencia: Nombre» (el correo,
+        # en el párrafo siguiente, como venía)
+        for i, e in enumerate(centro):
+            if RE_ROTULO_CORRESPONDENCIA.match(e.texto) and i + 1 < len(centro) \
+                    and not RE_EMAIL.search(centro[i + 1].texto) and not RE_FILIACION_NUMERADA.match(centro[i + 1].texto):
+                nom = centro.pop(i + 1)
+                e.trozos = [replace(x, b=False) for x in limpiar_bordes(e.trozos)[0]]
+                if not e.texto.rstrip().endswith(':'):
+                    e.trozos.append(replace(e.trozos[-1], texto=':'))
+                e.trozos.append(replace(e.trozos[-1], texto=' '))
+                e.trozos += [replace(x, b=False) for x in nom.trozos]
+                e.notas.append('juntado con el nombre del párrafo siguiente del Word')
+                break
+        # «1. Servicio de…» numerada a mano (sin la lista de Word): al pie, con el número volado
+        for e in centro:
+            m = RE_FILIACION_NUMERADA.match(e.texto)
+            if e.papel == 'centro' and m and es_centro(e.texto[m.end():]):
+                resto = limpiar_bordes(quitar_inicio(e.trozos, m.end()))[0]
+                e.trozos = [replace(resto[0], texto=m.group(1), pos='sup', b=False, i=False),
+                            replace(resto[0], texto=' ', pos='', b=False, i=False)] + resto
+                e.papel = 'filiacion'
         # «Autor de correspondencia: …»: al pie, detrás de las filiaciones (como en la revista;
         # con un solo centro sin llamada, el centro va debajo de los autores y la correspondencia
         # al pie igualmente: 2025 N.2, comunicaciones cortas)
@@ -1414,6 +1485,7 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             e.papel = 'filiacion'
             e.notas.append('correspondencia: al pie de la portadilla, detrás de las filiaciones')
         centro = [e for e in centro if e not in corr] + corr
+    envio += declaraciones          # detrás de los de la cabecera
     seccion_envio = [e for e in envio if re.match(r'\s*secci[oó]n\b', e.texto, re.I)]
     if seccion_envio:
         # «Sección de la revista: …», «Sección: …»: no va (la sección ya está en la portadilla)
@@ -1431,6 +1503,11 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
         envio[0].datos.setdefault('avisos', []).append(
             'datos del envío (%d) al pie de la portadilla, encima de las filiaciones, como en 2025 N.2: %s'
             % (len(envio), ', '.join('«' + _rotulo_dato(e.texto) + '»' for e in envio)))
+    if declaraciones_vacias:
+        res[0].datos.setdefault('avisos', []).append(
+            'quitad%s de las declaraciones del final %d dato%s sin contenido: %s'
+            % ('o' if len(declaraciones_vacias) == 1 else 'os', len(declaraciones_vacias),
+               '' if len(declaraciones_vacias) == 1 else 's', '; '.join('«⟪%s⟫»' % x for x in declaraciones_vacias)))
     if formulario:
         res[0].datos.setdefault('avisos', []).append(
             ('quitado 1 dato del formulario que no se publica: %s' if len(formulario) == 1 else
@@ -1467,6 +1544,63 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
     if (resumen['es'] or resumen['en']) and cuerpo and cuerpo[0].papel == 'texto':
         cuerpo[0].papel = 'primer_texto'
     return res + cuerpo
+
+
+def _huecos_bibliografia(elementos):
+    """Bibliografía numerada a mano con saltos («1, 2, 4, 5»): en la maqueta la numeración es
+    automática y a partir del hueco no cuadra con las citas del texto. Aviso y duda."""
+    refs = [e for e in elementos if e.papel == 'bibliografia']
+    nums = [e.datos.get('num_manual') for e in refs]
+    if len(refs) < 2 or None in nums or nums == list(range(1, len(nums) + 1)):
+        return
+    # La que falta, pegada al final de la anterior sin salto de párrafo («…PMC5023806.3. Hayashi
+    # K, …»): se separa
+    for k in range(1, len(refs)):
+        if nums[k] == nums[k - 1] + 2:
+            falta = nums[k - 1] + 1
+            texto = refs[k - 1].texto
+            m = None
+            for m in re.finditer(r'(?<=[.\s])\s*%d\s*\.\s+(?=[A-ZÁÉÍÓÚÑ][^\s,]+\s+[A-Z]{1,3}\b)' % falta, texto):
+                pass
+            if m and m.start() > 20:
+                ant = refs[k - 1]
+                nueva = Elemento('bibliografia', limpiar_bordes(quitar_inicio(ant.trozos, m.end()))[0],
+                                 origen=ant.origen, procedencia=ant.procedencia, datos={'num_manual': falta})
+                ant.trozos = _quitar_final(ant.trozos, len(texto.rstrip()) - m.start())
+                nueva.notas.append('venía pegada al final de la %d, sin salto de párrafo' % nums[k - 1])
+                ant.datos.setdefault('avisos', []).append(
+                    'bibliografía: la %d venía pegada al final de la %d en el Word («⟪…%s⟫»); separadas'
+                    % (falta, nums[k - 1], texto[max(0, m.start() - 15):m.end() + 12].strip()))
+                elementos.insert(elementos.index(ant) + 1, nueva)
+                return _huecos_bibliografia(elementos)
+    for k, (e, n) in enumerate(zip(refs, nums)):
+        if n != k + 1:
+            faltan = [str(x) for x in range(k + 1, n)]
+            que = ('falta%s la %s' % ('n' if len(faltan) > 1 else '', ', '.join(faltan)) if faltan
+                   else 'la numeración no sigue')
+            e.dudas.append('en el Word era la %d; aquí queda como %d: revisar las citas' % (n, k + 1))
+            e.datos.setdefault('avisos', []).append(
+                'bibliografía numerada a mano en el Word con saltos (%s: %s); con la numeración automática, '
+                'desde la «%d» no cuadra con las citas del texto: revisar' % (que, ', '.join(map(str, nums)), n))
+            return
+
+
+def _leyenda_videoarticulo(elementos):
+    """«Leyenda del vídeo» y su texto, al final del Word del videoartículo: no van (en la
+    revista el vídeo va con su rótulo y el fotograma, sin leyenda). Se quitan con aviso."""
+    for i, e in enumerate(elementos):
+        if RE_LEYENDA_VIDEO.match(e.texto):
+            j = i + 1
+            while j < len(elementos) and elementos[j].papel in ('texto', 'primer_texto', 'pie_figura', 'pie_video') \
+                    and not RE_DECLARACIONES.match(elementos[j].texto):
+                j += 1
+            quitado = [x.texto.strip() for x in elementos[i + 1:j]]
+            del elementos[i:j]
+            if elementos:
+                elementos[0].datos.setdefault('avisos', []).append(
+                    'quitada la leyenda del vídeo (en la revista el vídeo va sin leyenda): «⟪%s⟫»'
+                    % (' '.join(quitado)[:160] + ('…' if len(' '.join(quitado)) > 160 else '')))
+            return
 
 
 # ---- Comentarios a la literatura (Acta Estrabológica) ------------------------

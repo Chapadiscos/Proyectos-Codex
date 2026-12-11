@@ -667,6 +667,34 @@ function importar(m) {
             var su = m.sueltas[i];
             colocarFigura(paginaDeTexto(su.buscar_texto), su.archivos, "", "Imagen sin pie", su.avisos.slice(0));
         }
+        // Videoartículo: el vídeo, a todo el ancho, con su rótulo («VIDEOARTÍCULO», Times Bold 10 pt
+        // centrado) y el marco vacío del fotograma (imagen montada a mano: 2025 N.2, 2026 N.1)
+        if (m.video) {
+            var v = m.video, anchoV = ANCHO_PAGINA || m.tabla.ancho || 167, pv = d.pages[d.pages.length - 1];
+            var hv = provisional(pv), objV = [];
+            var tv = pv.parent.textFrames.add({ geometricBounds: [hv.y, hv.x, hv.y + 4, hv.x + anchoV] });
+            tv.contents = v.rotulo || "VIDEOARTÍCULO";
+            var txv = tv.parentStory.texts[0];
+            try { txv.applyCharacterStyle(d.characterStyles[0]); } catch (e) {}
+            try { txv.appliedFont = app.fonts.itemByName(v.fuente || "Times New Roman\tBold"); } catch (e) {}
+            try { txv.pointSize = (v.cuerpo || 10) + "pt"; txv.justification = Justification.CENTER_ALIGN; txv.fillColor = d.swatches.itemByName("Black"); } catch (e) {}
+            try {
+                tv.textFramePreferences.insetSpacing = [0, 0, 0, 0];
+                tv.textFramePreferences.autoSizingReferencePoint = AutoSizingReferenceEnum.TOP_CENTER_POINT;
+                tv.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
+            } catch (e) {}
+            try { tv.fillColor = d.swatches.itemByName("None"); tv.strokeWeight = 0; } catch (e) {}
+            var wv = v.ancho || 126, altoV = v.alto || 84, xv = hv.x + (anchoV - wv) / 2;
+            var rv = pv.parent.rectangles.add({ geometricBounds: [hv.y + 5, xv, hv.y + 5 + altoV, xv + wv] });
+            try { rv.appliedObjectStyle = d.objectStyles[1]; } catch (e) {}     // [Marco gráfico básico]
+            try { rv.fillColor = d.swatches.itemByName("None"); rv.strokeWeight = 0; } catch (e) {}
+            var bt = tv.geometricBounds;
+            rv.geometricBounds = [bt[2] + 1.5, xv, bt[2] + 1.5 + altoV, xv + wv];
+            var gv = pv.parent.groups.add([tv, rv]);
+            res.push("Aviso: vídeo: falta el fotograma (imagen con la tira de película y el botón, como la del 2026 N.1): ponlo en su marco" + marcaMarco(d, rv));
+            if (enPagina) apuntar(gv, anchoV, { re: "(?i)\\bv[ií]deos?\\b", nombre: "Vídeo" }, pv, []);
+            else acomodar(gv, pv, anchoV);
+        }
         if (enPagina) {
             colocarEnPaginas();
             quitarPaginasSobrantes();

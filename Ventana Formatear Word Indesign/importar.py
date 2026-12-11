@@ -52,6 +52,7 @@ def leer_words(docxs, conf):
                     pies_video=r.get('pies_video', False),
                     ladillos_mayusculas_negrita=r.get('ladillos_mayusculas_negrita', False),
                     autores_con_coma=r.get('autores_con_coma', False),
+                    videoarticulo=r.get('videoarticulo', False),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
@@ -480,6 +481,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     }
     if portadilla:
         manifiesto['portadilla'] = portadilla
+    if conf.get('video'):
+        manifiesto['video'] = conf['video']     # videoartículo: rótulo y marco del fotograma
     # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
     panel = conf.get('comentarios', {}).get('panelistas')
     if panel:
