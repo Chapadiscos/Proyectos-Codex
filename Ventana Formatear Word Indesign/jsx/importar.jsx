@@ -83,6 +83,25 @@ function icmlEnCelda(d, pagina, celda, ruta) {
 function marcaMarco(d, f) { try { return " ⟦marco:" + d.name + "|" + f.id + "⟧"; } catch (e) { return ""; } }
 
 // Cornisa del artículo: 1.er párrafo los autores abreviados, 2.º el título (se conserva el formato)
+// La última viñeta de cada lista lleva espacio después igual a su interlineado: el ICML trae la
+// marca 0,0123 pt (icml.ESPACIO_INTERLINEADO), porque allí no se sabe el interlineado del estilo
+function espacioInterlineado(historia) {
+    var antes = app.scriptPreferences.measurementUnit, n = 0;
+    app.scriptPreferences.measurementUnit = MeasurementUnits.POINTS;
+    try {
+        var ps = historia.paragraphs.everyItem().getElements();
+        for (var i = 0; i < ps.length; i++) {
+            var p = ps[i];
+            if (Math.abs(p.spaceAfter - 0.0123) > 0.001) continue;
+            var il = p.leading;
+            if (il == Leading.AUTO || typeof il != "number") il = p.pointSize * p.autoLeading / 100;
+            p.spaceAfter = il;
+            n++;
+        }
+    } finally { app.scriptPreferences.measurementUnit = antes; }
+    return n;
+}
+
 function rellenarCornisa(marco, lineas) {
     var ps = marco.parentStory.paragraphs;     // los de la historia: si los autores desbordan, el título no está en el marco
     for (var i = 0; i < lineas.length && i < ps.length; i++) {
@@ -248,6 +267,7 @@ function importar(m) {
 
         var primero = primerMarco(p1) || primerMarco(d.pages[1]);
         var historia = colocarICML(primero, m.historia);
+        espacioInterlineado(historia);
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
         // columnas al colocar figuras y tablas en las páginas)

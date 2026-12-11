@@ -62,6 +62,9 @@ def ref_condicion(nombre):
 
 
 LISTA = ('lista_num', 'vineta', 'texto_vineta')
+# Espacio después «el del interlineado» (última viñeta): marca en puntos que jsx/importar.jsx
+# cambia por el interlineado del párrafo
+ESPACIO_INTERLINEADO = 0.0123
 NIVEL_LADILLO = {'ladillo1': 1, 'titulo_bibliografia': 1, 'ladillo2': 2, 'ladillo3': 3}
 
 
@@ -254,8 +257,21 @@ class Generador:
                     visibles[k].datos['sin_espacio_despues'] = True
         # [reglas] espacio_tras_vinetas (en puntos): la última viñeta de una lista se separa del
         # texto que sigue; no si lo que sigue es un ladillo o un párrafo con su propio espacio antes
-        tras_vin = self.conf.get('reglas', {}).get('espacio_tras_vinetas')
-        if tras_vin is not None:
+        # Sin número (norma para todas las publicaciones, usuario 2026-12-11): el interlineado del
+        # párrafo; como aquí no se sabe, va la marca ESPACIO_INTERLINEADO y la importación
+        # (jsx/importar.jsx) le pone su interlineado. Entre viñetas, aunque sean de distinto
+        # nivel, nada. espacio_tras_vinetas = false lo quita.
+        tras_vin = self.conf.get('reglas', {}).get('espacio_tras_vinetas', 'interlineado')
+        if tras_vin == 'interlineado':
+            tras_vin = ESPACIO_INTERLINEADO
+        if tras_vin is not False:
+            # Entre viñetas (aunque sean de distinto nivel), sin espacio: el estilo de un nivel
+            # puede traer espacio después y solo lo anula «entre párrafos del mismo estilo»
+            for k in range(len(visibles) - 1):
+                if visibles[k].papel in ('vineta', 'lista_num') and visibles[k + 1].papel in ('vineta', 'lista_num') \
+                        and visibles[k].nivel != visibles[k + 1].nivel:
+                    visibles[k].datos['sin_espacio_despues'] = True
+        if tras_vin is not None and tras_vin is not False:
             separa_solo = set(NIVEL_LADILLO) | {'ladillo_comentario', 'comentarista', 'titulo_comentario'}
             for k in range(len(visibles) - 1):
                 a, b = visibles[k], visibles[k + 1]
