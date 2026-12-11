@@ -261,6 +261,13 @@ struct Importacion: Identifiable {
     let words: [URL]
 }
 
+/// Con qué se importó un documento (para «Reiniciar»): sus Word, la publicación y la sección
+struct ImportacionHecha: Codable {
+    let words: [String]
+    let publicacion: String
+    let seccion: String?
+}
+
 struct NuevaPublicacion: Identifiable {
     let id = UUID()
     let maquetado: URL
@@ -388,6 +395,8 @@ final class Taller: ObservableObject {
     /// Avisos de la última vez que se hizo cada acción en cada documento (documento → acción → avisos)
     @Published var avisosGuardados: [String: [String: RegistroAvisos]] = [:]
     @Published var hojaAvisos: VistaAvisos?
+    /// Documento → con qué se importó la última vez (UserDefaults «importaciones»)
+    var importaciones: [String: ImportacionHecha] = [:]
     nonisolated static let accionesCierre = ["Capítulo finalizado", "Cierre simulado"]
     nonisolated static let accionesLlevar = ["Revisado para llevar al número", "Llevado al número"]
 
@@ -404,6 +413,8 @@ final class Taller: ObservableObject {
            let r = try? JSONDecoder().decode([String: [String: Date]].self, from: datos) { recorrido = r }
         if let datos = UserDefaults.standard.data(forKey: "avisos"),
            let a = try? JSONDecoder().decode([String: [String: RegistroAvisos]].self, from: datos) { avisosGuardados = a }
+        if let datos = UserDefaults.standard.data(forKey: "importaciones"),
+           let i = try? JSONDecoder().decode([String: ImportacionHecha].self, from: datos) { importaciones = i }
         cargarPublicaciones()
         actualizarDocumentos()
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -1043,6 +1054,9 @@ final class Taller: ObservableObject {
                  programa: "importar.py",
                  args: i.words.map(\.path) + ["--publicacion", publicacion] + (seccion.map { ["--seccion", $0.clave] } ?? [])) { [weak self] ok in
             guard ok, let self else { return }
+            self.importaciones[i.nombre + ".indd"] = ImportacionHecha(words: i.words.map(\.path), publicacion: self.publicacion,
+                                                                     seccion: seccion?.clave)
+            if let datos = try? JSONEncoder().encode(self.importaciones) { UserDefaults.standard.set(datos, forKey: "importaciones") }
             self.destino = .documento(i.nombre + ".indd")
             // Galerada nueva: el recorrido del capítulo empieza de cero
             self.recorrido[i.nombre + ".indd"] = nil
@@ -1050,6 +1064,73 @@ final class Taller: ObservableObject {
             self.marcar(.galerada, [i.nombre + ".indd"])
             // La cornisa suele tomar el marcador y el prefijo de sección: preguntar si se cambian
             self.pedirSeccion(i.nombre + ".indd", trasImportar: true)
+        }
+    }
+
+    // MARK: Reiniciar
+
+    /// Volver a importar el documento elegido desde cero: se cierra en InDesign sin guardar (el
+    /// importador manda el anterior a la Papelera), se olvidan sus pasos y avisos y se importa
+    /// otra vez el mismo Word con la misma publicación y sección. Si no se importó con la app
+    /// (o antes de existir este botón), se elige el Word.
+    func reiniciar() {
+        guard enCurso == nil else {
+            aviso = Aviso(titulo: "Hay un paso en marcha", texto: "Espera a que termine «\(ejecucionEnCurso?.titulo ?? "")».")
+            return
+        }
+        guard let doc = nombreDestino else {
+            aviso = Aviso(titulo: "Elige un documento", texto: "Elige arriba el documento que quieres volver a importar.")
+            return
+        }
+        let previa = importaciones[doc].flatMap { h -> ImportacionHecha? in
+            h.words.allSatisfy { FileManager.default.fileExists(atPath: $0) } ? h : nil
+        }
+        let ruta = documentos.first { $0.nombre == doc }?.ruta
+        var texto = ""
+        if ruta != nil { texto += "Se cierra «\(doc)» en InDesign SIN GUARDAR: lo que hayas cambiado a mano se pierde (el documento anterior va a la Papelera al importar).\n\n" }
+        texto += "Se borran los pasos hechos y los avisos de este documento"
+        if let previa {
+            let pub = publicaciones.first { $0.ruta == previa.publicacion }?.nombre ?? URL(fileURLWithPath: previa.publicacion).lastPathComponent
+            let sec = previa.seccion.flatMap { c in SeccionPublicacion.leer(previa.publicacion).first { $0.clave == c }?.nombre }
+            texto += " y se vuelve a importar:\n\n" + previa.words.map { "• " + URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n") +
+                "\n\nPublicación: \(pub)" + (sec.map { " · \($0)" } ?? "")
+        } else {
+            texto += ". No sé con qué Word se importó (o ya no está): luego lo eliges."
+        }
+        pregunta = Pregunta(titulo: "¿Reiniciar «\(doc)»?", texto: texto, boton: "Reiniciar") { [weak self] in
+            self?.hacerReinicio(doc, ruta: ruta, previa: previa)
+        }
+    }
+
+    private func hacerReinicio(_ doc: String, ruta: String?, previa: ImportacionHecha?) {
+        Task {
+            if let ruta {
+                // Solo ese documento (por su ruta), sin guardar
+                let js = "var r='no estaba abierto'; for(var i=app.documents.length-1;i>=0;i--){var d=app.documents[i]; try{ if(d.fullName.fsName==File(arguments[0]).fsName){ d.close(SaveOptions.NO); r='ok'; } }catch(e){}} r;"
+                let guion = """
+                tell application id "com.adobe.InDesign"
+                do script \(cadenaAS(js)) language javascript with arguments {\(cadenaAS(ruta))}
+                end tell
+                """
+                let r = await osascript(guion, espera: 60)
+                if !r.ok {
+                    aviso = Aviso(titulo: "No he podido cerrar «\(doc)»", texto: r.texto.isEmpty ? "InDesign no responde." : r.texto)
+                    return
+                }
+            }
+            recorrido[doc] = nil
+            porConfirmar[doc] = nil
+            estados[doc] = nil
+            avisosGuardados[doc] = nil
+            if let datos = try? JSONEncoder().encode(recorrido) { UserDefaults.standard.set(datos, forKey: "recorrido") }
+            if let datos = try? JSONEncoder().encode(estados) { UserDefaults.standard.set(datos, forKey: "estados") }
+            if let datos = try? JSONEncoder().encode(avisosGuardados) { UserDefaults.standard.set(datos, forKey: "avisos") }
+            actualizarDocumentos()
+            guard let previa else { elegirWord(); return }
+            if publicaciones.contains(where: { $0.ruta == previa.publicacion }) { publicacion = previa.publicacion }
+            let sec = previa.seccion.flatMap { c in SeccionPublicacion.leer(previa.publicacion).first { $0.clave == c } }
+            let nombre = String(doc.dropLast(5))
+            confirmarImportacion(Importacion(nombre: nombre, words: previa.words.map { URL(fileURLWithPath: $0) }), seccion: sec)
         }
     }
 
@@ -1657,6 +1738,9 @@ struct TarjetaSeccion: View {
                     recoger(proveedores)
                     return true
                 }
+                Accion(icono: "arrow.counterclockwise", titulo: "Reiniciar…", detalle: "Volver a importar el mismo Word desde cero (cierra el documento sin guardar, tras preguntar)",
+                       color: color) { taller.reiniciar() }
+                    .disabled(taller.nombreDestino == nil)
                 Accion(icono: "number.square", titulo: "Sección…", detalle: "Marcador y prefijo de sección, los que suele tomar la cornisa",
                        color: color, hecho: taller.hecho(.seccion, taller.nombreDestino)) { taller.seccionDelDestino() }
                 Accion(icono: "flag.2.crossed", titulo: "Recorrer marcas…", detalle: "Las dudas de la importación en orden de página, con su motivo",
