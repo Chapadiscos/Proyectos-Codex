@@ -132,7 +132,7 @@ cambiar  = 'V$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(vídeo 1) → (Vídeo 1)   ·   (vídeos 1 y 2) → (Vídeos 1 y 2)   ·   (video 2) → (Video 2)"
 
-# Y al revés (2026-12-11, usuario): en el texto base, fuera de paréntesis, en minúscula
+# Y al revés (2026-12-11, usuario): en el texto base (y el de Comentarios), fuera de paréntesis, en minúscula
 # («como muestra la Tabla 3» → «la tabla 3»). Al principio de frase se queda la mayúscula: solo
 # cambia si delante hay una letra, cifra, coma, punto y coma, «)» o «»» y un espacio.
 [[regla]]
@@ -140,7 +140,7 @@ nombre   = "Figura → figura (en el texto)"
 descripcion = "En el texto base, fuera de paréntesis y seguida del número, en minúscula (también plural e inglés); al principio de frase, no"
 buscar   = '(?<=[[:alpha:]\d,;)»]\s)Figur(as?|es?)(?=\s+\d)(?![^()\r]*\))'
 cambiar  = 'figur$1'
-solo     = ["Texto base Español"]
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
 ejemplo  = "como muestra la Figura 3 → la figura 3   ·   en las Figuras 2 y 3 → las figuras 2 y 3   ·   Figura 1. (inicio de frase) → sin cambio"
 
 [[regla]]
@@ -148,7 +148,7 @@ nombre   = "Tabla → tabla (en el texto)"
 descripcion = "En el texto base, fuera de paréntesis y seguida del número, en minúscula (también plural e inglés); al principio de frase, no"
 buscar   = '(?<=[[:alpha:]\d,;)»]\s)Tabl(as?|es?)(?=\s+\d)(?![^()\r]*\))'
 cambiar  = 'tabl$1'
-solo     = ["Texto base Español"]
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
 ejemplo  = "la Tabla 4 muestra → la tabla 4 muestra   ·   Tabla 3 resume… (inicio de frase) → sin cambio"
 
 [[regla]]
@@ -156,7 +156,7 @@ nombre   = "Vídeo → vídeo (en el texto)"
 descripcion = "En el texto base, fuera de paréntesis y seguido del número, en minúscula (también plural e inglés; la tilde se deja como está); al principio de frase, no"
 buscar   = '(?<=[[:alpha:]\d,;)»]\s)V([íi]deos?)(?=\s+\d)(?![^()\r]*\))'
 cambiar  = 'v$1'
-solo     = ["Texto base Español"]
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
 ejemplo  = "en el Vídeo 2 → en el vídeo 2"
 
 [reglas]
