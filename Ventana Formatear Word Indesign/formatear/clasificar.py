@@ -270,6 +270,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     if casos_por_figuras:
         _casos_por_figuras(elementos)
     _huecos_bibliografia(elementos)
+    _fig_abreviada(elementos)
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
     if pies_video:
@@ -1602,6 +1603,38 @@ def _claves_en_minuscula(e, propios):
         e.datos.setdefault('avisos', []).append(
             'palabras clave: con mayúscula por ser nombres propios en el texto: %s'
             % ', '.join('«⟪%s⟫»' % w for w in dict.fromkeys(guardadas)))
+
+
+RE_FIG_ABREVIADA = re.compile(r'\b[Ff][Ii][Gg](s?)\.\s*(?=\d)')
+
+
+def _fig_abreviada(elementos):
+    """«Fig. 3» / «figs. 4 y 5» → «Figura 3» / «Figuras 4 y 5» entre paréntesis, y «figura 3» /
+    «figuras 4 y 5» en el texto (con mayúscula al empezar frase). No en la bibliografía.
+    Usuario, 2026-12-11; con aviso."""
+    cuenta, primero = {}, None
+    for e in elementos:
+        if e.papel in ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla') or not e.trozos:
+            continue
+        texto = e.texto
+        cambios = []
+        for m in RE_FIG_ABREVIADA.finditer(texto):
+            antes = texto[:m.start()]
+            entre_parentesis = antes.count('(') > antes.count(')')
+            inicio_frase = not antes.strip() or re.search(r'[.!?:]\s*$', antes) is not None
+            palabra = 'Figura' if (entre_parentesis or inicio_frase) else 'figura'
+            nuevo = palabra + ('s' if m.group(1) else '') + ' '
+            cambios.append((m.start(), m.end(), nuevo))
+            clave = '«%s» → «%s»' % (m.group().strip(), nuevo.strip())
+            cuenta[clave] = cuenta.get(clave, 0) + 1
+        if cambios:
+            e.trozos = _sustituir(e.trozos, cambios)
+            e.notas.append('abreviatura de figura desarrollada')
+            primero = primero or e
+    if primero:
+        primero.datos.setdefault('avisos', []).append(
+            'abreviatura de figura desarrollada (entre paréntesis «Figura», en el texto «figura»): %s'
+            % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 
 def _huecos_bibliografia(elementos):
