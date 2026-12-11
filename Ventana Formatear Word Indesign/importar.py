@@ -53,6 +53,7 @@ def leer_words(docxs, conf):
                     ladillos_mayusculas_negrita=r.get('ladillos_mayusculas_negrita', False),
                     autores_con_coma=r.get('autores_con_coma', False),
                     videoarticulo=r.get('videoarticulo', False),
+                    claves_minusculas=r.get('claves_minusculas', False),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)

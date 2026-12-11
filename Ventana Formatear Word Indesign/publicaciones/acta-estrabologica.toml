@@ -206,6 +206,7 @@ seccion = "Monografía Breve"     # así va en la portadilla de la revista
 
 [secciones.monografia.reglas]
 cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
 ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2/3 (el texto del autor va a veces en «Título 1»)
 pies_video          = true       # «Vídeo 1. …»: pie de vídeo (en papel, fotograma o QR: duda)
 quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas voladas («Laura Soldevila¹˒²»)
@@ -237,6 +238,7 @@ seccion = "Artículo original"     # así va en la portadilla de la revista (202
 
 [secciones.articulo.reglas]
 cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
@@ -271,6 +273,7 @@ seccion = "Comunicación corta"     # así va en la portadilla de la revista (20
 
 [secciones.comunicacion.reglas]
 cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
@@ -304,6 +307,7 @@ seccion = "Videoartículo"          # así va en la portadilla de la revista (20
 
 [secciones.videoarticulo.reglas]
 cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista

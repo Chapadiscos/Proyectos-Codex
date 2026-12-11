@@ -132,7 +132,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
-               autores_con_coma=False, pie_filiaciones=False, videoarticulo=False):
+               autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -160,6 +160,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     casos_por_figuras: si cada figura numerada lleva detrás un solo párrafo que la describe
     (capítulo-atlas), cada figura con su descripción es un caso clínico.
     pies_video: «Vídeo 1. …» es el pie de un vídeo (estilo del pie de figura, con duda).
+    claves_minusculas: palabras clave del resumen y del abstract en minúscula salvo la primera y
+    separadas por coma (Acta, 2026-12-11).
     videoarticulo: la «Leyenda del vídeo» del final no va (en la revista, el vídeo va sin
     leyenda: 2025 N.2, 2026 N.1); se quita con aviso."""
     elementos = []
@@ -250,7 +252,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 'quitada la carta al editor del final del Word (%d párrafos): «⟪%s⟫»'
                 % (len(c), (' '.join(c[:2])[:90] + '…') if c else ''))
     if cabecera == 'articulo':
-        elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones)
+        elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones, claves_minusculas)
     if videoarticulo:
         _leyenda_videoarticulo(elementos)
     elif cabecera == 'comentarios':
@@ -1210,7 +1212,7 @@ def _rotulo_dato(texto):
     return t if len(t) <= 50 else t[:47].rstrip() + '…'
 
 
-def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False):
+def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False, claves_minusculas=False):
     """Título, título en inglés, autores, centro, resumen, abstract y palabras clave del
     principio del artículo, con el orden de la revista (resumen y sus palabras clave; abstract
     y sus keywords). Cada autor lo manda a su manera: «Resumen/abstract:» con los dos idiomas
@@ -1543,7 +1545,62 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             e.dudas.append('repite el título del artículo: ¿quitar?')
     if (resumen['es'] or resumen['en']) and cuerpo and cuerpo[0].papel == 'texto':
         cuerpo[0].papel = 'primer_texto'
+    if claves_minusculas:
+        propios = _nombres_propios(cuerpo)
+        for c in claves.values():
+            if c is not None:
+                _claves_en_minuscula(c, propios)
     return res + cuerpo
+
+
+RE_PALABRA = re.compile(r"[^\W\d_][^\W_]*(?:[-'’][^\W_]+)*")
+
+
+def _nombres_propios(cuerpo):
+    """Palabras que en el texto van con mayúscula en mitad de frase («síndrome de Möbius»,
+    «técnica de Hummelsheim»): nombres propios, que conservan la mayúscula."""
+    propios, minusculas = set(), set()
+    for e in cuerpo:
+        if e.papel not in ('texto', 'primer_texto', 'vineta', 'texto_caso'):
+            continue
+        for m in RE_PALABRA.finditer(e.texto):
+            w = m.group()
+            antes = e.texto[:m.start()].rstrip()
+            if w[0].isupper() and antes and antes[-1] not in '.!?:¿¡«"(':
+                propios.add(w)
+            elif w.islower():
+                minusculas.add(w)
+    return {w for w in propios if w.lower() not in minusculas}      # «Estrabismo» suelto no
+
+
+def _claves_en_minuscula(e, propios):
+    """«Palabras clave: Catarata; Lentes intraoculares; Miopía» → «Catarata, lentes
+    intraoculares, miopía» (Acta): separadas por coma y en minúscula salvo la primera; las
+    siglas (LIO, OCT) y los nombres propios del texto (Möbius) se quedan como están."""
+    antes, primera, guardadas = e.texto, True, []
+    nuevos = [e.trozos[0]]                   # el rótulo «Palabras clave: »
+    for tr in e.trozos[1:]:
+        def cambiar(m):
+            nonlocal primera
+            w = m.group()
+            if primera:
+                primera = False
+                return w[0].upper() + w[1:]
+            if w[0].isupper() and w[1:] == w[1:].lower() and len(w) > 1:
+                if w in propios:
+                    guardadas.append(w)
+                    return w
+                return w.lower()
+            return w
+        txt = re.sub(r'\s*;\s*', ', ', tr.texto)
+        nuevos.append(replace(tr, texto=RE_PALABRA.sub(cambiar, txt)))
+    e.trozos = nuevos
+    if e.texto != antes:
+        e.notas.append('palabras clave en minúscula (salvo la primera) y separadas por coma (antes: «%s»)' % antes.strip())
+    if guardadas:
+        e.datos.setdefault('avisos', []).append(
+            'palabras clave: con mayúscula por ser nombres propios en el texto: %s'
+            % ', '.join('«⟪%s⟫»' % w for w in dict.fromkeys(guardadas)))
 
 
 def _huecos_bibliografia(elementos):
