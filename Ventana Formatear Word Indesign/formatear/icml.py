@@ -514,9 +514,10 @@ RE_REFERENCIA = re.compile(r'\((?:[^()]*?\s)?(?:Tablas?|Figuras?|Figs?\.)\s*\d[^
 # ortotipografia.toml; allí siguen para las galeradas anteriores y por si algo se escapa).
 UNIDADES = r'%|mm|cm|µm|μm|nm|km|m|mg|µg|μg|ng|kg|g|ml|mL|dl|dL|l|L|h|min|s|mmHg|UI|°C|ºC|Hz'
 RE_CIFRA_UNIDAD = re.compile(r'(?<=\d)([  ]?)(?:%s)(?![^\W_])' % UNIDADES)
-# «Figura 3», «tabla 2», «Figs. 4 y 5», «Table 1»: espacio de no separación entre la palabra y
+# «Figura 3», «tabla 2», «Figs. 4 y 5», «Table 1», «Vídeo 2», «Algoritmo 1», «Cuadro 3»,
+# «Gráfico 4»: espacio de no separación entre la palabra y
 # su número (usuario, 2026-12-11: así no hay que corregirlo después)
-RE_LLAMADA_NUMERO = re.compile(r'(?i)\b(?:fig(?:ura)?s?\.?|tablas?|figures?|tables?)( )(?=\d)')
+RE_LLAMADA_NUMERO = re.compile(r'(?i)\b(?:fig(?:ura)?s?\.?|tablas?|figures?|tables?|v[íi]deos?|algoritmos?|cuadros?|gr[áa]ficos?)( )(?=\d)')
 
 
 def espacios(trozos):

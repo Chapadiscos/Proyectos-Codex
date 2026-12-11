@@ -732,7 +732,7 @@ function importar(m) {
             app.findTextPreferences = NothingEnum.NOTHING;
             if (nd) dudas.push(cn.name.replace("Duda ", "") + " " + nd);
         }
-        res.push(dudas.length ? "Aviso: dudas marcadas en el texto: " + dudas.join(" · ") + " (revísalas con «Revisar dudas»)"
+        res.push(dudas.length ? "Aviso: dudas marcadas en el texto: " + dudas.join(" · ") + " (revísalas con «Recorrer marcas…»)"
                               : "Dudas marcadas: ninguna");
         try { d.conditionalTextPreferences.showConditionIndicators = ConditionIndicatorMode.SHOW_INDICATORS; } catch (e) {}
         try { d.viewPreferences.rulerOrigin = origen; } catch (e) {}
