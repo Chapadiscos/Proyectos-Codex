@@ -338,6 +338,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                 'cornisa': {'autores': conf['portadilla'].get('cornisa') or (abreviar_autores(aut) if aut else ''),
                             # el «Título abreviado» del autor, si lo manda; si no, el título
                             'titulo': (tit.datos.get('titulo_corto') or tit.texto.strip()) if tit else ''},
+                # [portadilla] una_caja: las columnas de la portadilla, una sola caja con sus columnas
+                'una_caja': bool(conf['portadilla'].get('una_caja')),
             }
     historia = escribir('historia.icml', gen.historia(elementos))
 

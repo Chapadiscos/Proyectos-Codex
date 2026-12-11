@@ -403,6 +403,7 @@ centro              = "Portadilla/Centro"        # «Panelistas: ⇥Dra. …↵D
 tabla   = true
 seccion = "Foro de casos clínicos"
 cornisa = "Foro de casos clínicos"   # en la cornisa, en lugar de los autores
+una_caja = true                      # el texto de la portadilla, una caja a 2 columnas (usuario, 2026-12-11), empiece con presentación o con ladillo
 
 [secciones.foro.reglas]
 cabecera            = "foro"           # Moderador/Panelistas a la portadilla; recuadros, preguntas y panelistas; figuras numeradas

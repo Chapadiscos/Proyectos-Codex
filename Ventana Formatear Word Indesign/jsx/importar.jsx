@@ -169,6 +169,19 @@ function importar(m) {
                 var g = colsP[i].geometricBounds;
                 colsP[i].geometricBounds = [abajo !== null ? abajo : g[0], g[1], arriba, g[3]];
             }
+            // [portadilla] una_caja: las columnas de la portadilla, una sola caja con tantas
+            // columnas como marcos (mismo medianil); las demás se quitan y el hilo sigue en la página 2
+            if (m.portadilla.una_caja && colsP.length > 1) {
+                colsP.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
+                var g0 = colsP[0].geometricBounds, g1 = colsP[1].geometricBounds, gn = colsP[colsP.length - 1].geometricBounds;
+                var medianil = g1[1] - g0[3], n = colsP.length;
+                for (var i = n - 1; i > 0; i--) colsP[i].remove();
+                colsP = [colsP[0]];
+                colsP[0].geometricBounds = [g0[0], g0[1], g0[2], gn[3]];
+                colsP[0].textFramePreferences.textColumnCount = n;
+                colsP[0].textFramePreferences.textColumnGutter = medianil;
+                res.push("Portadilla: el texto, en una caja a " + n + " columnas");
+            }
             // Autores (todos, abreviados) y título; si no cabe en el marco (3 líneas), se recorta el
             // título: primero se quita el subtítulo y luego palabras del final, con «…». Si los
             // autores solos ya ocupan las 3 líneas, va sin título (ni el abreviado).
