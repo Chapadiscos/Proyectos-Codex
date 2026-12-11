@@ -67,6 +67,14 @@ ancho          = 167      # mm: el ancho de la caja de texto
 estilo_objeto = "Marco 80"
 ancho         = 80       # mm: el ancho de una columna
 filete        = 0.5       # pt: filete blanco entre las imágenes de una figura compuesta
+# Figuras y tablas en las páginas, no en la mesa (como en la Mini Monografía SECOIR 2027): arriba o abajo de una columna
+# o de la página, lo más cerca de su primera cita, acortando las columnas de texto.
+colocar       = "pagina"
+ancho_pagina  = 167       # mm: las dos columnas (compuestas en fila, muy apaisadas, tablas anchas)
+separacion    = 9.5       # mm entre la pieza y el texto
+alto_minimo_imagen = 40   # mm: a una columna, una figura más baja va a todo el ancho
+alto_minimo_texto  = 25   # mm: lo que queda de una columna acortada, como poco
+columnas_tabla_estrecha = 3   # tablas de hasta 3 columnas, a una columna
 
 [resaltar]
 # Al importar se resaltan estas palabras con la condición indicada, para ver dónde se cita cada
