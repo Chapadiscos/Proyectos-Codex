@@ -661,7 +661,7 @@ def _ladillos_sin_mayusculas_por_palabra(elementos):
     En inglés (and, of, the…) no se toca."""
     hechos, primero = [], None
     for e in elementos:
-        if e.papel not in LADILLOS:
+        if e.papel not in LADILLOS or e.datos.get('panelista'):      # un nombre: sus mayúsculas son suyas
             continue
         texto = e.texto
         palabras = [(m.start(), m.group()) for m in re.finditer(r'[^\W\d_][\w\'’-]*', texto)]
@@ -1818,7 +1818,8 @@ def _cabecera_foro(elementos):
       «Moderador: Dr. …» (autores) y «Panelistas:» con un nombre por línea (centro, en un
       párrafo: «Panelistas: ⇥Dra. …↵Dr. …», con «Sangrar hasta aquí»);
     - en cada recuadro, la pregunta del principio es ladillo 1 (sus líneas, con salto de línea
-      forzado) y el nombre de cada panelista también, en negrita cursiva;
+      forzado) y el nombre de cada panelista, ladillo 3; si a un panelista se le hacen varias
+      preguntas, él va en ladillo 1 (negrita cursiva) y las preguntas en ladillo 2;
     - las referencias dentro de una respuesta («Referencias: 1. …») no van: la bibliografía es
       la del final, con el rótulo «Bibliografía»;
     - las imágenes se numeran por orden («Figura N.» + su pie del Word, o solo el número y una
@@ -1842,7 +1843,16 @@ def _cabecera_foro(elementos):
         elif m:
             panel = e
             if t[m.end():].strip():
-                nombres.append(t[m.end():].strip())
+                # «Panelistas: A, B y C» (foros de antes): uno por línea
+                nombres += [x.strip() for x in re.split(r',\s*|\s+y\s+', t[m.end():].strip().rstrip('.')) if x.strip()]
+        elif titulo is not None and moderador is None and panel is None and len(t) <= 60 \
+                and re.fullmatch(r'(?:(?:Dra?|Prof)\.?\s+)?[A-ZÁÉÍÓÚÑ][\w\'’-]+(?:\s+(?:de\s+(?:la\s+|los\s+)?|del\s+)?[A-ZÁÉÍÓÚÑ][\w\'’-]+){1,4}', t):
+            # Foros de antes: el moderador, solo el nombre debajo del título
+            e.papel = 'autores'
+            e.trozos = [replace(limpiar_bordes(e.trozos)[0][0], texto='Moderador: ' + t, b=False, i=False, u=False, pos='')]
+            avisos.append('moderador sin «Moderador:» en el Word: puesto «⟪Moderador:⟫ %s»' % t)
+            moderador = e
+            res.append(e)
         elif panel is not None and len(t) <= 80 and RE_TRATAMIENTO.match(t):
             nombres.append(t)
         elif titulo is None and moderador is None and panel is None:
@@ -1874,11 +1884,13 @@ def _cabecera_foro(elementos):
 
     for e in cuerpo:
         if es_panelista(e):
-            e.papel = 'ladillo1'
+            # Ladillo 3 (usuario, 2026-12-11): sin formato propio, el del estilo; justo debajo de
+            # la pregunta va sin espacio antes (norma de ladillos seguidos, icml.py)
+            e.papel = 'ladillo3'
             t = e.texto.strip().rstrip(':.')
-            e.trozos = [replace(limpiar_bordes(e.trozos)[0][0], texto=t, b=True, i=True, u=False, pos='')]
+            e.trozos = [replace(limpiar_bordes(e.trozos)[0][0], texto=t, b=False, i=False, u=False, pos='')]
             e.datos['panelista'] = True
-            e.notas.append('nombre del panelista: ladillo 1 en negrita cursiva')
+            e.notas.append('nombre del panelista: ladillo 3')
 
     # Pregunta de cada recuadro: lo de antes del primer panelista
     salida, k, vistos = [], 0, set()
@@ -1908,6 +1920,52 @@ def _cabecera_foro(elementos):
         salida.append(e)
         k += 1
     cuerpo = salida
+
+    # «Pregunta 1: …» (foros de antes, sin recuadros): la pregunta, ladillo 1
+    for e in cuerpo:
+        if not e.datos.get('pregunta') and not e.datos.get('panelista') and len(e.texto) <= 400 \
+                and re.match(r'(?i)^\s*pregunta\s+\d+\s*[:.]', e.texto) and e.papel not in ('imagen', 'tabla'):
+            e.papel = 'ladillo1'
+            e.trozos = [replace(x, b=False, i=False, u=False) for x in limpiar_bordes(e.trozos)[0]]
+            e.datos['pregunta'] = True
+            e.notas.append('pregunta: ladillo 1')
+
+    # Un panelista al que se le hacen varias preguntas (usuario, 2026-12-11): el panelista va en
+    # ladillo 1 y cada pregunta en ladillo 2. Pregunta = párrafo que empieza por «¿» y acaba en
+    # «?»; varias en su respuesta, o una sin pregunta del recuadro delante del panelista.
+    def es_pregunta(x):
+        t = x.texto.strip().rstrip('…. ')
+        return x.papel == 'texto' and t.startswith('¿') and t.endswith('?') and len(t) <= 300
+
+    hay_pregunta, recuadro = False, None
+    k = 0
+    while k < len(cuerpo):
+        e = cuerpo[k]
+        if e.datos.get('recuadro') != recuadro:
+            recuadro, hay_pregunta = e.datos.get('recuadro'), False
+        if e.datos.get('pregunta'):
+            hay_pregunta = True
+        elif e.papel in ('ladillo1', 'ladillo2') and not e.datos.get('panelista'):
+            hay_pregunta = False
+        if e.datos.get('panelista'):
+            j = k + 1
+            while j < len(cuerpo) and not cuerpo[j].datos.get('panelista') and not cuerpo[j].datos.get('pregunta') \
+                    and cuerpo[j].datos.get('recuadro') == recuadro and cuerpo[j].papel not in LADILLOS:
+                j += 1
+            preguntas = [x for x in cuerpo[k + 1:j] if es_pregunta(x)]
+            if len(preguntas) >= 2 or (preguntas and not hay_pregunta):
+                e.papel = 'ladillo1'
+                e.trozos = [replace(x, b=True, i=True) for x in e.trozos]
+                e.notas[-1] = 'nombre del panelista con varias preguntas: ladillo 1 en negrita cursiva'
+                for x in preguntas:
+                    x.papel = 'ladillo2'
+                    x.trozos = [replace(y, b=False, i=False, u=False) for y in limpiar_bordes(x.trozos)[0]]
+                    x.notas.append('pregunta a un solo panelista: ladillo 2')
+                avisos.append('%s responde a %d pregunta%s: el nombre en ladillo 1 y las preguntas en ladillo 2'
+                              % (e.texto.strip(), len(preguntas), '' if len(preguntas) == 1 else 's'))
+            k = j
+            continue
+        k += 1
 
     # Referencias dentro de una respuesta: fuera (la bibliografía es la del final)
     salida, k, quien = [], 0, ''
