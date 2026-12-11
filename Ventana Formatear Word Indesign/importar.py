@@ -187,13 +187,15 @@ PARTICULAS = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'da', 'do', 'dos', 'das
 
 def un_parrafo(els):
     """Las filiaciones en un solo párrafo, separadas por salto de línea forzado (U+2028 en el
-    ICML): el estilo del pie de la portadilla lleva filete encima y saldría en cada una."""
+    ICML): el estilo del pie de la portadilla lleva filete encima y saldría en cada una. Los datos
+    del envío (financiación, conflicto de intereses…) van delante, con una línea en blanco."""
     if len(els) < 2:
         return els
     trozos = []
     for k, e in enumerate(els):
         if k:
-            trozos.append(Trozo('\u2028'))
+            # Tras un dato del envío, línea en blanco (así en 2025 N.2)
+            trozos.append(Trozo('\u2028\u2028' if els[k - 1].datos.get('envio') else '\u2028'))
         trozos += e.trozos
     return [Elemento(els[0].papel, trozos, origen=els[0].origen, procedencia=els[0].procedencia,
                      dudas=[d for e in els for d in e.dudas], notas=['filiaciones juntadas con salto de línea forzado'])]

@@ -952,6 +952,12 @@ RE_CENTRO = re.compile(r'hospital|universi|cl[ií]nica|instituto|servicio|depart
                        r'especialista|jubilad|correspondencia|correo|e-?mail|@', re.I)
 RE_COMUNICACION = re.compile(r'^\s*el presente trabajo|(comunicaci[oó]n|p[oó]ster|ponencia)\b.*\b(presentad|expuest)', re.I)
 RE_CONFLICTO = re.compile(r'conflictos?\s+de\s+inter|certifican?\s+que\s+este\s+trabajo|cesi[oó]n\s+de\s+derechos', re.I)
+# Datos del envío del formulario de la revista («Sección de la revista:», «Financiación:»,
+# «Conflicto de intereses:»…), antes del resumen: en Acta van al pie de la portadilla (2025 N.2)
+RE_DATOS_ENVIO = re.compile(r'^\s*(secci[oó]n\s+de\s+la\s+revista|(?:fuentes?\s+de\s+)?financiaci[oó]n|'
+                            r'conflictos?\s+de\s+inter[eé]s(?:es)?|originalidad|cesi[oó]n\s+de\s+derechos|'
+                            r'recuento\s+de\s+palabras|comit[eé]\s+de\s+[eé]tica|aprobaci[oó]n\s+[eé]tica|'
+                            r'consentimiento(?:\s+informado)?)\b[^:\n]{0,40}:', re.I)
 PALABRAS_ES = set('el la de que y en los las del se por con una su para es al lo como más sus fue'.split())
 PALABRAS_EN = set('the of and to in is was that with for as by on his this from are an which were its'.split())
 MINUSCULAS_NOMBRE = set('y e de del la las los da das do dos van von der di le i'.split())
@@ -1140,6 +1146,7 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
     fase, modo, idioma_clave, fin = 'titulo', None, None, len(elementos)
     forzado, subtitulo, n_filiacion = None, [], 0
     titulo_corto = None
+    envio = []          # datos del envío (pie_filiaciones): al pie de la portadilla
 
     def clave(e, idioma, inicio):
         etiqueta = 'Palabras clave: ' if idioma == 'es' else 'Keywords: '
@@ -1233,7 +1240,17 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             fin = k
             break
         # Antes del resumen: títulos y datos del artículo.
-        if RE_CONFLICTO.search(t):
+        if pie_filiaciones and titulo and RE_DATOS_ENVIO.match(t):
+            envio.append(e)
+        elif pie_filiaciones and envio and k and elementos[k - 1] is envio[-1] and t[:1].islower() \
+                and not re.search(r'[.!?]\s*$', envio[-1].texto):
+            # El mismo dato partido en dos párrafos en el Word («…ni» / «personales relacionados…»)
+            ant = envio[-1]
+            if ant.trozos and not ant.trozos[-1].texto.endswith(' '):
+                ant.trozos.append(replace(ant.trozos[-1], texto=' '))
+            ant.trozos += e.trozos
+            ant.notas.append('juntado con el párrafo siguiente del Word (estaba partido)')
+        elif RE_CONFLICTO.search(t):
             e.dudas.append('conflicto de intereses / originalidad: ¿va en la revista?')
             otros.append(e)
         elif RE_COMUNICACION.search(t):
@@ -1314,9 +1331,21 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             e.papel = 'filiacion'
             e.notas.append('correspondencia: al pie de la portadilla, detrás de las filiaciones')
         centro = [e for e in centro if e not in corr] + corr
+    for e in envio:
+        # Al pie, encima de las filiaciones; con línea en blanco entre uno y otro (2025 N.2)
+        e.papel = 'filiacion'
+        e.datos['envio'] = True
+        e.dudas = [d for d in e.dudas if not d.startswith('conflicto de intereses')]
+        e.notas.append('dato del envío: al pie de la portadilla')
+    if envio:
+        envio[0].datos.setdefault('avisos', []).append(
+            'datos del envío (%d) al pie de la portadilla, encima de las filiaciones, como en 2025 N.2: %s'
+            % (len(envio), ', '.join('«' + e.texto.split(':')[0].strip() + '»' for e in envio)))
+        if any(re.match(r'\s*recuento\s+de\s+palabras', e.texto, re.I) for e in envio):
+            envio[0].datos['avisos'].append('«Recuento de palabras» va al pie con los demás datos; quítalo si no se publica')
     for e in comunic:
         e.papel = 'comunicacion'
-    res += autores + centro + comunic
+    res += autores + envio + centro + comunic
     for idioma, rotulo in (('es', 'Resumen'), ('en', 'Abstract')):
         if resumen[idioma]:
             ref = resumen[idioma][0]
