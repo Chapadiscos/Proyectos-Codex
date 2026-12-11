@@ -76,8 +76,14 @@ con `inventario.jsx` (scratchpad de la sesión): capas, objetos, trazados, color
 
 ## Pendientes
 
-- **Opciones de exportación a PDF desde Excel**: el usuario las pasará para que no varíen los tamaños (2026-12-10).
-  Recordárselo antes de tocar la exportación del PDF.
+- **Opciones de exportación a PDF desde Excel** (2026-12-11). En Windows se imprime con la impresora «Adobe PDF»,
+  ajuste «Excel» (Excel.joboptions: no incrusta BdE Neue Helvetica, Arial…; «solo fuentes del sistema»), A4, hojas
+  activas. Página (Guía gráficos v4, p. 4): vertical, 100 %, 600 ppp, márgenes superior 1,7 cm e izquierdo 1,9 cm,
+  el resto 0, sin centrar; la retícula ya los trae. En el Mac no hay impresora Adobe PDF. Probado con el 1.1:
+  PDF de Excel → textos revueltos en Illustrator; PDF de Excel → PostScript (cupsfilter) → Distiller con
+  Excel.joboptions → textos convertidos en dibujo (ningún marco de texto) y página en Carta si no se fuerza A4.
+  **Decisión (usuario, 2026-12-11): el PDF del Mac, sacado desde Excel, solo sirve para comprobar medidas; el .ai
+  se dibuja entero desde la ficha.**
 - **Excel Planos** (otra conversación, carpeta `Excel Planos`): el plano de datos de cada gráfico se sacará desde
   esta app, AL FINAL, tras las fases de aquí (macro VBA común Windows/Mac que la app llama). Tenerlo en cuenta en la
   ficha: los datos de las series ya estarán ahí.
