@@ -514,14 +514,18 @@ RE_REFERENCIA = re.compile(r'\((?:[^()]*?\s)?(?:Tablas?|Figuras?|Figs?\.)\s*\d[^
 # ortotipografia.toml; allí siguen para las galeradas anteriores y por si algo se escapa).
 UNIDADES = r'%|mm|cm|µm|μm|nm|km|m|mg|µg|μg|ng|kg|g|ml|mL|dl|dL|l|L|h|min|s|mmHg|UI|°C|ºC|Hz'
 RE_CIFRA_UNIDAD = re.compile(r'(?<=\d)([  ]?)(?:%s)(?![^\W_])' % UNIDADES)
+# «Figura 3», «tabla 2», «Figs. 4 y 5», «Table 1»: espacio de no separación entre la palabra y
+# su número (usuario, 2026-12-11: así no hay que corregirlo después)
+RE_LLAMADA_NUMERO = re.compile(r'(?i)\b(?:fig(?:ura)?s?\.?|tablas?|figures?|tables?)( )(?=\d)')
 
 
 def espacios(trozos):
     """Dos o más espacios → uno; sin espacio antes de . , ; : ) ] ni después de ( [; y espacio
-    de no separación entre la cifra y su unidad («10%», «4 mm» → «10 %», «4 mm»)."""
+    de no separación entre la cifra y su unidad («10%», «4 mm» → «10 %», «4 mm») y entre
+    «Figura», «Tabla» (y sus variantes) y su número («Figura 3», «tabla 2», «Figs. 4»)."""
     from dataclasses import replace
     texto = ''.join(t.texto for t in trozos)
-    if not re.search(r' {2}| [.,;:)\]]|[(\[] |\d[  ]?(?:%s)' % UNIDADES, texto):
+    if not re.search(r' {2}| [.,;:)\]]|[(\[] |\d[  ]?(?:%s)' % UNIDADES, texto) and not RE_LLAMADA_NUMERO.search(texto):
         return trozos
     # Carácter a carácter, cada uno con su trozo; luego se vuelven a juntar.
     chars = [(c, t) for t in trozos for c in t.texto]
@@ -546,6 +550,7 @@ def espacios(trozos):
             return []
         return [(m.start(1), m.end(1), [(' ', chars[m.start(1)][1] if m.group(1) else unidad_t)])]
     cambiar(RE_CIFRA_UNIDAD, cifra)
+    cambiar(RE_LLAMADA_NUMERO, lambda m: [(m.start(1), m.end(1), [('\u00a0', chars[m.start(1)][1])])])
 
     res = []
     for c, t in chars:
