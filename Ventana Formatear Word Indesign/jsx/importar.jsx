@@ -148,6 +148,15 @@ function importar(m) {
                 marcoP.recompose();
                 abajo = marcoP.geometricBounds[2] + 10;
                 res.push("Portadilla: cabecera del artículo en la tabla");
+                if (m.portadilla.filete) {
+                    // Filete negro bajo la cabecera: el borde de abajo de la celda (como en el Foro de 2026 N.1)
+                    var celda = marcoP.parentStory.tables[0].cells[0];
+                    celda.bottomEdgeStrokeWeight = m.portadilla.filete + "pt";
+                    try { celda.bottomEdgeStrokeColor = d.swatches.itemByName("Black"); } catch (e) {}
+                    try { celda.bottomEdgeStrokeType = d.strokeStyles.itemByName("$ID/Solid"); } catch (e) {}
+                    celda.bottomEdgeStrokeTint = 100;
+                    res.push("Portadilla: filete negro de " + String(m.portadilla.filete).replace(".", ",") + " pt bajo la cabecera");
+                }
                 if (marcoP.overflows || marcoP.parentStory.tables[0].cells[0].overflows)
                     res.push("Aviso: portadilla: la cabecera no cabe en la página (sobra texto en la tabla): ajústala a mano" + marcaMarco(d, marcoP));
             } else res.push("Aviso: portadilla: no encuentro en la maqueta el marco «portadilla» con su tabla: la cabecera no se ha puesto");

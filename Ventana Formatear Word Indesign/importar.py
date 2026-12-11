@@ -340,6 +340,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                             'titulo': (tit.datos.get('titulo_corto') or tit.texto.strip()) if tit else ''},
                 # [portadilla] una_caja: las columnas de la portadilla, una sola caja con sus columnas
                 'una_caja': bool(conf['portadilla'].get('una_caja')),
+                # [portadilla] filete: grosor (pt) del filete negro bajo la cabecera (borde de abajo de la tabla)
+                'filete': float(conf['portadilla'].get('filete') or 0),
             }
     historia = escribir('historia.icml', gen.historia(elementos))
 

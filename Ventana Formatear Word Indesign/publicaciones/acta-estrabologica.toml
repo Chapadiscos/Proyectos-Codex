@@ -203,6 +203,7 @@ texto_ideas         = "Viñetas/Nivel 1 (–)"
 # numeradas en el marco «filiacion» y la cornisa (marcos «cornisa»: autores abreviados y título)
 [secciones.monografia.portadilla]
 tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
 seccion = "Monografía Breve"     # así va en la portadilla de la revista
 
 [secciones.monografia.reglas]
@@ -235,6 +236,7 @@ texto_ideas         = "Viñetas/Nivel 1 (–)"
 
 [secciones.articulo.portadilla]
 tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
 seccion = "Artículo original"     # así va en la portadilla de la revista (2026 N.1)
 
 [secciones.articulo.reglas]
@@ -270,6 +272,7 @@ texto_ideas         = "Viñetas/Nivel 1 (–)"
 
 [secciones.comunicacion.portadilla]
 tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
 seccion = "Comunicación corta"     # así va en la portadilla de la revista (2025 N.2)
 
 [secciones.comunicacion.reglas]
@@ -304,6 +307,7 @@ texto_ideas         = "Viñetas/Nivel 1 (–)"
 
 [secciones.videoarticulo.portadilla]
 tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
 seccion = "Videoartículo"          # así va en la portadilla de la revista (2025 N.2, 2026 N.1)
 
 [secciones.videoarticulo.reglas]
@@ -403,6 +407,7 @@ centro              = "Portadilla/Centro"        # «Panelistas: ⇥Dra. …↵D
 tabla   = true
 seccion = "Foro de casos clínicos"
 cornisa = "Foro de casos clínicos"   # en la cornisa, en lugar de los autores
+filete   = 0.5                       # filete negro de 0,5 pt bajo la cabecera (borde de abajo de la tabla; así en 2026 N.1)
 una_caja = true                      # el texto de la portadilla, una caja a 2 columnas (usuario, 2026-12-11), empiece con presentación o con ladillo
 
 [secciones.foro.reglas]
