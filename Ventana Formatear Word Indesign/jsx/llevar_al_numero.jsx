@@ -105,6 +105,46 @@ function historiaDesde(paginas, desde, hasta) {
     return null;
 }
 
+// Trozos del texto principal sueltos: marcos sin etiqueta, primeros de su historia y con texto,
+// en las páginas del texto (desde la primera del hilo) y alineados con alguna de sus columnas.
+// Un hilo cortado (la columna siguiente no enlazada) deja la historia en dos y el resto del
+// texto no se comprobaría; un marco aparte (el Abstract en otra tabla) suele ir en otro sitio.
+function trozosSueltos(paginas, desde, hasta, h) {
+    var r = [];
+    if (!h) return r;
+    var tc = h.textContainers, xs = [], prim = hasta;
+    for (var i = 0; i < tc.length; i++) {
+        try {
+            var pg = tc[i].parentPage, b = tc[i].geometricBounds;
+            xs.push(b[1] - pg.bounds[1]);
+            if (pg.documentOffset < prim) prim = pg.documentOffset;
+        } catch (e) {}
+    }
+    for (var i = Math.max(desde, prim); i < hasta; i++) {
+        var fs = paginas[i].textFrames.everyItem().getElements();
+        for (var j = 0; j < fs.length; j++) {
+            var f = fs[j];
+            if (f.label || f.previousTextFrame || f.parentStory.id == h.id) continue;
+            if (String(f.parentStory.contents).length < 200) continue;
+            var x = f.geometricBounds[1] - f.parentPage.bounds[1], alineado = false;
+            for (var k = 0; k < xs.length && !alineado; k++) if (Math.abs(xs[k] - x) <= 1) alineado = true;
+            if (alineado) r.push(f);
+        }
+    }
+    return r;
+}
+
+// Nombre para comparar: sin tildes ni mayúsculas. El de un archivo puede venir con la tilde
+// aparte («i» + «´») o junta («í») según el disco, y entonces «Caso clínico…» no casaba con el
+// de la etiqueta y la galerada se añadía otra vez en vez de cambiarse.
+function comparable(t) {
+    var de = "áàäâéèëêíìïîóòöôúùüûñçÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑÇ", a = "aaaaeeeeiiiioooouuuuncaaaaeeeeiiiioooouuuunc";
+    t = String(t || "").replace(/[\u0300-\u036f]/g, "");
+    var r = "";
+    for (var i = 0; i < t.length; i++) { var k = de.indexOf(t.charAt(i)); r += k >= 0 ? a.charAt(k) : t.charAt(i); }
+    return r.toLowerCase();
+}
+
 function dudasEn(d) {
     var n = 0;
     for (var i = 0; i < d.conditions.length; i++) {
@@ -196,7 +236,7 @@ function diferenciasDeEstilos(n, g) {
                    "solo con las " + datos.paginas_comunes + " páginas comunes (portada, junta, staff y sumario)";
         var viejas = [], anterior = null, misma = null, gnombre = String(g.name).replace(/\.indd$/i, "");
         // La misma: su clave y su galerada (las llevadas antes de marcar la galerada, por la clave)
-        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave && (!hay[i].galerada || hay[i].galerada == gnombre)) misma = hay[i];
+        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave && (!hay[i].galerada || comparable(hay[i].galerada) == comparable(gnombre))) misma = hay[i];
         var hermanas = 0;       // otros artículos de la misma sección ya en el número
         for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave && hay[i] !== misma) hermanas++;
         function nombreDe(h) { return (nombres[h.clave] || h.clave) + (h.galerada && h.clave == clave ? " (" + h.galerada + ")" : ""); }
@@ -229,6 +269,11 @@ function diferenciasDeEstilos(n, g) {
         // Un estilo del número que cambia afecta también a las demás secciones ya llevadas
         if (est.cambian.length) o.push("Aviso: estilos del número que cambian con los de la galerada (afecta también a las demás secciones): " +
                                        est.cambian.join(", "));
+        var sueltosG = trozosSueltos(g.pages, 0, g.pages.length, historiaDesde(g.pages, 0, g.pages.length));
+        for (var i = 0; i < sueltosG.length; i++)
+            o.push("Aviso: en la galerada, el texto sigue en un marco que no está enlazado con el anterior (pág. " + sueltosG[i].parentPage.name +
+                   ", «" + String(sueltosG[i].contents).substring(0, 30).replace(/[\r\n\u0016]/g, " ") + "…»): enlázalo en la galerada y vuelve a llevarla" +
+                   " ⟦marco:" + g.name + "|" + sueltosG[i].id + "⟧");
         if (nDudas) o.push("Aviso: la galerada aún tiene " + nDudas + " dudas marcadas (texto condicional «Duda…»): pasarán al número");
         if (guardarG) o.push("«" + g.name + "» tiene cambios sin guardar: se guardará antes de llevarla");
         if (modo != "aplicar") return o.join("\n");
@@ -315,17 +360,35 @@ function diferenciasDeEstilos(n, g) {
                 // posición): un marco aparte (p. ej. el Abstract en otra tabla, puesto a mano) no se
                 // encadena; si se encadenara, su historia se juntaría con el texto y el primer párrafo
                 // («Introducción») tomaría el estilo del último de ese marco.
+                // Cada marco del hilo de la galerada: su página, su posición respecto a la página y su
+                // texto. Un marco del número es del hilo si en su página hay uno de la galerada en el
+                // mismo sitio (±1 pt: al duplicar, las posiciones pueden moverse unas milésimas y un
+                // redondeo exacto lo perdía) o con el mismo texto (al duplicar, cada trozo del hilo
+                // conserva el suyo).
                 var gh = historiaDesde(g.pages, 0, g.pages.length), delHilo = {};
-                function claveMarco(pi, f) {    // página y posición respecto a la página (izquierda o derecha)
+                function posMarco(f) {
                     var b = f.geometricBounds, pb = f.parentPage.bounds;
-                    return pi + "|" + Math.round(b[0] - pb[0]) + "|" + Math.round(b[1] - pb[1]) + "|" +
-                           Math.round(b[2] - pb[0]) + "|" + Math.round(b[3] - pb[1]);
+                    return [b[0] - pb[0], b[1] - pb[1], b[2] - pb[0], b[3] - pb[1]];
                 }
                 if (gh) {
                     var tc = gh.textContainers;
                     for (var i = 0; i < tc.length; i++) {
-                        try { delHilo[claveMarco(tc[i].parentPage.documentOffset, tc[i])] = true; } catch (e) {}
+                        try {
+                            var pi = tc[i].parentPage.documentOffset;
+                            (delHilo[pi] = delHilo[pi] || []).push({ pos: posMarco(tc[i]), texto: String(tc[i].contents) });
+                        } catch (e) {}
                     }
+                }
+                function esDelHilo(pi, f) {
+                    var l = delHilo[pi];
+                    if (!l) return false;
+                    var p = posMarco(f), t = String(f.contents);
+                    for (var k = 0; k < l.length; k++) {
+                        var igual = true;
+                        for (var q = 0; q < 4 && igual; q++) if (Math.abs(l[k].pos[q] - p[q]) > 1) igual = false;
+                        if (igual || (t.length > 20 && t == l[k].texto)) return true;
+                    }
+                    return false;
                 }
                 var cols = [];
                 for (var i = 0; i < nuevas.length; i++) {
@@ -334,7 +397,7 @@ function diferenciasDeEstilos(n, g) {
                     for (var j = 0; j < nf.length; j++) {
                         var f = nf[j];
                         if (f.label) continue;                    // portadilla, cornisa, filiación…
-                        if (delHilo[claveMarco(i, f)]) c.push(f); // las columnas del texto
+                        if (esDelHilo(i, f)) c.push(f);        // las columnas del texto
                     }
                     c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
                     cols = cols.concat(c);
@@ -414,6 +477,10 @@ function diferenciasDeEstilos(n, g) {
             }
             if (distintos.length > 10) o.push("Aviso: y " + (distintos.length - 10) + " párrafos más con el estilo distinto del de la galerada");
         }
+        var sueltosN = trozosSueltos(n.pages, desde, desde + g.pages.length, h);
+        for (var i = 0; i < sueltosN.length; i++)
+            o.push("Aviso: marco del texto sin enlazar con el anterior (pág. " + sueltosN[i].parentPage.name + ", «" +
+                   String(sueltosN[i].contents).substring(0, 30).replace(/[\r\n\u0016]/g, " ") + "…») ⟦marco:" + n.name + "|" + sueltosN[i].id + "⟧");
         var ultimoN = h ? h.textContainers[h.textContainers.length - 1] : null;
         if (ultimoN && ultimoN.overflows) o.push("Aviso: sobra texto al final de la sección ⟦marco:" + n.name + "|" + ultimoN.id + "⟧");
         o.push("Sin guardar: revisa el número y guárdalo (un Cmd+Z lo deshace todo).");
