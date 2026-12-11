@@ -307,6 +307,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _numerar_ladillos(elementos)
     _numeradas_a_mano(elementos)
     _niveles_vinetas(elementos, modo)
+    _ladillos_sin_mayusculas_por_palabra(elementos)
     _ladillos_sin_signo_final(elementos)
     return elementos, modo
 
@@ -644,6 +645,49 @@ def _numerar_ladillos(elementos):
             e.notas = [n for n in e.notas if not n.startswith('frase de entrada')]
             e.notas.append('negrita con el número siguiente de los ladillos («%s»): ladillo 1' % m.group(0).strip())
             ultimo += 1
+
+
+# Palabras que en un título «En Mayúscula Cada Palabra» español van en minúscula igualmente
+VACIAS_ES = {'y', 'e', 'o', 'u', 'ni', 'de', 'del', 'la', 'las', 'el', 'los', 'lo', 'en', 'con', 'por', 'para',
+             'a', 'al', 'sin', 'sobre', 'entre', 'tras', 'según', 'un', 'una', 'unos', 'unas', 'su', 'sus', 'que'}
+VACIAS_EN = {'and', 'of', 'the', 'in', 'with', 'for', 'to', 'on', 'from', 'by', 'an'}
+
+
+def _ladillos_sin_mayusculas_por_palabra(elementos):
+    """Norma para todas las publicaciones (usuario, 2026-12-11): un ladillo en español con
+    Mayúscula En Cada Palabra («Antecedentes Personales Generales y Genéticos») va en minúscula
+    salvo la primera («Antecedentes personales generales y genéticos»). Las siglas (OCT) y las
+    palabras con mayúsculas dentro (pH) se quedan; un nombre propio también bajaría: por eso, aviso.
+    En inglés (and, of, the…) no se toca."""
+    hechos, primero = [], None
+    for e in elementos:
+        if e.papel not in LADILLOS:
+            continue
+        texto = e.texto
+        palabras = [(m.start(), m.group()) for m in re.finditer(r'[^\W\d_][\w\'’-]*', texto)]
+        if len(palabras) < 3 or any(w.lower() in VACIAS_EN for _, w in palabras):
+            continue
+        resto = [(i, w) for i, w in palabras[1:] if w.lower() not in VACIAS_ES]
+        def capital(w):
+            return w[0].isupper() and w[1:] == w[1:].lower() and len(w) > 1
+        def sigla(w):
+            return w.isupper() or (w[1:] != w[1:].lower())
+        # «(Figura 4)», «Tabla 2»: la palabra delante de un número se queda como está
+        normales = [(i, w) for i, w in resto if not sigla(w) and not re.match(r'\s*\d', texto[i + len(w):])]
+        if len(normales) < 2 or not all(capital(w) for _, w in normales):
+            continue
+        # Las vacías que vengan con mayúscula («De», «Y») también bajan
+        cambios = [(i, i + 1, w[0].lower()) for i, w in normales]
+        cambios += [(i, i + 1, w[0].lower()) for i, w in palabras[1:] if w.lower() in VACIAS_ES and w[0].isupper()]
+        e.trozos = _sustituir(e.trozos, cambios)
+        e.notas.append('ladillo con Mayúscula En Cada Palabra pasado a minúscula')
+        hechos.append(e.texto.strip())
+        primero = primero or e
+    if hechos:
+        primero.datos.setdefault('avisos', []).append(
+            'ladillos con Mayúscula En Cada Palabra en el Word, puestos en minúscula salvo la primera (%d): %s; '
+            'si alguna era un nombre propio, vuelve a ponerle la mayúscula'
+            % (len(hechos), '; '.join('«⟪%s⟫»' % t for t in hechos[:8]) + ('…' if len(hechos) > 8 else '')))
 
 
 def _ladillos_sin_signo_final(elementos):
