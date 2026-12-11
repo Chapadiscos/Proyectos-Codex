@@ -1766,8 +1766,13 @@ struct TarjetaSeccion: View {
                     Label("Con propuestas de Claude", systemImage: "sparkles").font(.system(size: 11.5))
                 }
                 .toggleStyle(.switch).controlSize(.mini).padding(.leading, 48)
-                Accion(icono: "list.bullet.rectangle", titulo: "Revisar dudas…", detalle: "Recorrerlas y cambiar u omitir cada una",
+                // Solo tras «Buscar dudas»: antes no hay ninguna que revisar (las de la importación
+                // se recorren con «Recorrer marcas…», en Galerada)
+                let buscadas = taller.hecho(.dudas, taller.nombreDestino)
+                Accion(icono: "list.bullet.rectangle", titulo: "Revisar dudas…",
+                       detalle: buscadas ? "Recorrerlas y cambiar u omitir cada una" : "Primero «Buscar dudas»",
                        color: color, enInDesign: true, hecho: taller.hecho(.revisarDudas, taller.nombreDestino)) { taller.lanzar(.revisarDudas) }
+                    .disabled(!buscadas)
             }
         case .cierre:
             VStack(alignment: .leading, spacing: 4) {
