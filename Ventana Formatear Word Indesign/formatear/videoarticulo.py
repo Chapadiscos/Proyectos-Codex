@@ -9,8 +9,9 @@ negros y los que llevan texto (subtítulos, rótulos: filas con muchos trazos bl
 los limpios se coge el del centro del tramo seguido más largo. Si la imagen ya existe no se rehace
 (así se respeta la que se haya hecho o cambiado a mano): para rehacerla, borrarla y reimportar.
 
-Los fotogramas salen con herramientas/fotogramas.swift (AVFoundation), compilado la primera vez en
-~/Library/Caches/Formatear Word/. La composición, el CMYK y el JPG, con Photoshop 2027
+Los fotogramas, su análisis y la captura recortada salen de herramientas/fotogramas.swift
+(AVFoundation y CoreGraphics; sin librerías de Python: la app lanza Python aislado, «-I»),
+compilado la primera vez en ~/Library/Caches/Formatear Word/. La composición, el CMYK y el JPG, con Photoshop 2027
 (jsx/videoarticulo_ps.jsx).
 """
 import glob
@@ -20,8 +21,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-
-from PIL import Image, ImageStat
 
 AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FUENTE = os.path.join(AQUI, 'herramientas', 'fotogramas.swift')
@@ -42,49 +41,29 @@ def _herramienta():
     return binario
 
 
-def _fotogramas(video, carpeta, segundos):
-    r = subprocess.run([_herramienta(), video, carpeta] + ['%.2f' % s for s in segundos],
-                       capture_output=True, text=True)
+def _ejecutar(*args):
+    r = subprocess.run([_herramienta()] + [str(a) for a in args], capture_output=True, text=True)
     m = re.search(r'duracion ([\d.]+) (\d+) (\d+)', r.stdout)
     if not m:
         raise RuntimeError('no he podido leer el vídeo: ' + (r.stdout + r.stderr)[-300:])
-    return float(m.group(1)), (int(m.group(2)), int(m.group(3)))
+    return float(m.group(1)), (int(m.group(2)), int(m.group(3))), r.stdout
 
 
-def filas_con_texto(im, umbral=180):
-    """Filas (una de cada dos) con 10 o más trazos claros de 1 a 7 px: texto incrustado."""
-    w, h = im.size
-    px, n = im.load(), 0
-    for y in range(0, h, 2):
-        trazos = largo = 0
-        for x in range(w):
-            if px[x, y] > umbral:
-                largo += 1
-            else:
-                if 1 <= largo <= 7:
-                    trazos += 1
-                largo = 0
-        if trazos >= 10:
-            n += 1
-    return n
+def limpio(media, desv, filas):
+    """Ni fundido ni negro ni con texto incrustado (subtítulos, rótulos)."""
+    return 35 < media < 210 and desv > 25 and filas == 0
 
 
-def limpio(ruta):
-    im = Image.open(ruta).convert('L')
-    st = ImageStat.Stat(im)
-    return 35 < st.mean[0] < 210 and st.stddev[0] > 25 and filas_con_texto(im) == 0
-
-
-def elegir_fotograma(video, tmp, paso=0.5):
-    """(segundo, ruta del PNG, duración, tamaño): el del centro del tramo limpio más largo
-    (entre el 5 % y el 95 % del vídeo: fuera, cabecera y créditos)."""
-    dur, tam = _fotogramas(video, tmp, [])
+def elegir_fotograma(video, paso=0.5):
+    """(segundo, duración, tamaño, bueno): el del centro del tramo limpio más largo (entre el 5 %
+    y el 95 % del vídeo: fuera, cabecera y créditos)."""
+    dur, tam, _ = _ejecutar('analizar', video)
     seg = [round(dur * 0.05 + k * paso, 2) for k in range(int(dur * 0.9 / paso) + 1)]
-    _fotogramas(video, tmp, seg)
-    ok = []
-    for s in seg:
-        ruta = os.path.join(tmp, 'f_%.2f.png' % s)
-        ok.append(os.path.exists(ruta) and limpio(ruta))
+    _, _, salida = _ejecutar('analizar', video, *['%.2f' % x for x in seg])
+    vistos = {}
+    for m in re.finditer(r'^f ([\d.]+) ([\d.]+) ([\d.]+) (\d+)$', salida, re.M):
+        vistos[round(float(m.group(1)), 2)] = limpio(float(m.group(2)), float(m.group(3)), int(m.group(4)))
+    ok = [vistos.get(x, False) for x in seg]
     mejor, ini = None, None
     for k in range(len(seg) + 1):
         if k < len(seg) and ok[k]:
@@ -95,46 +74,18 @@ def elegir_fotograma(video, tmp, paso=0.5):
                 mejor = (ini, k)
             ini = None
     if mejor is None:       # ninguno limpio: el del centro del vídeo, con aviso
-        s = round(dur / 2, 2)
-        _fotogramas(video, tmp, [s])
-        return s, os.path.join(tmp, 'f_%.2f.png' % s), dur, tam, False
-    s = seg[(mejor[0] + mejor[1] - 1) // 2]
-    return s, os.path.join(tmp, 'f_%.2f.png' % s), dur, tam, True
+        return round(dur / 2, 2), dur, tam, False
+    return seg[(mejor[0] + mejor[1] - 1) // 2], dur, tam, True
 
 
-def sin_bandas_negras(im):
-    """Quita las barras negras de los bordes (columnas y filas casi negras), hasta un 10 % por lado."""
-    g = im.convert('L')
-    w, h = g.size
-
-    def media(caja):
-        return ImageStat.Stat(g.crop(caja)).mean[0]
-    x0 = 0
-    while x0 < w * 0.1 and media((x0, 0, x0 + 1, h)) < 12:
-        x0 += 1
-    x1 = w
-    while w - x1 < w * 0.1 and media((x1 - 1, 0, x1, h)) < 12:
-        x1 -= 1
-    y0 = 0
-    while y0 < h * 0.1 and media((0, y0, w, y0 + 1)) < 12:
-        y0 += 1
-    y1 = h
-    while h - y1 < h * 0.1 and media((0, y1 - 1, w, y1)) < 12:
-        y1 -= 1
-    if (x0, y0, x1, y1) != (0, 0, w, h):
-        # un píxel más: el borde de la barra suele ir fundido
-        x0, y0 = x0 + (1 if x0 else 0), y0 + (1 if y0 else 0)
-        x1, y1 = x1 - (1 if x1 < w else 0), y1 - (1 if y1 < h else 0)
-    return im.crop((x0, y0, x1, y1)), (x0, y0, w - x1, h - y1)
-
-
-def a_su_tamano(im, ancho, alto):
-    """Escala para llenar ancho×alto y recorta lo que sobra, centrado. (imagen, escala, % recortado)."""
-    e = max(ancho / im.size[0], alto / im.size[1])
-    g = im.resize((round(im.size[0] * e), round(im.size[1] * e)), Image.LANCZOS)
-    x, y = (g.size[0] - ancho) // 2, (g.size[1] - alto) // 2
-    perdido = 100 * (1 - ancho * alto / (g.size[0] * g.size[1]))
-    return g.crop((x, y, x + ancho, y + alto)), e, perdido
+def captura(video, segundo, ancho, alto, salida):
+    """El fotograma sin barras negras, a ancho×alto (llenando y recortando centrado):
+    (bandas (izq, arr, der, abj), escala, % recortado)."""
+    _, _, sal = _ejecutar('captura', video, '%.2f' % segundo, ancho, alto, salida)
+    m = re.search(r'bandas (\d+) (\d+) (\d+) (\d+) escala ([\d.]+) perdido (-?[\d.]+)', sal)
+    if not m or not os.path.exists(salida):
+        raise RuntimeError('no he podido sacar el fotograma: ' + sal[-300:])
+    return tuple(int(m.group(k)) for k in range(1, 5)), float(m.group(5)), float(m.group(6))
 
 
 def _photoshop(args):
@@ -172,12 +123,9 @@ def montar(carpeta, video_conf, nombre):
     avisos = []
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            s, png, dur, tam, bueno = elegir_fotograma(videos[0], tmp)
-            im = Image.open(png).convert('RGB')
-            im, bandas = sin_bandas_negras(im)
-            cap, escala, perdido = a_su_tamano(im, x1 - x0, y1 - y0)
+            s, dur, tam, bueno = elegir_fotograma(videos[0])
             ruta_cap = os.path.join(tmp, 'captura.png')
-            cap.save(ruta_cap)
+            bandas, escala, perdido = captura(videos[0], s, x1 - x0, y1 - y0, ruta_cap)
             _photoshop({'captura': ruta_cap, 'psd': psds[0], 'salida_psd': os.path.splitext(jpg)[0] + '.psd',
                         'salida_jpg': jpg, 'x': x0, 'y': y0, 'capa': 'Captura del vídeo (seg. %g)' % s})
         except Exception as e:      # sin imagen, el marco queda vacío como antes
