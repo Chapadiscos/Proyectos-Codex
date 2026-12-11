@@ -32,7 +32,7 @@ sys.path.insert(0, AQUI)
 
 from formatear.docx import Documento, Trozo   # noqa: E402
 from formatear.clasificar import Elemento, clasificar, renumerar_referencias    # noqa: E402
-from formatear import figuras, icml, publicacion    # noqa: E402
+from formatear import figuras, icml, publicacion, videoarticulo    # noqa: E402
 
 
 def leer_words(docxs, conf):
@@ -486,7 +486,15 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     if portadilla:
         manifiesto['portadilla'] = portadilla
     if conf.get('video'):
-        manifiesto['video'] = conf['video']     # videoartículo: rótulo y marco del fotograma
+        manifiesto['video'] = dict(conf['video'])     # videoartículo: rótulo y marco del fotograma
+        # La dirección del vídeo (en el número, hipervínculo en toda la imagen, como 2026 N.1)
+        url, archivo = videoarticulo.enlace(carpeta)
+        if url:
+            manifiesto['video']['enlace'] = url
+            avisos_texto.append('vídeo: hipervínculo de la imagen a %s (de «%s»)' % (url, archivo))
+        else:
+            avisos_texto.append('vídeo: no hay enlace del vídeo en la carpeta del Word (.rtf/.txt con la dirección): '
+                                'la imagen va sin hipervínculo')
     # Cabecera de la sección con la lista de los comentaristas («Panelistas: …»)
     panel = conf.get('comentarios', {}).get('panelistas')
     if panel:
@@ -592,6 +600,18 @@ def main():
         print('Aviso: ' + a)
     print('Preparado: %s (%d dudas en el texto, %d figuras, %d tablas, %d imágenes sin pie)' % (
         os.path.relpath(ruta, AQUI), m['dudas_en_texto'], len(m['figuras']), len(m['tablas']), len(m['sueltas'])))
+    if not args.solo_preparar and m.get('video') and numero:
+        # Imagen del videoartículo (tira de película + captura del vídeo), con Photoshop: solo al
+        # importar de verdad (con --solo-preparar no se abre Photoshop)
+        nombre_img = videoarticulo.nombre_imagen(m['video'], conf, numero)
+        if nombre_img:
+            img, avs = videoarticulo.montar(carpeta, m['video'], nombre_img)
+            for a in avs:
+                print(a if a.startswith(('Aviso:', 'Vídeo:')) else 'Aviso: ' + a)
+            if img:
+                m['video']['imagen'] = img
+                with open(ruta, 'w', encoding='utf-8') as f:
+                    json.dump(m, f, ensure_ascii=False, indent=1)
     if not args.solo_preparar:
         print(lanzar_indesign(ruta))
         print(resaltar(nombre + '.indd', conf))

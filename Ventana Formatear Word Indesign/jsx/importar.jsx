@@ -707,8 +707,32 @@ function importar(m) {
             try { rv.fillColor = d.swatches.itemByName("None"); rv.strokeWeight = 0; } catch (e) {}
             var bt = tv.geometricBounds;
             rv.geometricBounds = [bt[2] + 1.5, xv, bt[2] + 1.5 + altoV, xv + wv];
+            // La imagen (tira de película + captura, hecha con Photoshop por importar.py) y, sobre
+            // toda ella, un hipervínculo invisible al vídeo, como en 2026 N.1
+            var puesta = false;
+            if (v.imagen && File(v.imagen).exists) {
+                try {
+                    rv.place(File(v.imagen));
+                    rv.fit(FitOptions.FILL_PROPORTIONALLY);
+                    rv.fit(FitOptions.CENTER_CONTENT);
+                    puesta = true;
+                } catch (e) { res.push("Aviso: vídeo: no he podido colocar «" + File(v.imagen).name + "»: " + e); }
+            }
+            if (!puesta)
+                res.push("Aviso: vídeo: falta el fotograma (imagen con la tira de película y el botón, como la del 2026 N.1): ponlo en su marco" + marcaMarco(d, rv));
+            else res.push("Vídeo: imagen «" + decodeURI(File(v.imagen).name) + "» en su marco");
+            if (v.enlace) {
+                try {
+                    var nomH = puesta ? decodeURI(File(v.imagen).name) : "Videoartículo";
+                    var dh = d.hyperlinkURLDestinations.add(v.enlace, { hidden: true });
+                    var sh = d.hyperlinkPageItemSources.add(rv);
+                    var hh = d.hyperlinks.add(sh, dh);
+                    try { hh.name = nomH; } catch (e) {}
+                    hh.visible = false;
+                    res.push("Vídeo: hipervínculo de la imagen a " + v.enlace);
+                } catch (e) { res.push("Aviso: vídeo: no he podido crear el hipervínculo de la imagen: " + e); }
+            }
             var gv = pv.parent.groups.add([tv, rv]);
-            res.push("Aviso: vídeo: falta el fotograma (imagen con la tira de película y el botón, como la del 2026 N.1): ponlo en su marco" + marcaMarco(d, rv));
             if (enPagina) apuntar(gv, anchoV, { re: "(?i)\\bv[ií]deos?\\b", nombre: "Vídeo" }, pv, []);
             else acomodar(gv, pv, anchoV);
         }

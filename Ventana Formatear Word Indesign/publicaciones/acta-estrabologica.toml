@@ -325,6 +325,13 @@ fuente = "Times New Roman\tBold"
 cuerpo = 10        # pt
 ancho  = 126       # mm, el fotograma (centrado)
 alto   = 84
+# La imagen (desde 2026 N.2, al importar): «Videoarticulo Original.psd» (tira de película y play,
+# en la carpeta del Word) con una captura del vídeo debajo, en la zona «captura» (px del PSD: a
+# todo el ancho entre las perforaciones, como en 2026 N.1); se guarda en la carpeta del Word con
+# este nombre (y su .psd). Si ya está, no se rehace. El enlace del vídeo (el .rtf de la carpeta)
+# va de hipervínculo en toda la imagen. Ver formatear/videoarticulo.py.
+imagen  = "Videoarticulo V{volumen}N{numero}.jpg"
+captura = [0, 26, 1824, 1189]
 
 
 # Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
