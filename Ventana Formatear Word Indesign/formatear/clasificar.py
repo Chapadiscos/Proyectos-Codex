@@ -1414,6 +1414,13 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             e.papel = 'filiacion'
             e.notas.append('correspondencia: al pie de la portadilla, detrás de las filiaciones')
         centro = [e for e in centro if e not in corr] + corr
+    seccion_envio = [e for e in envio if re.match(r'\s*secci[oó]n\b', e.texto, re.I)]
+    if seccion_envio:
+        # «Sección de la revista: …», «Sección: …»: no va (la sección ya está en la portadilla)
+        envio = [e for e in envio if e not in seccion_envio]
+        res[0].datos.setdefault('avisos', []).append(
+            'quitado del pie el dato de la sección (ya va en la portadilla): %s'
+            % '; '.join('«⟪%s⟫»' % e.texto.strip() for e in seccion_envio))
     for e in envio:
         # Al pie, encima de las filiaciones; con línea en blanco entre uno y otro (2025 N.2)
         e.papel = 'filiacion'

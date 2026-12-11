@@ -55,6 +55,13 @@ cambiar  = '«$1»'
 ejemplo  = "“conjuntivitis” → «conjuntivitis»"
 
 [[regla]]
+nombre   = "Comas dobles"
+descripcion = "Dos (o más) comas seguidas, con o sin espacio entre ellas → una"
+buscar   = ',(?:[\x{0020}\x{00A0}\x{2009}]*,)+'
+cambiar  = ','
+ejemplo  = "varios ejes,, ACTH → varios ejes, ACTH"
+
+[[regla]]
 nombre   = "Coma decimal (0.x)"
 descripcion = "Punto decimal → coma; fuera de la bibliografía (DOI, volúmenes…) y de «Figura 4.1», «Tabla 4.2»…"
 buscar   = '(?<![\d.,/])0\.(?=\d)'
