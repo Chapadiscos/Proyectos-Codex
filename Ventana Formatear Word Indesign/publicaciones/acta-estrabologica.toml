@@ -46,7 +46,7 @@ capitulo_titulo     = "Portadilla/Titulo español"
 autores             = "Portadilla/Autores"
 ladillo1            = "Ladillos/Ladillo 1"
 ladillo2            = "Ladillos/Ladillo 2"
-ladillo3            = "Ladillos/Ladillo 2"          # no hay estilo propio: el de ladillo2
+ladillo3            = "Ladillos/Ladillo 3"          # cursiva, basado en Ladillo 2 (creado por el usuario en el VLVN2, 2026-12-11)
 texto               = "Texto base Español"
 texto_vineta        = "Texto base Español"
 vineta1             = "Viñetas/Nivel 1 (–)"
@@ -170,7 +170,7 @@ seccion = "Monografía Breve"     # así va en la portadilla de la revista
 
 [secciones.monografia.reglas]
 cabecera            = "articulo"
-ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2 (el texto del autor va a veces en «Título 1»)
+ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2/3 (el texto del autor va a veces en «Título 1»)
 pies_video          = true       # «Vídeo 1. …»: pie de vídeo (en papel, fotograma o QR: duda)
 quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas voladas («Laura Soldevila¹˒²»)
 negritas_con_vineta = "auto"
