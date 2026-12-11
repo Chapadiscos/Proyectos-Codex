@@ -89,6 +89,8 @@ function rellenarCornisa(marco, lineas) {
         var p = ps[i], tx = String(p.contents), fin = tx.length - (/\r$/.test(tx) ? 1 : 0);
         if (fin > 0) p.characters.itemByRange(0, fin - 1).contents = lineas[i];
         else p.insertionPoints[0].contents = lineas[i];
+        // Autores: sin dividir por guiones (la línea solo se parte tras una coma)
+        if (i == 0) try { ps[0].hyphenation = false; } catch (e) {}
     }
 }
 

@@ -203,7 +203,7 @@ def abreviar_autores(e):
     """Autores de la cornisa, como en la revista: «José Alberto Reche Sainz¹, Federico G. Velez⁵»
     → «J. A. Reche Sainz, F. G. Velez». Nombres de pila = las palabras de delante (las iniciales
     siempre) mientras queden más de dos apellidos posibles; las partículas («de Molina») van con
-    el apellido."""
+    el apellido. Cada nombre va sin cortes (espacios de no separación)."""
     texto = ''.join(t.texto for t in e.trozos if t.pos != 'sup')
     res = []
     for nombre in re.split(r'\s*,\s*|\s+y\s+|\s*;\s*', texto.strip().rstrip('.')):
@@ -220,7 +220,9 @@ def abreviar_autores(e):
             else:
                 break
         iniciales = ' '.join(p if p.endswith('.') else '-'.join(x[0] + '.' for x in p.split('-')) for p in pila)
-        res.append(iniciales + ' ' + ' '.join(pal[k:]))
+        # Dentro de cada nombre, espacios de no separación: la línea solo se parte tras una coma
+        # («…, S. Machado,» / «N. Fernandes, P. Lino»), nunca entre la inicial y el apellido.
+        res.append('\u00a0'.join(iniciales.split(' ') + pal[k:]))
     return ', '.join(res)
 
 
