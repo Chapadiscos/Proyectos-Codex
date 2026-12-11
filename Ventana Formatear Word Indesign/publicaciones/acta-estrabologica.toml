@@ -235,6 +235,40 @@ pies_video          = true
 quitar_filiaciones  = false
 negritas_con_vineta = "auto"
 
+# Comunicaciones cortas (casos clínicos): como el Artículo original (modelo, 2025 N.2). Cada una
+# se importa en su galerada y «Llevar al número» las pone seguidas (no se sustituyen entre sí:
+# cada una lleva el nombre de su galerada).
+[secciones.comunicacion]
+nombre  = "Comunicación corta"
+# Palabras de la carpeta de los Word con las que la app propone esta sección («Caso clínico apoplejia»)
+carpetas = ["caso clínico", "comunicaciones cortas"]
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.comunicacion.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.comunicacion.portadilla]
+tabla   = true
+seccion = "Comunicación corta"     # así va en la portadilla de la revista (2025 N.2)
+
+[secciones.comunicacion.reglas]
+cabecera            = "articulo"
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+
 
 # Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
 # comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la

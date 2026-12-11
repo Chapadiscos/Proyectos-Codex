@@ -204,8 +204,8 @@ def un_parrafo(els):
 def abreviar_autores(e):
     """Autores de la cornisa, como en la revista: «José Alberto Reche Sainz¹, Federico G. Velez⁵»
     → «J. A. Reche Sainz, F. G. Velez». Nombres de pila = las palabras de delante (las iniciales
-    siempre) mientras queden más de dos apellidos posibles; las partículas («de Molina») van con
-    el apellido. Cada nombre va sin cortes (espacios de no separación)."""
+    siempre) mientras queden más de dos apellidos posibles (el último con guion cuenta por dos);
+    las partículas («de Molina») van con el apellido. Cada nombre va sin cortes (espacios de no separación)."""
     texto = ''.join(t.texto for t in e.trozos if t.pos != 'sup')
     res = []
     for nombre in re.split(r'\s*,\s*|\s+y\s+|\s*;\s*', texto.strip().rstrip('.')):
@@ -216,7 +216,9 @@ def abreviar_autores(e):
         k = 1
         while k < len(pal) - 1:
             resto = [p for p in pal[k:] if p.lower() not in PARTICULAS]
-            if re.fullmatch(r'[A-ZÁÉÍÓÚÑ]\.(?:-?[A-ZÁÉÍÓÚÑ]\.)?', pal[k]) or len(resto) > 2:
+            # El último con guion son los dos apellidos («José Alberto Reche-Sainz» → «J. A.»)
+            n_apellidos = len(resto) + (1 if '-' in pal[-1].strip('-') else 0)
+            if re.fullmatch(r'[A-ZÁÉÍÓÚÑ]\.(?:-?[A-ZÁÉÍÓÚÑ]\.)?', pal[k]) or n_apellidos > 2:
                 pila.append(pal[k])
                 k += 1
             else:

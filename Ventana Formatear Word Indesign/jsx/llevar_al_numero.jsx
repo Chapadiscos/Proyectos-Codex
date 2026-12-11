@@ -7,6 +7,9 @@
 // las secciones: cada una que se lleva queda marcada (etiqueta «seccion» = clave en su sección
 // de InDesign), así se sabe qué hay ya. Si la sección ya está, sus páginas se cambian por las de
 // la galerada; si no, se colocan detrás de la anterior que ya esté (o de las páginas comunes).
+// Cada una lleva también el nombre de su galerada (etiqueta «galerada»): una sección con varios
+// artículos en galeradas distintas (Comunicaciones cortas) los recibe seguidos; solo se cambia
+// el de la misma galerada.
 // La sección de la galerada: su etiqueta «seccion» (la pone la importación) o, en galeradas de
 // antes, el título de su portadilla (párrafo «…Seccion»).
 //
@@ -24,7 +27,8 @@
 
 var ARGS = arguments;
 var ETIQUETA = "seccion";
-var BLANCA = "pagina_blanca";   // etiqueta de la página en blanco detrás de las comunes
+var BLANCA = "pagina_blanca";
+var GALERADA = "galerada";      // nombre de la galerada (sin «.indd») de cada sección llevada   // etiqueta de la página en blanco detrás de las comunes
 
 function leerJSON(ruta) {
     var f = File(ruta);
@@ -118,20 +122,32 @@ function dudasEn(d) {
 function diferenciasDeEstilos(n, g) {
     var props = ["appliedFont", "fontStyle", "pointSize", "leading", "spaceBefore", "spaceAfter", "firstLineIndent",
                  "leftIndent", "rightIndent", "justification", "capitalization", "tracking", "hyphenation"];
-    function valor(e, p) { try { var v = e[p]; return (v && v.name !== undefined) ? v.name : String(v); } catch (x) { return ""; } }
+    function valor(e, p) {
+        try {
+            var v = e[p];
+            if (typeof v == "number") return String(Math.round(v * 100) / 100);
+            return (v && v.name !== undefined) ? v.name : String(v);
+        } catch (x) { return ""; }
+    }
     function ruta(e) { var r = e.name, p = e.parent; while (p && p.constructor && /Group$/.test(p.constructor.name)) { r = p.name + "/" + r; p = p.parent; } return r; }
     function mapa(col) { var m = {}; for (var i = 0; i < col.length; i++) m[ruta(col[i])] = col[i]; return m; }
     var cambian = [], nuevos = [];
-    var pares = [[mapa(n.allParagraphStyles), mapa(g.allParagraphStyles)], [mapa(n.allCharacterStyles), mapa(g.allCharacterStyles)]];
-    for (var t = 0; t < pares.length; t++) {
-        var en = pares[t][0], eg = pares[t][1];
-        for (var k in eg) {
-            if (/^\[/.test(k)) continue;
-            if (!en[k]) { nuevos.push(k); continue; }
-            for (var i = 0; i < props.length; i++)
-                if (valor(en[k], props[i]) != valor(eg[k], props[i])) { cambian.push(k); break; }
+    // Las medidas, en puntos para el script: cada documento puede trabajar en sus unidades (el
+    // número en pt, la galerada en mm: 14,173 pt y 5 mm son la misma sangría)
+    var unidad = app.scriptPreferences.measurementUnit;
+    app.scriptPreferences.measurementUnit = MeasurementUnits.POINTS;
+    try {
+        var pares = [[mapa(n.allParagraphStyles), mapa(g.allParagraphStyles)], [mapa(n.allCharacterStyles), mapa(g.allCharacterStyles)]];
+        for (var t = 0; t < pares.length; t++) {
+            var en = pares[t][0], eg = pares[t][1];
+            for (var k in eg) {
+                if (/^\[/.test(k)) continue;
+                if (!en[k]) { nuevos.push(k); continue; }
+                for (var i = 0; i < props.length; i++)
+                    if (valor(en[k], props[i]) != valor(eg[k], props[i])) { cambian.push(k); break; }
+            }
         }
-    }
+    } finally { app.scriptPreferences.measurementUnit = unidad; }
     return { cambian: cambian, nuevos: nuevos };
 }
 
@@ -166,7 +182,7 @@ function diferenciasDeEstilos(n, g) {
             // Una sección de InDesign sin etiqueta detrás (subsecciones de la galerada) sigue siendo suya
             for (var k2 = k + 1; k2 < ss.length && !ss[k2].extractLabel(ETIQUETA); k2++)
                 fin = (k2 + 1 < ss.length ? ss[k2 + 1].pageStart.documentOffset : n.pages.length) - 1;
-            hay.push({ clave: c, ini: ini, fin: fin });
+            hay.push({ clave: c, ini: ini, fin: fin, galerada: ss[k].extractLabel(GALERADA) });
         }
         var comunes = hay.length ? hay[0].ini : n.pages.length;
         // Página en blanco detrás de las comunes: la marcada o, si alguien la puso a mano, una
@@ -178,25 +194,31 @@ function diferenciasDeEstilos(n, g) {
         if (!hay.length && datos.paginas_comunes && n.pages.length > datos.paginas_comunes + (blanca ? 1 : 0))
             return "ERROR: «" + n.name + "» tiene " + n.pages.length + " páginas y ninguna sección llevada con la app: el número tiene que empezar " +
                    "solo con las " + datos.paginas_comunes + " páginas comunes (portada, junta, staff y sumario)";
-        var viejas = [], anterior = null, misma = null;
-        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave) misma = hay[i];
+        var viejas = [], anterior = null, misma = null, gnombre = String(g.name).replace(/\.indd$/i, "");
+        // La misma: su clave y su galerada (las llevadas antes de marcar la galerada, por la clave)
+        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave && (!hay[i].galerada || hay[i].galerada == gnombre)) misma = hay[i];
+        var hermanas = 0;       // otros artículos de la misma sección ya en el número
+        for (var i = 0; i < hay.length; i++) if (hay[i].clave == clave && hay[i] !== misma) hermanas++;
+        function nombreDe(h) { return (nombres[h.clave] || h.clave) + (h.galerada && h.clave == clave ? " (" + h.galerada + ")" : ""); }
         if (misma) {
             for (var i = misma.ini; i <= misma.fin; i++) viejas.push(n.pages[i].id);
             anterior = misma.ini > 0 ? n.pages[misma.ini - 1].id : null;
         } else {
             // Detrás de la última que va antes en la revista; si no hay, de las páginas comunes
             var tras = comunes - 1;
-            for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] !== undefined && orden[hay[i].clave] < orden[clave]) tras = hay[i].fin;
+            // (y detrás de los otros artículos de su misma sección)
+            for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] !== undefined && orden[hay[i].clave] <= orden[clave]) tras = hay[i].fin;
             anterior = tras >= 0 ? n.pages[tras].id : null;
         }
 
         // ---- resumen ---------------------------------------------------------------------
         var pr = datos.preparar, est = diferenciasDeEstilos(n, g), nDudas = dudasEn(g);
-        var ya = []; for (var i = 0; i < hay.length; i++) ya.push(nombres[hay[i].clave] || hay[i].clave);
+        var ya = []; for (var i = 0; i < hay.length; i++) ya.push(nombreDe(hay[i]));
         o.push("Número: «" + n.name + "» · páginas comunes: " + comunes + " · secciones ya en el número: " + (ya.length ? ya.join(", ") : "ninguna"));
         if (misma) o.push("«" + nombres[clave] + "» ya está (págs. «" + n.pages[misma.ini].name + "»–«" + n.pages[misma.fin].name + "»): sus " +
                           viejas.length + " páginas se cambian por las " + g.pages.length + " de «" + g.name + "»");
-        else o.push("«" + nombres[clave] + "» se coloca detrás de la página «" + (anterior ? n.pages.itemByID(anterior).name : "-") + "»: " + g.pages.length + " páginas de «" + g.name + "»");
+        else o.push("«" + nombres[clave] + "» se coloca detrás de la página «" + (anterior ? n.pages.itemByID(anterior).name : "-") + "»: " + g.pages.length + " páginas de «" + g.name + "»" +
+                    (hermanas ? " (detrás de " + (hermanas == 1 ? "la otra de la sección, que se queda)" : "las otras " + hermanas + " de la sección, que se quedan)") : ""));
         if (hacenFalta && !blanca) o.push("Página en blanco detrás de las " + pc + " comunes: se añade (el contenido empieza en la " + pr.inicio +
                                           ", impar: tiene que caer en página impar)");
         else if (!hacenFalta && blanca) o.push("Página en blanco detrás de las comunes: se quita (el contenido empieza en la " + pr.inicio + ", par)");
@@ -219,6 +241,10 @@ function diferenciasDeEstilos(n, g) {
         var origenN = n.viewPreferences.rulerOrigin, origenG = g.viewPreferences.rulerOrigin;
         n.viewPreferences.rulerOrigin = RulerOrigin.SPREAD_ORIGIN;
         g.viewPreferences.rulerOrigin = RulerOrigin.SPREAD_ORIGIN;
+        // Las medidas, todas en puntos: el número y la galerada pueden trabajar en unidades
+        // distintas (y entonces las posiciones de los marcos no casarían)
+        var unidadScript = app.scriptPreferences.measurementUnit;
+        app.scriptPreferences.measurementUnit = MeasurementUnits.POINTS;
         var desde = -1;
         try {
             app.doScript(function () {
@@ -240,7 +266,7 @@ function diferenciasDeEstilos(n, g) {
                 // Sin secciones delante, la nueva va detrás de las comunes (y de la blanca)
                 if (!misma) {
                     var hayAntes = false;
-                    for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] < orden[clave]) hayAntes = true;
+                    for (var i = 0; i < hay.length; i++) if (orden[hay[i].clave] <= orden[clave]) hayAntes = true;
                     if (!hayAntes) anterior = (blanca || ultimaComun).id;
                 }
 
@@ -313,6 +339,7 @@ function diferenciasDeEstilos(n, g) {
                 for (var k = 0; k < ss2.length; k++) if (ss2[k].pageStart.documentOffset == desde) sn = ss2[k];
                 if (!sn) sn = n.sections.add(nuevas[0]);
                 sn.insertLabel(ETIQUETA, clave);
+                sn.insertLabel(GALERADA, gnombre);
 
                 // Foliación: la primera sección marcada empieza en «inicio»; las de detrás siguen
                 ss2 = seccionesOrdenadas(n);
@@ -331,6 +358,7 @@ function diferenciasDeEstilos(n, g) {
         } finally {
             try { n.viewPreferences.rulerOrigin = origenN; } catch (e) {}
             try { g.viewPreferences.rulerOrigin = origenG; } catch (e) {}
+            app.scriptPreferences.measurementUnit = unidadScript;
         }
 
         var h = historiaDesde(n.pages, desde, desde + g.pages.length), gh2 = historiaDesde(g.pages, 0, g.pages.length);

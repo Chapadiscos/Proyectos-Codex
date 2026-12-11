@@ -11,7 +11,8 @@ RE_AUTORES = re.compile(r'^\s*Autor(?:es|as|a)?\s*:\s*', re.I)
 # También con el número del ladillo escrito delante: «5. BIBLIOGRAFÍA»
 RE_BIBLIO = re.compile(r'^\s*(?:\d+(?:\.\d+)*\.?\s+)?(bibliograf[ií]a(\s+recomendada|\s+de\s+consulta)?|referencias?(\s+bibliogr[aá]ficas?)?)\s*\.?\s*:?\s*$', re.I)
 RE_IDEAS = re.compile(r'^\s*(ideas\s+b[aá]sicas|ideas\s+clave|puntos\s+clave|key\s+points)', re.I)
-RE_MATERIAL = re.compile(r'^\s*((leyendas?|pies?)(\s+de\s+(las\s+)?(figuras?|im[aá]genes))?|figuras(\s+y\s+tablas)?|tablas(\s+y\s+figuras)?)\s*\.?\s*:?\s*$', re.I)
+RE_MATERIAL = re.compile(r'^\s*((leyendas?|pies?)(\s+de\s+(las\s+)?(figuras?|im[aá]genes|ilustraciones))?|figuras(\s+y\s+(tablas|leyendas))?|'
+                         r'tablas(\s+y\s+figuras)?|ilustraciones)\s*\.?\s*:?\s*$', re.I)
 RE_FIGURA = re.compile(r'^\s*Fig(?:ura|s)?\.?\s*(\d+(?:\.\d+)*)\s*([A-Za-z])?\b', re.I)   # «Figura 3», «Figura 16.10A»
 RE_ETIQUETAS = re.compile(r'^\s*(Fig(?:ura)?\.?\s*\d+(?:\.\d+)*\s*[A-Za-z]?\s*)+$', re.I)
 RE_TABLA = re.compile(r'^\s*Tabla\s+(\d+(?:\.\d+)*)', re.I)   # «Tabla 4», «Tabla 16.1»
@@ -190,6 +191,17 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
             if vacio:
                 continue
 
+        if zona == 'carta':
+            # La carta al editor del final del Word: no va (se dice en un aviso)
+            carta.datos['carta'].append(b.texto.strip())
+            continue
+        if RE_CARTA_EDITOR.match(b.texto):
+            carta = Elemento('rotulo_material', limpiar_bordes(b.trozos)[0], origen=b.indice, procedencia=b.origen,
+                             datos={'carta': []})
+            elementos.append(carta)
+            zona = 'carta'
+            continue
+
         lineas = partir_lineas(b.trozos)
         for n_linea, linea in enumerate(lineas):
             linea, sangrado = limpiar_bordes(linea)
@@ -229,6 +241,12 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
             if 'detras' in el.datos:            # p. ej. los autores que venían con el título
                 elementos.append(el.datos.pop('detras'))
 
+    for e in elementos:
+        if 'carta' in e.datos:
+            c = e.datos.pop('carta')
+            e.datos.setdefault('avisos', []).append(
+                'quitada la carta al editor del final del Word (%d párrafos): «⟪%s⟫»'
+                % (len(c), (' '.join(c[:2])[:90] + '…') if c else ''))
     if cabecera == 'articulo':
         elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones)
     elif cabecera == 'comentarios':
@@ -714,6 +732,12 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
     if RE_ETIQUETAS.match(texto):
         el.papel = 'etiqueta_imagen'
         return
+    if ult and ult.papel == 'imagen' and re.match(r'^\s*igura\s+\d', texto) and t:
+        # «igura 3.» debajo de su imagen: errata del Word (se ha perdido la «F»)
+        t = el.trozos = [replace(t[0], texto=t[0].texto.replace('igura', 'Figura', 1))] + t[1:]
+        texto = ''.join(x.texto for x in t)
+        n = re.match(r'\s*Figura\s+(\d+)', texto).group(1)
+        el.datos.setdefault('avisos', []).append('pie de figura: en el Word «⟪igura⟫ %s», sin la «F»; puesto «Figura %s»' % (n, n))
     if RE_FIGURA.match(texto) and (zona == 'material' or (ult and ult.papel in ('imagen', 'pie_figura'))
                                    or b.imagenes or b.origen != 'cuerpo'):
         el.papel = 'pie_figura'
@@ -957,7 +981,24 @@ RE_CONFLICTO = re.compile(r'conflictos?\s+de\s+inter|certifican?\s+que\s+este\s+
 RE_DATOS_ENVIO = re.compile(r'^\s*(secci[oó]n\s+de\s+la\s+revista|(?:fuentes?\s+de\s+)?financiaci[oó]n|'
                             r'conflictos?\s+de\s+inter[eé]s(?:es)?|originalidad|cesi[oó]n\s+de\s+derechos|'
                             r'recuento\s+de\s+palabras|comit[eé]\s+de\s+[eé]tica|aprobaci[oó]n\s+[eé]tica|'
-                            r'consentimiento(?:\s+informado)?)\b[^:\n]{0,40}:', re.I)
+                            r'consentimiento(?:\s+informado)?|inter[eé]s\s+comercial|presentaci[oó]n\s+previa|'
+                            r'secci[oó]n(?=\s*:))\b[^:.\n]{0,40}[:.]', re.I)
+# Datos del formulario que no se publican (en ningún número de la revista salen): recuentos
+# de palabras, de figuras o de citas, «Presentación previa en congreso: no»
+RE_DATOS_FORMULARIO = re.compile(r'^\s*((?:n\.?\s*[ºo°]\.?|n[uú]mero)\s+de\s+palabras|recuento\s+de\s+palabras|'
+                                 r'unidades\s+de\s+reproducci[oó]n|citas\s+bibliogr[aá]ficas\s*:|'
+                                 r'presentaci[oó]n\s+previa[^:]{0,40}:\s*no\b)', re.I)
+# Rótulos de la hoja del formulario que no van («ACTA ESTRABOLÓGICA - COMUNICACIÓN CORTA»,
+# «HOJA DE IDENTIFICACIÓN», «RESUMEN Y PALABRAS CLAVE»)
+RE_ROTULO_FORMULARIO = re.compile(r'^\s*(acta\s+estrabol[oó]gica\b.{0,40}|hoja\s+de\s+identificaci[oó]n|'
+                                  r'(resumen|abstract)\s+y\s+(palabras\s+clave|abstract|resumen|keywords))\s*:?\s*$', re.I)
+# Campos rotulados del formulario: «Título en español: …», «Título en inglés: …»
+RE_TITULO_ROTULADO = re.compile(r'^\s*t[ií]tulo(?:\s+en)?\s+(espa[nñ]ol|castellano|ingl[eé]s)\s*:\s*', re.I)
+# «Afiliación: Hospital…», «Institución: …»: el centro con su rótulo delante
+RE_CENTRO_ROTULADO = re.compile(r'^\s*(?:afiliaci[oó]n(?:es)?|filiaci[oó]n(?:es)?|instituci[oó]n(?:es)?|'
+                                r'centros?(?:\s+de\s+trabajo)?)\s*:\s*(?=\S)', re.I)
+# La carta al editor que algunos mandan al final del Word: no se publica
+RE_CARTA_EDITOR = re.compile(r'^\s*carta\s+(al\s+editor|de\s+presentaci[oó]n)\s*:?\s*$', re.I)
 PALABRAS_ES = set('el la de que y en los las del se por con una su para es al lo como más sus fue'.split())
 PALABRAS_EN = set('the of and to in is was that with for as by on his this from are an which were its'.split())
 MINUSCULAS_NOMBRE = set('y e de del la las los da das do dos van von der di le i'.split())
@@ -1134,6 +1175,15 @@ def _autores_con_coma(trozos):
     return [x for x in junto if x.texto], cambiado
 
 
+def _rotulo_dato(texto):
+    """«Financiación: ninguna» → «Financiación»; sin rótulo corto, el principio de la frase."""
+    m = re.match(r'\s*([^:.]{1,45})[:.]', texto)
+    if m:
+        return m.group(1).strip()
+    t = texto.strip()
+    return t if len(t) <= 50 else t[:47].rstrip() + '…'
+
+
 def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False):
     """Título, título en inglés, autores, centro, resumen, abstract y palabras clave del
     principio del artículo, con el orden de la revista (resumen y sus palabras clave; abstract
@@ -1147,6 +1197,8 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
     forzado, subtitulo, n_filiacion = None, [], 0
     titulo_corto = None
     envio = []          # datos del envío (pie_filiaciones): al pie de la portadilla
+    formulario = []     # datos del formulario que no se publican (recuentos…): fuera, con aviso
+    rotulos_quitados = []
 
     def clave(e, idioma, inicio):
         etiqueta = 'Palabras clave: ' if idioma == 'es' else 'Keywords: '
@@ -1166,6 +1218,26 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
         if RE_TEXTO_ARTICULO.match(t):
             fin = k + 1
             break
+        if fase in ('titulo', 'datos') and RE_ROTULO_FORMULARIO.match(t) and len(t) < 80:
+            # Rótulo de la hoja del formulario: no va
+            rotulos_quitados.append(t)
+            k += 1
+            continue
+        if pie_filiaciones and fase in ('titulo', 'datos') and RE_DATOS_FORMULARIO.match(t):
+            formulario.append(t)
+            k += 1
+            continue
+        m = RE_TITULO_ROTULADO.match(t) if fase in ('titulo', 'datos') else None
+        if m:
+            # «Título en español: …» / «Título en inglés: …»: sin el rótulo
+            e = replace(e, trozos=limpiar_bordes(quitar_inicio(e.trozos, len(e.texto) - len(e.texto.lstrip()) + m.end()))[0])
+            e.notas.append('quitado el rótulo «%s»' % t[:m.end()].strip())
+            if m.group(1).lower().startswith('ingl'):
+                titulo_ing = e
+            else:
+                titulo.append(e)
+            k += 1
+            continue
         if pie_filiaciones and fase in ('titulo', 'datos') and RE_TITULO_CORTO.match(t) and len(t) < 200:
             # «Título abreviado: …»: el de la cornisa
             titulo_corto = t[RE_TITULO_CORTO.match(t).end():].strip().rstrip('.')
@@ -1240,7 +1312,14 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             fin = k
             break
         # Antes del resumen: títulos y datos del artículo.
-        if pie_filiaciones and titulo and RE_DATOS_ENVIO.match(t):
+        m = RE_CENTRO_ROTULADO.match(t)
+        if titulo and m:
+            # «Afiliación: Hospital…»: el centro, sin el rótulo
+            e = replace(e, trozos=limpiar_bordes(quitar_inicio(e.trozos, len(e.texto) - len(e.texto.lstrip()) + m.end()))[0])
+            e.notas.append('quitado el rótulo «%s»' % t[:m.end()].strip())
+            centro.append(e)
+            fase = 'datos'
+        elif pie_filiaciones and titulo and RE_DATOS_ENVIO.match(t):
             envio.append(e)
         elif pie_filiaciones and envio and k and elementos[k - 1] is envio[-1] and t[:1].islower() \
                 and not re.search(r'[.!?]\s*$', envio[-1].texto):
@@ -1250,6 +1329,8 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
                 ant.trozos.append(replace(ant.trozos[-1], texto=' '))
             ant.trozos += e.trozos
             ant.notas.append('juntado con el párrafo siguiente del Word (estaba partido)')
+        elif pie_filiaciones and titulo and RE_CONFLICTO.search(t) and len(t) < 600:
+            envio.append(e)         # «Los autores certifican que este trabajo…»: con los del envío
         elif RE_CONFLICTO.search(t):
             e.dudas.append('conflicto de intereses / originalidad: ¿va en la revista?')
             otros.append(e)
@@ -1324,8 +1405,10 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
             e.trozos = [replace(llamada, texto=llamada.texto.strip())] + \
                        ([replace(llamada, texto=' ', pos='')] if llamada.texto != llamada.texto.rstrip() else []) + e.trozos[1:]
             e.papel = 'filiacion'
-    if pie_filiaciones and any(e.papel == 'filiacion' for e in centro):
-        # «Autor de correspondencia: …»: al pie, detrás de las filiaciones (como en la revista)
+    if pie_filiaciones:
+        # «Autor de correspondencia: …»: al pie, detrás de las filiaciones (como en la revista;
+        # con un solo centro sin llamada, el centro va debajo de los autores y la correspondencia
+        # al pie igualmente: 2025 N.2, comunicaciones cortas)
         corr = [e for e in centro if e.papel == 'centro' and RE_CORRESPONDENCIA.search(e.texto)]
         for e in corr:
             e.papel = 'filiacion'
@@ -1340,9 +1423,19 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False)
     if envio:
         envio[0].datos.setdefault('avisos', []).append(
             'datos del envío (%d) al pie de la portadilla, encima de las filiaciones, como en 2025 N.2: %s'
-            % (len(envio), ', '.join('«' + e.texto.split(':')[0].strip() + '»' for e in envio)))
-        if any(re.match(r'\s*recuento\s+de\s+palabras', e.texto, re.I) for e in envio):
-            envio[0].datos['avisos'].append('«Recuento de palabras» va al pie con los demás datos; quítalo si no se publica')
+            % (len(envio), ', '.join('«' + _rotulo_dato(e.texto) + '»' for e in envio)))
+    if formulario:
+        res[0].datos.setdefault('avisos', []).append(
+            ('quitado 1 dato del formulario que no se publica: %s' if len(formulario) == 1 else
+             'quitados %d datos del formulario que no se publican: %%s' % len(formulario))
+            % ('; '.join('«⟪%s⟫»' % (x if len(x) < 90 else x[:87] + '…') for x in formulario)))
+    if rotulos_quitados:
+        res[0].notas.append('quitados los rótulos del formulario: %s' % ', '.join('«%s»' % x for x in rotulos_quitados))
+    if titulo_corto and ' / ' in titulo_corto and ingles(titulo_corto.split(' / ', 1)[1]):
+        # «Apoplejía hipofisaria… / Pituitary apoplexy…»: la cornisa, solo en español
+        resto = titulo_corto.split(' / ', 1)[1]
+        res[0].datos['titulo_corto'] = titulo_corto = titulo_corto.split(' / ', 1)[0].strip()
+        res[0].datos.setdefault('avisos', []).append('título abreviado de la cornisa sin la parte en inglés «⟪%s⟫»' % resto)
     for e in comunic:
         e.papel = 'comunicacion'
     res += autores + envio + centro + comunic
