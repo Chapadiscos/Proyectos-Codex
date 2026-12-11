@@ -91,6 +91,15 @@ ancho          = 167      # mm: el ancho de las dos columnas
 estilo_objeto = "Marco 80"
 ancho         = 80        # mm: una columna
 filete        = 0.5
+# Figuras y tablas en las páginas, no en la mesa (como en la revista, 2025 N.2 a 2026 N.2):
+# arriba o abajo de una columna o de la página, lo más cerca de su primera cita (su página, la
+# columna o la página siguientes), acortando las columnas de texto.
+colocar       = "pagina"
+ancho_pagina  = 167       # mm: las dos columnas (compuestas en fila, muy apaisadas, tablas anchas)
+separacion    = 9.5       # mm entre la pieza y el texto (en la revista, de 7 a 14; dos líneas)
+alto_minimo_imagen = 40   # mm: a una columna, una figura más baja va a todo el ancho
+alto_minimo_texto  = 25   # mm: lo que queda de una columna acortada, como poco
+columnas_tabla_estrecha = 3   # tablas de hasta 3 columnas, a una columna
 
 [resaltar]
 condicion = "Risk word"

@@ -212,6 +212,10 @@ function importar(m) {
         var primero = primerMarco(p1) || primerMarco(d.pages[1]);
         var historia = colocarICML(primero, m.historia);
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
+        // Páginas que hagan falta al final para que quepa el texto (también después de acortar
+        // columnas al colocar figuras y tablas en las páginas)
+        function paginasHastaQueQuepa() {
+        ultimo = historia.textContainers[historia.textContainers.length - 1];
         var vueltas = 0;
         while (ultimo.overflows && vueltas < 300) {
             var np = d.pages.add(LocationOptions.AT_END, { appliedMaster: maestra });
@@ -229,26 +233,25 @@ function importar(m) {
             }
             vueltas++;
         }
-        // Páginas sobrantes al final (si el texto ocupa menos que la maqueta).
-        for (var i = d.pages.length - 1; i > 1; i--) {
-            var pg = d.pages[i], usada = false;
-            for (var j = 0; j < pg.textFrames.length; j++) if (!pg.textFrames[j].label && pg.textFrames[j].characters.length) usada = true;
-            if (usada) break;
-            pg.remove();
         }
-        // La última columna con texto (y las vacías de detrás) arriba: con justificación vertical,
-        // unas pocas líneas se repartirían por toda la altura del marco
-        var conts = historia.textContainers, enUltima = false;
-        for (var i = conts.length - 1; i >= 0 && !enUltima; i--) {
-            var cf = conts[i];
-            enUltima = cf.characters.length > 0;
-            try {
-                if (cf.textFramePreferences.verticalJustification == VerticalJustification.JUSTIFY_ALIGN)
-                    cf.textFramePreferences.verticalJustification = VerticalJustification.TOP_ALIGN;
-            } catch (e) {}
+        paginasHastaQueQuepa();
+        // Páginas sobrantes al final (si el texto ocupa menos que la maqueta): sin texto ni
+        // figuras o tablas colocadas en ellas.
+        function quitarPaginasSobrantes() {
+            for (var i = d.pages.length - 1; i > 1; i--) {
+                var pg = d.pages[i], usada = false, its = pg.pageItems.everyItem().getElements();
+                for (var j = 0; j < its.length && !usada; j++) {
+                    var it = its[j];
+                    if (it.label) continue;
+                    if (it.constructor.name != "TextFrame" || it.characters.length) usada = true;
+                }
+                if (usada) break;
+                pg.remove();
+            }
+            ultimo = historia.textContainers[historia.textContainers.length - 1];
         }
+        quitarPaginasSobrantes();
         res.push("Páginas: " + d.pages.length);
-        if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
 
         // ---- panelistas --------------------------------------------------------
         // Cabecera de una sección con la lista de sus autores (Comentarios a la literatura de
@@ -329,6 +332,141 @@ function importar(m) {
         // Posición provisional para montar una pieza antes de acomodarla.
         function provisional(pagina) { var b = pagina.bounds; return { x: b[3] + MARGEN, y: b[0] }; }
 
+        // ---- figuras y tablas en las páginas ([figuras] colocar = "pagina": Acta) ----------
+        // Como en la revista: cada pieza arriba o abajo de una columna (o de la página, si va a
+        // todo el ancho), lo más cerca de su primera cita: en su página, en la columna siguiente
+        // o en la página siguiente, nunca antes de la página de la cita. Las columnas de texto
+        // se acortan (sin ceñir el texto) y dejan «separacion» mm con la pieza. Se colocan en el
+        // orden de las citas; lo que no encuentra sitio (o no se cita) va a la mesa, con aviso.
+        var enPagina = m.figura.colocar == "pagina";
+        var ANCHO_PAGINA = m.figura.ancho_pagina || 0;
+        var SEPARA = m.figura.separacion || 9.5;
+        var ALTO_MIN_IMAGEN = m.figura.alto_minimo_imagen || 30;     // a una columna, más baja: a todo el ancho
+        var ALTO_MIN_TEXTO = m.figura.alto_minimo_texto || 25;       // lo que queda de columna, como poco
+        var COLS_TABLA_COLUMNA = m.figura.columnas_tabla_estrecha || 3;
+        var PAGINAS_DESPUES = 2;                                       // de la cita, como mucho
+        var piezas = [];
+        // Lo más alto que puede ser una pieza en una columna: que quede texto en ella
+        function altoMaximo() { var t = plantilla[0]; return t ? (t[2] - t[0]) - SEPARA - ALTO_MIN_TEXTO : 1e9; }
+        function apuntar(pieza, ancho, cita, pagina, avisos) {
+            piezas.push({ pieza: pieza, ancho: ancho, re: cita.re, nombre: cita.nombre, pagina: pagina });
+        }
+        // Primera cita en el texto: {car, pagina (offset), col, y} o null
+        function citaEn(re) {
+            app.findGrepPreferences = NothingEnum.NOTHING;
+            app.findGrepPreferences.findWhat = re;
+            var r = historia.findGrep();
+            app.findGrepPreferences = NothingEnum.NOTHING;
+            for (var i = 0; i < r.length; i++) {
+                try {
+                    var f = r[i].parentTextFrames[0];
+                    if (!f || !f.parentPage) continue;
+                    return { indice: r[i].index, marco: f, pagina: f.parentPage.documentOffset, y: r[i].baseline };
+                } catch (e) {}
+            }
+            return null;
+        }
+        // Columnas del texto principal en una página, de izquierda a derecha
+        function columnasDe(pagina) {
+            var c = [], tc = historia.textContainers;
+            for (var i = 0; i < tc.length; i++) {
+                try { if (tc[i].parentPage && tc[i].parentPage.id == pagina.id) c.push(tc[i]); } catch (e) {}
+            }
+            c.sort(function (a, b) { return a.geometricBounds[1] - b.geometricBounds[1]; });
+            return c;
+        }
+        // Orden de lectura de un punto: página, columna y altura
+        function lectura(pagina, col, y) { return (pagina * 10 + col) * 1000 + y; }
+        // Huecos posibles para una pieza de «alto» y «ancho» en una página
+        function huecosEn(pagina, ancho, alto) {
+            var cols = columnasDe(pagina), res = [], pb = pagina.bounds;
+            if (!cols.length) return res;
+            var doble = ancho > m.figura.ancho + 1;
+            if (doble) {
+                if (cols.length < 2) return res;
+                var arriba = -1e9, abajo = 1e9;
+                for (var i = 0; i < cols.length; i++) { arriba = Math.max(arriba, cols[i].geometricBounds[0]); abajo = Math.min(abajo, cols[i].geometricBounds[2]); }
+                var x = cols[0].geometricBounds[1];
+                res.push({ pagina: pagina, cols: cols, x: x, y: arriba, lado: "arriba", orden: lectura(pagina.documentOffset, 0, arriba - pb[0]) });
+                res.push({ pagina: pagina, cols: cols, x: x, y: abajo - alto, lado: "abajo", orden: lectura(pagina.documentOffset, cols.length - 1, abajo - pb[0]) });
+            } else {
+                for (var i = 0; i < cols.length; i++) {
+                    var g = cols[i].geometricBounds;
+                    res.push({ pagina: pagina, cols: [cols[i]], x: g[1], y: g[0], lado: "arriba", orden: lectura(pagina.documentOffset, i, g[0] - pb[0]) });
+                    res.push({ pagina: pagina, cols: [cols[i]], x: g[1], y: g[2] - alto, lado: "abajo", orden: lectura(pagina.documentOffset, i, g[2] - pb[0]) });
+                }
+            }
+            // Que quede texto suficiente en las columnas acortadas
+            var buenos = [];
+            for (var k = 0; k < res.length; k++) {
+                var h = res[k], ok = true;
+                for (var i = 0; i < h.cols.length && ok; i++) {
+                    var g = h.cols[i].geometricBounds;
+                    var queda = h.lado == "arriba" ? g[2] - (h.y + alto + SEPARA) : (h.y - SEPARA) - g[0];
+                    if (queda < ALTO_MIN_TEXTO) ok = false;
+                }
+                if (ok) buenos.push(h);
+            }
+            return buenos;
+        }
+        function colocarEnPaginas() {
+            var lista = [];
+            for (var i = 0; i < piezas.length; i++) {
+                var c = citaEn(piezas[i].re);
+                piezas[i].indice = c ? c.indice : 1e12;
+                lista.push(piezas[i]);
+            }
+            lista.sort(function (a, b) { return a.indice - b.indice; });
+            var enPag = 0, aMesa = [];
+            for (var n = 0; n < lista.length; n++) {
+                var pz = lista[n], cita = citaEn(pz.re);
+                if (!cita) { acomodar(pz.pieza, pz.pagina, pz.ancho); aMesa.push(pz.nombre + " (no encuentro su cita)"); continue; }
+                var gb = pz.pieza.geometricBounds, alto = gb[2] - gb[0];
+                // Huecos de la página de la cita y de las siguientes (no en la portadilla)
+                var cand = [];
+                for (var pg = cita.pagina; pg < Math.min(d.pages.length, cita.pagina + PAGINAS_DESPUES + 1); pg++) {
+                    if (m.portadilla && pg == 0) continue;
+                    cand = cand.concat(huecosEn(d.pages[pg], pz.ancho, alto));
+                }
+                var cols0 = columnasDe(d.pages[cita.pagina]), ci = 0;
+                for (var i = 0; i < cols0.length; i++) if (cols0[i].id == cita.marco.id) ci = i;
+                var oc = lectura(cita.pagina, ci, cita.y - d.pages[cita.pagina].bounds[0]);
+                // Más cerca, mejor; lo que va antes de la cita cuenta el doble de lejos
+                for (var i = 0; i < cand.length; i++) { var dd = cand[i].orden - oc; cand[i].dist = dd >= 0 ? dd : -2 * dd; }
+                cand.sort(function (a, b) { return a.dist - b.dist; });
+                var puesto = null;
+                for (var i = 0; i < cand.length && !puesto; i++) {
+                    var h = cand[i], antes = [];
+                    for (var k = 0; k < h.cols.length; k++) antes.push(h.cols[k].geometricBounds);
+                    if (h.pagina.parent.id != pz.pieza.parent.id) pz.pieza.move(h.pagina.parent);
+                    pz.pieza.move([h.x, h.y]);
+                    for (var k = 0; k < h.cols.length; k++) {
+                        var g = h.cols[k].geometricBounds;
+                        h.cols[k].geometricBounds = h.lado == "arriba" ? [h.y + alto + SEPARA, g[1], g[2], g[3]] : [g[0], g[1], h.y - SEPARA, g[3]];
+                    }
+                    historia.recompose();
+                    paginasHastaQueQuepa();
+                    // La cita no puede quedar en una página posterior a la pieza
+                    var c2 = citaEn(pz.re);
+                    if (c2 && c2.pagina <= h.pagina.documentOffset) puesto = h;
+                    else {
+                        for (var k = 0; k < h.cols.length; k++) h.cols[k].geometricBounds = antes[k];
+                        historia.recompose();
+                    }
+                }
+                if (puesto) {
+                    enPag++;
+                    if (puesto.pagina.documentOffset > cita.pagina + 1)
+                        res.push("Aviso: " + pz.nombre + ": no cabía en su página ni en la siguiente; va en la «" + puesto.pagina.name + "»" + marcaMarco(d, pz.pieza));
+                } else {
+                    acomodar(pz.pieza, d.pages[Math.min(cita.pagina, d.pages.length - 1)], pz.ancho);
+                    aMesa.push(pz.nombre + " (no cabe cerca de su cita)");
+                }
+            }
+            res.push("Figuras y tablas en las páginas: " + enPag + (aMesa.length ? "" : " (todas)"));
+            if (aMesa.length) res.push("Aviso: en la mesa de trabajo, para colocarlas a mano: " + aMesa.join(", "));
+        }
+
         // Imágenes de una figura en una fila de «ancho» mm: cada una ocupa su parte, todas a
         // la misma altura (recortadas en proporción si hace falta) y separadas por un filete
         // blanco. La altura sale de la proporción real de la imagen, sin ajustes automáticos
@@ -385,9 +523,15 @@ function importar(m) {
         }
         // Figura: imágenes + pie nativo, todo en un grupo. En las compuestas el pie se genera
         // con la primera imagen (todas tienen la misma altura) y se ensancha a toda la figura.
-        function colocarFigura(pagina, archivos, pieICML, textoPie, avisos) {
+        function colocarFigura(pagina, archivos, pieICML, textoPie, avisos, cita) {
             var ancho = m.figura.ancho, h = provisional(pagina), pliego = pagina.parent;
             var im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos);
+            if (cita && ANCHO_PAGINA && (im.alto < ALTO_MIN_IMAGEN || im.alto + 15 > altoMaximo())) {
+                // A una columna quedaría demasiado baja (compuesta en fila, muy apaisada): a todo el ancho
+                for (var i = im.objetos.length - 1; i >= 0; i--) im.objetos[i].remove();
+                ancho = ANCHO_PAGINA;
+                im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos);
+            }
             var tf = pieNativo(im.objetos[0]);
             var tb = tf.geometricBounds;
             if (tf.parent.constructor.name == "Group") tf.parent.ungroup();
@@ -402,10 +546,11 @@ function importar(m) {
             if (avisos.length) marcarDuda(d, tf.parentStory, avisos.join(" · "), m.condicion_figuras, m.notas);
             tf.recompose();
             var grupo = pliego.groups.add(im.objetos.concat([tf]));
+            if (cita) return apuntar(grupo, ancho, cita, pagina, avisos);
             acomodar(grupo, pagina, ancho);
         }
         // Tabla (o pie suelto): marco de texto que crece hasta que no sobre texto.
-        function colocarTabla(pagina, tablaICML, avisos, anchoMarco, conTitulo) {
+        function colocarTabla(pagina, tablaICML, avisos, anchoMarco, conTitulo, cita) {
             var ancho = anchoMarco || m.tabla.ancho, h = provisional(pagina);
             var tf = pagina.parent.textFrames.add({ geometricBounds: [h.y, h.x, h.y + 20, h.x + ancho] });
             colocarICML(tf, tablaICML);
@@ -426,8 +571,28 @@ function importar(m) {
                     try { celda.appliedCellStyle = d.cellStyles.itemByName(est); } catch (e) {}
                 }
             }
+            if (cita && tablas.length && tablas[0].columns.length <= COLS_TABLA_COLUMNA && ancho > m.figura.ancho) {
+                // Tabla estrecha (hasta 3 columnas): a una columna, como en la revista
+                var f = m.figura.ancho / ancho;
+                for (var c = 0; c < tablas[0].columns.length; c++) tablas[0].columns[c].width = tablas[0].columns[c].width * f;
+                ancho = m.figura.ancho;
+                var gc = tf.geometricBounds;
+                tf.geometricBounds = [gc[0], gc[1], gc[2], gc[1] + ancho];
+            }
             var gt = tf.geometricBounds, altoT = 20;
             while (tf.overflows && altoT < 600) { altoT += 10; tf.geometricBounds = [gt[0], gt[1], gt[0] + altoT, gt[3]]; }
+            if (cita) {
+                tf.fit(FitOptions.FRAME_TO_CONTENT);
+                var gq = tf.geometricBounds;
+                if (ancho < (m.tabla.ancho || ANCHO_PAGINA) && gq[2] - gq[0] > altoMaximo()) {
+                    // A una columna no deja texto en ella: a todo el ancho
+                    var f2 = (m.tabla.ancho || ANCHO_PAGINA) / ancho;
+                    for (var c = 0; c < tablas[0].columns.length; c++) tablas[0].columns[c].width = tablas[0].columns[c].width * f2;
+                    ancho = m.tabla.ancho || ANCHO_PAGINA;
+                    tf.geometricBounds = [gq[0], gq[1], gq[0] + 600, gq[1] + ancho];
+                    tf.fit(FitOptions.FRAME_TO_CONTENT);
+                }
+            }
             if (tf.overflows) avisos.push("La tabla no cabe en el marco");
             if (avisos.length) {
                 // En una tabla la condición no se ve en la historia (queda en un tramo vacío tras
@@ -440,6 +605,7 @@ function importar(m) {
                 }
                 marcarDuda(d, marcado, avisos.join(" · "), m.condicion_figuras, m.notas);
             }
+            if (cita) return apuntar(tf, ancho, cita, pagina, avisos);
             acomodar(tf, pagina, ancho);
         }
 
@@ -458,19 +624,39 @@ function importar(m) {
         }
         for (var i = 0; i < m.figuras.length; i++) {
             var fg = m.figuras[i];
-            var pag = fg.buscar ? paginaDeCita("(?i)\\bfig(?:ura|s)?\\.?\\s*" + fg.buscar + "(?!\\d)") : paginaDeTexto(fg.buscar_texto);
-            if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0));
+            var re = fg.buscar ? "(?i)\\bfig(?:uras?|s)?\\.?\\s*(?:\\d+[a-z]?\\s*(?:,|y|e|-|–)\\s*)*" + fg.buscar + "(?![\\d])" : null;
+            var pag = re ? paginaDeCita(re) : paginaDeTexto(fg.buscar_texto);
+            var cita = enPagina && re && fg.archivos.length ? { re: re, nombre: fg.nombre || ("Figura " + fg.buscar) } : null;
+            if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0), cita);
             else colocarTabla(pag, fg.pie, fg.avisos.slice(0), m.figura.ancho);   // pie solo, sin imagen
         }
         for (var i = 0; i < m.tablas.length; i++) {
             var tb = m.tablas[i];
-            var pag = tb.buscar ? paginaDeCita("(?i)\\btabla\\s+" + tb.buscar + "(?!\\d)") : d.pages[d.pages.length - 1];
-            colocarTabla(pag, tb.icml, tb.avisos.slice(0), 0, tb.titulo);
+            var re = tb.buscar ? "(?i)\\btablas?\\s+(?:\\d+\\s*(?:,|y|e|-|–)\\s*)*" + tb.buscar + "(?!\\d)" : null;
+            var pag = re ? paginaDeCita(re) : d.pages[d.pages.length - 1];
+            colocarTabla(pag, tb.icml, tb.avisos.slice(0), 0, tb.titulo, enPagina && re ? { re: re, nombre: tb.nombre || ("Tabla " + tb.buscar) } : null);
         }
         for (var i = 0; i < m.sueltas.length; i++) {
             var su = m.sueltas[i];
             colocarFigura(paginaDeTexto(su.buscar_texto), su.archivos, "", "Imagen sin pie", su.avisos.slice(0));
         }
+        if (enPagina) {
+            colocarEnPaginas();
+            quitarPaginasSobrantes();
+            res.push("Páginas (con las figuras y tablas): " + d.pages.length);
+        }
+        // La última columna con texto (y las vacías de detrás) arriba: con justificación vertical,
+        // unas pocas líneas se repartirían por toda la altura del marco
+        var conts = historia.textContainers, enUltima = false;
+        for (var i = conts.length - 1; i >= 0 && !enUltima; i--) {
+            var cf = conts[i];
+            enUltima = cf.characters.length > 0;
+            try {
+                if (cf.textFramePreferences.verticalJustification == VerticalJustification.JUSTIFY_ALIGN)
+                    cf.textFramePreferences.verticalJustification = VerticalJustification.TOP_ALIGN;
+            } catch (e) {}
+        }
+        if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
         res.push("Figuras: " + m.figuras.length + " · Tablas: " + m.tablas.length + " · Imágenes sin pie: " + m.sueltas.length);
 
         // El ICML no admite espacios en los nombres de condición: «Duda-estilo» → «Duda estilo».
