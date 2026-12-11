@@ -54,6 +54,7 @@ def leer_words(docxs, conf):
                     autores_con_coma=r.get('autores_con_coma', False),
                     videoarticulo=r.get('videoarticulo', False),
                     claves_minusculas=r.get('claves_minusculas', False),
+                    enlaces_con_url=r.get('enlaces_con_url', False),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
@@ -333,7 +334,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             portadilla = {
                 'icml': escribir('portadilla.icml', gen.historia(sec + cab)),
                 'filiacion': escribir('filiacion.icml', gen.historia(un_parrafo(fil))) if fil else '',
-                'cornisa': {'autores': abreviar_autores(aut) if aut else '',
+                # [portadilla] cornisa: texto fijo en lugar de los autores («Foro de casos clínicos»)
+                'cornisa': {'autores': conf['portadilla'].get('cornisa') or (abreviar_autores(aut) if aut else ''),
                             # el «Título abreviado» del autor, si lo manda; si no, el título
                             'titulo': (tit.datos.get('titulo_corto') or tit.texto.strip()) if tit else ''},
             }
@@ -387,8 +389,9 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         salida_fig.append({
             # Número de la figura para buscar su cita con GREP en InDesign («16.10» → «16\.10»)
             'buscar': numero_nuevo(re.match(r'\d+(?:\.\d+)*', ids[0]).group(0)).replace('.', '\\.') if ids else '',
-            # Sin número no hay cita «Figura N»: va a la página del párrafo de antes de la imagen.
-            'buscar_texto': '' if ids else texto_vecino(f['k'] - 1, -1)[:40],
+            # Sin número no hay cita «Figura N»: va a la página del párrafo de antes de la imagen
+            # (con número, también, si su cita no está en el texto: el Foro de Acta las numera por orden).
+            'buscar_texto': texto_vecino(f['k'] - 1, -1)[:40],
             'nombre': 'Figura ' + ', '.join(numero_nuevo(i) for i in ids) if ids else 'Figura sin número (párrafo %d)' % e.origen,
             'archivos': archivos,
             'pie': escribir('figura_%02d.icml' % (n + 1), gen.pie_figura(pie)),

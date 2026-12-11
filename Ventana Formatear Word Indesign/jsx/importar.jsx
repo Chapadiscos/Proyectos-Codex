@@ -649,9 +649,26 @@ function importar(m) {
                 pag = r[0].parentTextFrames[0].parentPage;
             return pag;
         }
+        // GREP que encuentra un texto tal cual (los espacios, también los de no separación)
+        function grepLiteral(texto) {
+            return texto.replace(/[\\^$.|?*+()\[\]{}~]/g, "\\$&").replace(/\s+/g, "\\s");
+        }
+        function hayEnTexto(regex) {
+            app.findGrepPreferences = NothingEnum.NOTHING;
+            app.findGrepPreferences.findWhat = regex;
+            var n = historia.findGrep().length;
+            app.findGrepPreferences = NothingEnum.NOTHING;
+            return n > 0;
+        }
         for (var i = 0; i < m.figuras.length; i++) {
             var fg = m.figuras[i];
             var re = fg.buscar ? "(?i)\\bfig(?:uras?|s)?\\.?\\s*(?:\\d+(?:\\.\\d+)?[a-z]?\\s*(?:,|y|e|-|–)\\s*)*" + fg.buscar + "(?![\\d])" : null;
+            // Figura con número pero sin cita en el texto (Foro de Acta: numeradas por orden): junto
+            // al párrafo que tenía encima en el Word
+            if (re && fg.buscar_texto && !hayEnTexto(re)) {
+                var reT = grepLiteral(fg.buscar_texto.substr(0, 30));
+                re = hayEnTexto(reT) ? reT : null;
+            }
             var pag = re ? paginaDeCita(re) : paginaDeTexto(fg.buscar_texto);
             var cita = enPagina && re && fg.archivos.length ? { re: re, nombre: fg.nombre || ("Figura " + fg.buscar) } : null;
             if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0), cita);

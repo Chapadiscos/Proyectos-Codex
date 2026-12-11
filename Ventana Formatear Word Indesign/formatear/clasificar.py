@@ -132,7 +132,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                ladillos_estilo_word=False, ladillos_numerados=False, quitar_filiaciones=True,
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
-               autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False):
+               autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
+               enlaces_con_url=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -163,13 +164,24 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     claves_minusculas: palabras clave del resumen y del abstract en minúscula salvo la primera y
     separadas por coma (Acta, 2026-12-11).
     videoarticulo: la «Leyenda del vídeo» del final no va (en la revista, el vídeo va sin
-    leyenda: 2025 N.2, 2026 N.1); se quita con aviso."""
+    leyenda: 2025 N.2, 2026 N.1); se quita con aviso.
+    cabecera="foro": Foro de casos clínicos (Acta): «Moderador: …» y «Panelistas: …» a la
+    portadilla, la discusión de los recuadros del Word (tablas de una celda) como texto, con
+    las preguntas y los nombres de los panelistas de ladillo, y las figuras numeradas.
+    enlaces_con_url: un párrafo con hipervínculo («Enlace a vídeo cover test») va seguido de
+    la dirección, en su párrafo (en papel no se puede pinchar: así en 2026 N.1)."""
     elementos = []
     zona = 'texto'          # 'texto' | 'ideas' | 'bibliografia' | 'material'
     bloques = _expandir_figuras(doc.bloques)
+    if cabecera == 'foro':
+        bloques = _abrir_recuadros(bloques)
     hubo_capitulo = False
     contadores = {}         # numId → {nivel: cuenta}, para el número que pone Word a cada párrafo
     titulo_word, rango_titulos = _titulos_word(bloques) if ladillos_estilo_word else (None, {})
+    if cabecera == 'foro' and titulo_word is not None:
+        # El título del foro es la línea en mayúsculas de arriba; el primer «Título 1» es un apartado
+        titulo_word = None
+        rango_titulos = _rango_titulos([b for b in bloques if isinstance(b, Parrafo) and b.texto.strip()], None)
 
     def siguiente_es_tabla(k):
         for b in bloques[k + 1:]:
@@ -192,6 +204,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         if b.imagenes:
             elementos.append(Elemento('imagen', origen=b.indice, procedencia=b.origen,
                                       imagenes=list(b.imagenes), datos={'columnas': b.columnas}))
+            if b.recuadro:
+                elementos[-1].datos['recuadro'] = b.recuadro
             if vacio:
                 continue
 
@@ -241,9 +255,13 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 zona = 'material'
             elif zona == 'bibliografia' and el.papel in ('ladillo1', 'ladillo2', 'ladillo3'):
                 zona = 'texto'
+            if b.recuadro:
+                el.datos['recuadro'] = b.recuadro
             elementos.append(el)
             if 'detras' in el.datos:            # p. ej. los autores que venían con el título
                 elementos.append(el.datos.pop('detras'))
+        if enlaces_con_url and b.enlaces:
+            _url_de_enlaces(b, elementos)
 
     for e in elementos:
         if 'carta' in e.datos:
@@ -253,6 +271,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 % (len(c), (' '.join(c[:2])[:90] + '…') if c else ''))
     if cabecera == 'articulo':
         elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones, claves_minusculas)
+    if cabecera == 'foro':
+        elementos[:] = _cabecera_foro(elementos)
     if videoarticulo:
         _leyenda_videoarticulo(elementos)
     elif cabecera == 'comentarios':
@@ -839,6 +859,11 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
     if neg > 0.9 and corto and texto.rstrip().endswith(':'):
         el.notas.append('frase de entrada en negrita: se deja como texto')
         el.papel = 'texto'
+        m = RE_VINETA_FALSA.match(texto)
+        if m and m.group(1) in '•·▪':
+            # «• Corrección Óptica Habitual:» (sus viñetas debajo): sin el «•» escrito a mano
+            el.trozos = quitar_inicio(t, m.end())
+            el.notas.append('quitado el «%s» escrito a mano delante' % m.group(1))
         return
     if neg > 0.9 and corto and not texto.rstrip().endswith('.'):
         el.papel = 'ladillo3' if cursiva > 0.9 else 'ladillo2'
@@ -1697,6 +1722,218 @@ def _leyenda_videoarticulo(elementos):
 # ---- Comentarios a la literatura (Acta Estrabológica) ------------------------
 # La cita del artículo comentado: «… J AAPOS. 2026 Jun;30(3):104841.», «Am J Ophthalmol
 # 2026;292: 297–306.», «Children (Basel). 2026 Jun 14;13(6):818.»: año y, cerca, volumen o páginas.
+
+
+# ---- Foro de casos clínicos (Acta Estrabológica) ------------------------------
+def _abrir_recuadros(bloques):
+    """Las tablas de una sola celda (recuadros sombreados del Word con la discusión de los
+    panelistas) se deshacen en sus párrafos, que se marcan con el número del recuadro."""
+    res, n = [], 0
+    for b in bloques:
+        if isinstance(b, Tabla) and len(b.filas) == 1 and len(b.filas[0]) == 1:
+            n += 1
+            for p in b.filas[0][0]:
+                p.indice = b.indice
+                p.recuadro = n
+                res.append(p)
+        else:
+            res.append(b)
+    return res
+
+
+def _url_de_enlaces(b, elementos):
+    """Párrafo con hipervínculo («Enlace a vídeo cover test alterno»): en papel no se puede
+    pinchar, así que detrás va la dirección en su párrafo (como en 2026 N.1). El párrafo es
+    texto, no el pie de la imagen de encima."""
+    e = elementos[-1] if elementos else None
+    urls = [u for u in b.enlaces if u not in b.texto]
+    if e is None or e.origen != b.indice or not urls or e.papel in ('imagen', 'tabla'):
+        return
+    if e.papel == 'pie_figura':
+        e.papel = 'texto'
+        e.datos.pop('sin_numero', None)
+    if e.papel == 'texto' and e.texto.strip() and not re.search(r'[:.;,]\s*$', e.texto):
+        e.trozos = limpiar_bordes(e.trozos)[0] + [replace(e.trozos[-1], texto=':', b=False, i=False, u=False, pos='')]
+    for u in urls:
+        elementos.append(Elemento('texto', [Trozo(u)], origen=e.origen, procedencia=e.procedencia,
+                                  notas=['dirección del hipervínculo del párrafo de antes']))
+    e.datos.setdefault('avisos', []).append('enlace del Word «%s»: puesta debajo su dirección (%s)'
+                                            % (e.texto.strip().rstrip(':'), ', '.join(urls)))
+
+
+RE_CASO_CLINICO = re.compile(r'^\s*caso\s+cl[ií]nico\s*:?\s*$', re.I)
+RE_MODERADOR = re.compile(r'^\s*moderador(?:a|es|as)?\s*:\s*', re.I)
+RE_PANELISTAS = re.compile(r'^\s*panelistas?\s*:\s*', re.I)
+RE_TRATAMIENTO = re.compile(r'^\s*(?:dra?|prof(?:esora?)?)\.?\s+', re.I)
+SANGRAR_AQUI_FORO = ''      # = icml.SANGRAR_AQUI: «Sangrar hasta aquí» de InDesign
+
+
+def _cabecera_foro(elementos):
+    """Foro de casos clínicos (Acta, como 2025 N.2 y 2026 N.1):
+    - arriba, «CASO CLÍNICO» (no va: el rótulo de la sección lo pone la portadilla), el título,
+      «Moderador: Dr. …» (autores) y «Panelistas:» con un nombre por línea (centro, en un
+      párrafo: «Panelistas: ⇥Dra. …↵Dr. …», con «Sangrar hasta aquí»);
+    - en cada recuadro, la pregunta del principio es ladillo 1 (sus líneas, con salto de línea
+      forzado) y el nombre de cada panelista también, en negrita cursiva;
+    - las referencias dentro de una respuesta («Referencias: 1. …») no van: la bibliografía es
+      la del final, con el rótulo «Bibliografía»;
+    - las imágenes se numeran por orden («Figura N.» + su pie del Word, o solo el número y una
+      duda para escribirlo)."""
+    avisos = []
+    res, k = [], 0
+    titulo = moderador = panel = None
+    nombres = []
+    while k < len(elementos):
+        e, t = elementos[k], elementos[k].texto.strip()
+        if e.datos.get('nivel_titulo') or e.papel in ('imagen', 'tabla') or e.datos.get('recuadro'):
+            break
+        m = RE_PANELISTAS.match(t)
+        if RE_CASO_CLINICO.match(t) and titulo is None:
+            avisos.append('quitado «%s» del principio: el rótulo de la sección lo pone la portadilla' % t)
+        elif RE_MODERADOR.match(t):
+            e.papel = 'autores'
+            e.trozos = [replace(x, b=False) for x in limpiar_bordes(e.trozos)[0]]
+            moderador = e
+            res.append(e)
+        elif m:
+            panel = e
+            if t[m.end():].strip():
+                nombres.append(t[m.end():].strip())
+        elif panel is not None and len(t) <= 80 and RE_TRATAMIENTO.match(t):
+            nombres.append(t)
+        elif titulo is None and moderador is None and panel is None:
+            e.papel = 'titulo'
+            e.trozos = [replace(x, b=False, u=False) for x in limpiar_bordes(e.trozos)[0]]
+            titulo = e
+            res.append(e)
+        else:
+            break
+        k += 1
+    if panel is not None:
+        base = panel.trozos[0] if panel.trozos else Trozo('')
+        panel.papel = 'centro'
+        panel.trozos = [replace(base, texto='Panelistas: ' + SANGRAR_AQUI_FORO + ' '.join(nombres),
+                                b=False, i=False, u=False, pos='')]
+        panel.notas.append('panelistas: uno por línea, con «Sangrar hasta aquí»')
+        res.append(panel)
+    cuerpo = elementos[k:]
+
+    # Nombres de los panelistas («Pilar Merino» de «Dra. Pilar Merino Sanz»)
+    def palabras(x):
+        return [p for p in re.findall(r'[^\W\d_]+', RE_TRATAMIENTO.sub('', x).lower())]
+    completos = [set(palabras(n)) for n in nombres]
+
+    def es_panelista(e):
+        t = e.texto.strip().rstrip(':.')
+        pal = palabras(t)
+        return 2 <= len(pal) <= 5 and len(t) <= 60 and any(set(pal) <= c for c in completos)
+
+    for e in cuerpo:
+        if es_panelista(e):
+            e.papel = 'ladillo1'
+            t = e.texto.strip().rstrip(':.')
+            e.trozos = [replace(limpiar_bordes(e.trozos)[0][0], texto=t, b=True, i=True, u=False, pos='')]
+            e.datos['panelista'] = True
+            e.notas.append('nombre del panelista: ladillo 1 en negrita cursiva')
+
+    # Pregunta de cada recuadro: lo de antes del primer panelista
+    salida, k, vistos = [], 0, set()
+    while k < len(cuerpo):
+        e = cuerpo[k]
+        r = e.datos.get('recuadro')
+        if r and r not in vistos:
+            vistos.add(r)
+            pregunta = []
+            while k < len(cuerpo) and cuerpo[k].datos.get('recuadro') == r and not cuerpo[k].datos.get('panelista') \
+                    and cuerpo[k].papel not in ('imagen', 'tabla'):
+                pregunta.append(cuerpo[k])
+                k += 1
+            if pregunta:
+                trozos = []
+                for p in pregunta:
+                    if trozos:
+                        trozos.append(replace(trozos[-1], texto=' ', b=False, i=False, u=False, pos=''))
+                    trozos += [replace(x, b=False, u=False) for x in limpiar_bordes(p.trozos)[0]]
+                q = pregunta[0]
+                q.papel, q.trozos = 'ladillo1', trozos
+                q.datos['pregunta'] = True
+                q.notas.append('pregunta del recuadro: ladillo 1' + (' (sus %d líneas, con salto de línea forzado)'
+                                                                     % len(pregunta) if len(pregunta) > 1 else ''))
+                salida.append(q)
+            continue
+        salida.append(e)
+        k += 1
+    cuerpo = salida
+
+    # Referencias dentro de una respuesta: fuera (la bibliografía es la del final)
+    salida, k, quien = [], 0, ''
+    while k < len(cuerpo):
+        e = cuerpo[k]
+        if e.datos.get('panelista'):
+            quien = e.texto.strip()
+        if e.papel == 'titulo_bibliografia' and e.datos.get('recuadro'):
+            j = k + 1
+            while j < len(cuerpo) and cuerpo[j].papel == 'bibliografia':
+                j += 1
+            avisos.append('quitadas las referencias de la respuesta de %s («Referencias:» y %d más: «⟪%s⟫»): '
+                          'la bibliografía es la del final' % (quien or 'un panelista', j - k - 1,
+                                                                (cuerpo[k + 1].texto[:60] + '…') if j > k + 1 else ''))
+            k = j
+            continue
+        salida.append(e)
+        k += 1
+    cuerpo = salida
+
+    # Bibliografía final: «Bibliografía de Referencia (compartidas …)» → «Bibliografía»
+    for k, e in enumerate(cuerpo):
+        if e.papel in ('ladillo1', 'ladillo2', 'ladillo3', 'texto') and re.match(r'(?i)^\s*bibliograf[ií]a\b', e.texto) \
+                and len(e.texto) <= 150 and not e.datos.get('recuadro'):
+            if e.texto.strip().rstrip(':.') != 'Bibliografía':
+                avisos.append('rótulo de la bibliografía «%s» → «Bibliografía»' % e.texto.strip())
+            e.papel = 'titulo_bibliografia'
+            e.trozos = [replace(e.trozos[0], texto='Bibliografía', b=False, i=False, u=False, pos='')]
+            for x in cuerpo[k + 1:]:
+                if x.papel in ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'imagen', 'tabla'):
+                    break
+                if x.papel in ('texto', 'vineta', 'lista_num', 'negrita_lista'):
+                    x.papel = 'bibliografia'
+            break
+
+    # Figuras numeradas por orden: «Figura N.» delante de su pie del Word, o solo y con duda
+    salida, n, sin_pie = [], 0, []
+    for k, e in enumerate(cuerpo):
+        salida.append(e)
+        if e.papel != 'imagen':
+            continue
+        n += 1
+        sig = cuerpo[k + 1] if k + 1 < len(cuerpo) else None
+        if sig is not None and sig.papel == 'pie_figura' and sig.datos.get('sin_numero'):
+            pie = limpiar_bordes(sig.trozos)[0]
+            texto = ''.join(x.texto for x in pie).rstrip()
+            fin = [] if texto.endswith(('.', '?', '!', '…')) else [replace(pie[-1], texto='.', b=False, i=False, pos='')]
+            sig.trozos = [replace(pie[0], texto='Figura %d. ' % n, b=False, i=False, u=False, pos='')] + pie + fin
+            sig.datos.pop('sin_numero', None)
+            sig.dudas = [d for d in sig.dudas if 'continuación' not in d]
+        else:
+            sig = Elemento('pie_figura', [Trozo('Figura %d.' % n)], origen=e.origen, procedencia=e.procedencia,
+                           dudas=['figura sin pie en el Word: escribe el pie'])
+            salida.append(sig)
+            sin_pie.append(n)
+        sig.datos['figuras'] = [str(n)]
+        sig.notas.append('figura numerada por orden (el Word no las numera)')
+    cuerpo = salida
+    if n:
+        avisos.append('figuras numeradas por orden, de la 1 a la %d (el Word no las numera)%s' % (
+            n, '; sin pie en el Word: %s (escríbelo: duda)' % ', '.join(map(str, sin_pie)) if sin_pie else ''))
+
+    res += cuerpo
+    if avisos:
+        destino = titulo or (res[0] if res else None)
+        if destino is not None:
+            destino.datos.setdefault('avisos', []).extend(avisos)
+    return res
+
+
 RE_CITA_ARTICULO = re.compile(r'\b(?:19|20)\d{2}\b[^.;:]{0,15}[;:,]\s*\d+')
 # Rótulos del resumen o del comentario en un párrafo propio
 RE_ROTULO_COMENTARIO = re.compile(r'^\s*(resumen|abstract|comentarios?|discusi[oó]n)\s*:?\s*$', re.I)

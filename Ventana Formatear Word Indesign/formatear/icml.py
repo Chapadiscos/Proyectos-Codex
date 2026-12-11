@@ -265,7 +265,8 @@ class Generador:
         for k, e in enumerate(visibles):
             trozos = e.trozos
             if e.papel not in SIN_CITAS:
-                trozos, _ = mod_citas.normalizar(trozos, n_bib, cc.get('rango_minimo', 3), cc.get('guion', '–'))
+                trozos, _ = mod_citas.normalizar(trozos, n_bib, cc.get('rango_minimo', 3), cc.get('guion', '–'),
+                                                 cc.get('corchetes', False))
             trozos = referencias_sin_formato(puntuacion_tras_referencias(trozos))
             attrs = ''
             if e.papel == 'vineta':

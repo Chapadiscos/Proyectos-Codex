@@ -79,7 +79,7 @@ def generar(nombre, ruta_docx, elementos, modo, figuras, sobrantes, conf):
             trozos, citas = (e.trozos, [])
             if e.papel not in ('bibliografia', 'titulo_tabla', 'pie_figura', 'capitulo') + OMITIDOS:
                 trozos, citas = mod_citas.normalizar(e.trozos, n_bib, conf_c.get('rango_minimo', 3),
-                                                     conf_c.get('guion', '\u2013'))
+                                                     conf_c.get('guion', '\u2013'), conf_c.get('corchetes', False))
             todas_citas.extend((e.origen, c) for c in citas)
             contenido = trozos_html(trozos)
             if citas:

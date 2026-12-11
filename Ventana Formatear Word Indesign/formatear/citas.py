@@ -1,5 +1,5 @@
 """Citas bibliográficas: localizar las que vienen en superíndice, en caracteres Unicode
-(⁹), como llamada de nota final o entre paréntesis, y escribirlas todas igual:
+(⁹), como llamada de nota final o entre paréntesis (o corchetes, si se pide), y escribirlas todas igual:
 entre paréntesis, ordenadas y con los rangos abreviados → (1,3–6,12).
 """
 import re
@@ -9,6 +9,8 @@ SUPER = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 A_SUPER = str.maketrans(SUPER + '⁻˒', '0123456789-,')
 RE_UNICODE = re.compile('[%s]+(?:[⁻˒,–-][%s]+)*' % (SUPER, SUPER))
 RE_PARENTESIS = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)')
+# Con [citas] corchetes = true, también entre corchetes («[4, 5, 6]», Foro de Acta) → entre paréntesis
+RE_CORCHETES = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)|\[\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\]')
 RE_NUMEROS = re.compile(r'^[\d\s,–-]+$')
 UNIDADES = re.compile(r'(?:\b(?:m|mm|cm|km|µm|dm|mg|kg)|\d)$')
 
@@ -39,7 +41,7 @@ def numeros(texto):
 def crudo(texto):
     """Números de una cita tal como viene, de cualquier tipo o de varias unidas:
     '(4) (6,7,8)' → '4,6,7,8'   ·   '¹ ²' → '1,2'. Los espacios entre cifras valen como coma."""
-    t = re.sub(r'[()]', ' ', texto.translate(A_SUPER)).strip()
+    t = re.sub(r'[()\[\]]', ' ', texto.translate(A_SUPER)).strip()
     return re.sub(r'(?<=\d)\s+(?=\d)', ',', t)
 
 
@@ -59,7 +61,7 @@ def compactar(nums, rango_minimo=3, guion='\u2013'):
     return ','.join(trozos)
 
 
-def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013'):
+def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013', corchetes=False):
     """Devuelve (trozos nuevos, citas encontradas). Los trozos de cita pierden el
     superíndice; la puntuación que iba delante de la cita pasa detrás: «texto.³» → «texto (3).»"""
     # 1. Unir en una sola marca los superíndices numéricos y las llamadas de nota seguidas.
@@ -86,7 +88,9 @@ def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013'):
             continue
         pos = 0
         patrones = [(m, 'unicode') for m in RE_UNICODE.finditer(texto)] + \
-                   [(m, 'paréntesis') for m in RE_PARENTESIS.finditer(texto)]
+                   [(m, 'paréntesis') for m in (RE_CORCHETES if corchetes else RE_PARENTESIS).finditer(texto)
+                    # «AAPOS. 2018;22(1):69»: pegado a una cifra es el número de la revista
+                    if not (m.start() and texto[m.start() - 1].isdigit())]
         for m, tp in sorted(patrones, key=lambda x: x[0].start()):
             if m.start() < pos:
                 continue

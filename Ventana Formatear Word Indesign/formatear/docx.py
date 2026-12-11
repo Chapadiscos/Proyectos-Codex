@@ -40,6 +40,8 @@ class Parrafo:
     origen: str = 'cuerpo'  # 'cuerpo' | 'nota final N'
     indice: int = 0
     columnas: int = 0       # columnas de su sección de Word (0 = no se sabe)
+    enlaces: list = field(default_factory=list)    # direcciones de sus hipervínculos externos
+    recuadro: int = 0       # n.º de la tabla de una celda de la que sale (abrir_recuadros), o 0
 
     @property
     def texto(self):
@@ -169,7 +171,9 @@ class Documento:
         raiz = self._xml(nombre)
         if raiz is None:
             return {}
-        return {r.get('Id'): posixpath.normpath(posixpath.join('word', r.get('Target')))
+        # Los externos (hipervínculos: «https://…») tal cual; los internos, con su ruta en el .docx
+        return {r.get('Id'): r.get('Target') if r.get('TargetMode') == 'External'
+                else posixpath.normpath(posixpath.join('word', r.get('Target')))
                 for r in raiz.iter(REL + 'Relationship')}
 
     def _cerrar_seccion(self, sectpr):
@@ -267,6 +271,9 @@ class Documento:
             if el.tag == W + 'r':
                 self._run(el, par, cadena_p, rels)
             elif el.tag in (W + 'hyperlink', W + 'smartTag', W + 'ins', W + 'fldSimple', W + 'customXml'):
+                destino = rels.get(el.get(R + 'id') or '', '') if el.tag == W + 'hyperlink' else ''
+                if destino.startswith(('http://', 'https://')) and destino not in par.enlaces:
+                    par.enlaces.append(destino)
                 self._runs(el, par, cadena_p, rels)
             elif el.tag == W + 'sdt':
                 c = el.find(W + 'sdtContent')

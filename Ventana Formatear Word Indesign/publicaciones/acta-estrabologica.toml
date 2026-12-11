@@ -113,6 +113,7 @@ notas = false
 [citas]
 rango_minimo = 3
 guion        = "–"
+corchetes    = true      # «[4, 5, 6]» (Foro 2026 N.2) → «(4–6)», como las de paréntesis
 
 # Llamadas entre paréntesis con mayúscula (todas las secciones): figura, tabla y vídeo, en
 # plural y en inglés, seguidos de su número («(figura 3)», «(ver tablas 1 y 2)»). «Entre
@@ -376,3 +377,30 @@ espacio_tras_vinetas = 13.5
 [secciones.comentarios.comentarios]
 # Párrafo de la portadilla de la sección con la lista de comentaristas: se rellena al importar
 panelistas = "Panelistas Comentario"   # nombre del estilo, sin su grupo
+
+
+# Foro de casos clínicos: un caso que comentan varios panelistas, con su portadilla en tabla
+# (sección, título, «Moderador: …» y «Panelistas: …» uno por línea) y sin resumen; las preguntas
+# y los nombres de los panelistas (en cursiva) son Ladillo 1. Modelo: 2026 N.1, págs. 20-25, y
+# 2025 N.2, págs. 85-92. La cornisa lleva «Foro de casos clínicos» y el título.
+[secciones.foro]
+nombre   = "Foro de casos clínicos"
+carpetas = ["foro", "foros de casos clínicos", "seeop"]
+maqueta  = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.foro.parrafo]
+autores             = "Portadilla/Autores"       # «Moderador: Dr. …» (igual que «03-autores» del N.1)
+centro              = "Portadilla/Centro"        # «Panelistas: ⇥Dra. …↵Dr. …» (igual que «04-centro de trabajo»)
+
+[secciones.foro.portadilla]
+tabla   = true
+seccion = "Foro de casos clínicos"
+cornisa = "Foro de casos clínicos"   # en la cornisa, en lugar de los autores
+
+[secciones.foro.reglas]
+cabecera            = "foro"           # Moderador/Panelistas a la portadilla; recuadros, preguntas y panelistas; figuras numeradas
+ladillos_estilo_word = true
+enlaces_con_url     = true           # «Enlace a vídeo …» y debajo su dirección (2026 N.1)
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
