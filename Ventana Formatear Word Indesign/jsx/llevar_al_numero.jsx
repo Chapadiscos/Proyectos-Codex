@@ -249,9 +249,34 @@ function diferenciasDeEstilos(n, g) {
         try {
             app.doScript(function () {
                 var archivo = File(datos.galerada), pisar = GlobalClashResolutionStrategy.LOAD_ALL_WITH_OVERWRITE;
+                // Al pisar un estilo de objeto, InDesign se lo vuelve a aplicar a todos los marcos
+                // del número que lo usan: «Marco 80» lleva la anchura (80 mm) y los de doble
+                // columna se quedaban en 80. Se guarda el tamaño de cada marco con estilo (y el de
+                // su imagen) y se restaura después.
+                var medidas = [], todos = n.allPageItems;
+                for (var i = 0; i < todos.length; i++) {
+                    try {
+                        var it = todos[i];
+                        if (it.appliedObjectStyle.id == n.objectStyles[0].id) continue;     // [Ninguno]
+                        var gr = null;
+                        try { if (it.graphics.length) gr = it.graphics[0]; } catch (e) {}
+                        medidas.push({ it: it, gb: it.geometricBounds, gr: gr, grb: gr ? gr.geometricBounds : null });
+                    } catch (e) {}
+                }
                 n.importStyles(ImportFormat.TEXT_STYLES_FORMAT, archivo, pisar);
                 n.importStyles(ImportFormat.TABLE_AND_CELL_STYLES_FORMAT, archivo, pisar);
                 n.importStyles(ImportFormat.OBJECT_STYLES_FORMAT, archivo, pisar);
+                function igual(a, b) { for (var q = 0; q < 4; q++) if (Math.abs(a[q] - b[q]) > 0.01) return false; return true; }
+                var restaurados = 0;
+                for (var i = 0; i < medidas.length; i++) {
+                    var md = medidas[i], cambio = false;
+                    try {
+                        if (!igual(md.it.geometricBounds, md.gb)) { md.it.geometricBounds = md.gb; cambio = true; }
+                        if (md.gr && md.gr.isValid && !igual(md.gr.geometricBounds, md.grb)) { md.gr.geometricBounds = md.grb; cambio = true; }
+                    } catch (e) {}
+                    if (cambio) restaurados++;
+                }
+                if (restaurados) o.push("Marcos del número que el estilo de objeto cargado cambiaba de tamaño (p. ej. «Marco 80» a 80 mm): " + restaurados + ", devueltos a como estaban");
 
                 // Página en blanco detrás de las comunes, si hace falta (o fuera, si sobra)
                 var ultimaComun = n.pages[pc - 1].getElements()[0];
