@@ -161,7 +161,10 @@ struct SalidaPaso: View {
             }
             ForEach(bloques) { b in
                 if esAviso(b.linea) {
-                    FilaDetalle(taller: taller, entera: b.linea, color: .red)
+                    // Terminado el paso, los avisos ya están en el recuadro de arriba: no se repiten
+                    if ejecucion.fin == nil || avisos.isEmpty {
+                        FilaDetalle(taller: taller, entera: b.linea, color: .red)
+                    }
                 } else if esCambio(b.linea) {
                     if b.hijos.isEmpty {
                         FilaDetalle(taller: taller, entera: b.linea, color: .orange)
