@@ -402,6 +402,7 @@ final class Taller: ObservableObject {
     var importaciones: [String: ImportacionHecha] = [:]
     nonisolated static let accionesCierre = ["Capítulo finalizado", "Cierre simulado"]
     nonisolated static let accionesLlevar = ["Revisado para llevar al número", "Llevado al número"]
+    nonisolated static let accionesPortada = ["Portada e índice revisados", "Portada e índice hechos"]
 
     private var proceso: Process?
     private var detenido = false
@@ -644,6 +645,37 @@ final class Taller: ObservableObject {
                                      boton: "Llevar al número") { [weak self] in
                 self?.ejecutar(.cierre, "Llevando «\(nombre)» al número", accion: "Llevado al número", documento: nombre,
                                programa: "llevar_al_numero.py", args: args + ["--aplicar"])
+            }
+        }
+    }
+
+    /// Portada (sumario) e índice del .indd del número a partir de sus portadillas
+    /// (portada_indice.py): vale el documento elegido si es el número o una galerada de su carpeta;
+    /// si no hay ninguno, se pide el número. Primero enseña lo que pondría y, si se confirma, lo
+    /// aplica (un Cmd+Z en el número, sin guardar)
+    func portadaIndice() {
+        var ruta = rutaDestino
+        if ruta == nil {
+            let panel = NSOpenPanel()
+            panel.title = "Elige el InDesign del número (en la carpeta «ACTA ESTRABOLOGICA AAAA N.N»)"
+            panel.allowedContentTypes = [UTType(filenameExtension: "indd") ?? .data]
+            if let c = primerGrupo("(?m)^carpeta\\s*=\\s*\"([^\"]*)\"", leer(URL(fileURLWithPath: publicacion))) {
+                panel.directoryURL = URL(fileURLWithPath: UserDefaults.standard.string(forKey: "carpetaNumero") ?? c)
+            }
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            ruta = url.path
+        }
+        guard let ruta else { return }
+        let nombre = nombreDestino ?? URL(fileURLWithPath: ruta).lastPathComponent
+        let args = [ruta, "--publicacion", publicacion]
+        ejecutar(.cierre, "Portada e índice", accion: "Portada e índice revisados", documento: nombre,
+                 programa: "portada_indice.py", args: args) { [weak self] ok in
+            guard ok, let self, let texto = self.ejecuciones.last?.texto, texto.contains("Cambiaría:") else { return }
+            self.pregunta = Pregunta(titulo: "¿Rehacer la portada y el índice?",
+                                     texto: texto + "\n\nSe hace en el .indd del número (abierto o se abre) y no se guarda: un Cmd+Z lo deshace todo.",
+                                     boton: "Rehacer") { [weak self] in
+                self?.ejecutar(.cierre, "Rehaciendo la portada y el índice", accion: "Portada e índice hechos", documento: nombre,
+                               programa: "portada_indice.py", args: args + ["--aplicar"])
             }
         }
     }
@@ -1839,6 +1871,11 @@ struct TarjetaSeccion: View {
                            color: color, enInDesign: true,
                            avisos: taller.numeroAvisos(taller.nombreDestino, Taller.accionesLlevar),
                            verAvisos: { taller.verAvisos(taller.nombreDestino, Taller.accionesLlevar, "Avisos de «Llevar al número»") }) { taller.llevarAlNumero() }
+                    Accion(icono: "list.bullet.rectangle.portrait", titulo: "Portada e índice…",
+                           detalle: "Rehace el sumario de la portada y el índice con las portadillas del número (títulos sin cortes feos, nombres sin partir)",
+                           color: color, enInDesign: true,
+                           avisos: taller.numeroAvisos(taller.nombreDestino, Taller.accionesPortada),
+                           verAvisos: { taller.verAvisos(taller.nombreDestino, Taller.accionesPortada, "Avisos de «Portada e índice»") }) { taller.portadaIndice() }
                 }
             }
         }
