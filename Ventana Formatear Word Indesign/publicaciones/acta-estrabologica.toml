@@ -41,6 +41,14 @@ variables         = { numero = "Numero", meses = "Meses", anio = "Año", volumen
 paginas_comunes   = 5
 orden             = ["monografia", "articulo", "comunicacion", "caso", "videoarticulo", "foro", "comentarios"]
 
+# «Portada e índice» (portada_indice.py): el sumario de la portada y el índice de contenidos salen
+# de las portadillas del número (páginas con esta maestra). Secciones seguidas con el mismo
+# nombre van bajo un encabezado en plural. Estilos por defecto en portada_indice.py (ESTILOS);
+# aquí se pueden cambiar con [numero.sumario.estilos.portada] etc.
+[numero.sumario]
+maestra_portadilla = "Portadilla"
+plurales = { "Comunicación corta" = "Comunicaciones cortas", "Artículo original" = "Artículos originales", "Monografía breve" = "Monografías breves", "Videoartículo" = "Videoartículos", "Caso clínico" = "Casos clínicos", "Foro de casos clínicos" = "Foros de casos clínicos" }
+
 [parrafo]
 capitulo_titulo     = "Portadilla/Titulo español"
 autores             = "Portadilla/Autores"
