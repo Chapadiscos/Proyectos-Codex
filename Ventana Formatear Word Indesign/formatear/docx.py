@@ -6,12 +6,14 @@ Se leen también los controles de contenido (w:sdt) y las notas finales: hay aut
 meten ahí la bibliografía, las leyendas y hasta las imágenes.
 """
 import posixpath
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 MC = '{http://schemas.openxmlformats.org/markup-compatibility/2006}'
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+MM = '{http://schemas.openxmlformats.org/officeDocument/2006/math}'    # fórmulas de Word (OMML)
 R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 V = '{urn:schemas-microsoft-com:vml}'
@@ -279,6 +281,62 @@ class Documento:
                 c = el.find(W + 'sdtContent')
                 if c is not None:
                     self._runs(c, par, cadena_p, rels)
+            elif el.tag in (MM + 'oMathPara', MM + 'oMath'):
+                self._formula(el, par, cadena_p)
+
+    def _formula(self, nodo, par, cadena_p):
+        """Fórmula de Word (OMML) como texto en una línea, con sus subíndices y superíndices
+        («θc = arcsen (naire/ncórnea) ≈ 46,6°»), y una duda: hay que componerla a mano."""
+        f = self._formato(None, cadena_p)
+        trozos = []
+
+        def poner(texto, pos):
+            if texto:
+                trozos.append(Trozo(texto, **dict(f, pos=pos or f.get('pos', ''))))
+
+        def hijo(el, nombre):
+            return el.find(MM + nombre)
+
+        def rec(el, pos='', entre_parentesis=False):
+            t = el.tag[len(MM):] if el.tag.startswith(MM) else ''
+            hijos = [x for x in el if not x.tag.endswith('Pr')]
+            if t == 'r':
+                txt = ''.join(x.text or '' for x in el.iter(MM + 't'))
+                txt = re.sub(r'\s*([=≈<>≤≥±×·])\s*', r' \1 ', txt)
+                poner(txt, pos)
+            elif t in ('sSub', 'sSup', 'sSubSup'):
+                rec(hijo(el, 'e'), pos)
+                if hijo(el, 'sub') is not None:
+                    rec(hijo(el, 'sub'), 'sub')
+                if hijo(el, 'sup') is not None:
+                    rec(hijo(el, 'sup'), 'sup')
+            elif t == 'f':
+                # Entre paréntesis si no los lleva ya: «arcsen (naire/ncórnea)»
+                if not entre_parentesis:
+                    poner('(', pos)
+                rec(hijo(el, 'num'), pos); poner('/', pos); rec(hijo(el, 'den'), pos)
+                if not entre_parentesis:
+                    poner(')', pos)
+            elif t == 'func':
+                rec(hijo(el, 'fName'), pos); poner(' ', pos); rec(hijo(el, 'e'), pos)
+            elif t == 'd':
+                poner('(', pos)
+                for k, e in enumerate(el.findall(MM + 'e')):
+                    if k:
+                        poner(', ', pos)
+                    rec(e, pos, True)
+                poner(')', pos)
+            elif t == 'rad':
+                poner('√(', pos); rec(hijo(el, 'e'), pos, True); poner(')', pos)
+            elif t.endswith('Pr'):
+                return
+            else:
+                for x in hijos:
+                    rec(x, pos, entre_parentesis and len(hijos) == 1)
+        rec(nodo)
+        if trozos:
+            trozos[0].duda = 'fórmula de Word pasada a texto: compónla a mano'
+            par.trozos.extend(trozos)
 
     def _formato(self, rpr, cadena_p):
         cadena_r = []

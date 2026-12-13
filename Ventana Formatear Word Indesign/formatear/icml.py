@@ -90,6 +90,9 @@ def sangrar_tras_numero(trozos):
     return res
 
 
+LISTA_PROPIA = 'NumberingList/Listas numeradas'
+
+
 def continua_numeracion(visibles, k):
     """¿El elemento numerado k sigue la cuenta de uno anterior? Solo si, dentro de la misma
     lista, el anterior de su nivel o superior es numerado y de su mismo nivel; los de niveles
@@ -221,11 +224,17 @@ class Generador:
         cuerpo = []
         # Lista numerada: el número lleva el estilo de carácter de la primera palabra (norma para
         # todas las publicaciones: «1. Anestesia…» con «1.» también en negrita)
+        # La lista va en Properties (como atributo InDesign la ignora).
+        props = []
+        if numerada:
+            props.append('<AppliedNumberingList type="object">%s</AppliedNumberingList>' % escape(LISTA_PROPIA))
         if numerada and not quitar_negrita:
             car = self.estilo_primera_palabra(trozos)
             if car:
-                cuerpo.append('<Properties><NumberingCharacterStyle type="object">%s</NumberingCharacterStyle></Properties>'
-                              % escape(ref_estilo('CharacterStyle', car)))
+                props.append('<NumberingCharacterStyle type="object">%s</NumberingCharacterStyle>'
+                             % escape(ref_estilo('CharacterStyle', car)))
+        if props:
+            cuerpo.append('<Properties>%s</Properties>' % ''.join(props))
         duda_parrafo = ' · '.join(dudas)
         if duda_parrafo:
             self.anotar(duda_parrafo, ''.join(t.texto for t in trozos).replace('\n', ' '))
@@ -294,6 +303,10 @@ class Generador:
                 # Cada elemento con su nivel: un subnivel vuelve a empezar en 1 tras cada elemento
                 # numerado de nivel superior, y el superior sigue su cuenta tras la sublista.
                 attrs = ' BulletsAndNumberingListType="NumberedList" NumberingLevel="%d"' % n
+                # Lista propia: en algunas maquetas (Monografías SEG) el estilo de viñeta numerada
+                # comparte la lista [Por defecto] con los ladillos y su cuenta los descuadraba
+                # (tras «1…4», el ladillo siguiente salía 9.5 en vez de 9.4).
+                self.usa_lista_propia = True
                 if not continua_numeracion(visibles, k):
                     attrs += ' NumberingContinue="false"'
             elif e.papel == 'capitulo':
@@ -311,6 +324,10 @@ class Generador:
             # Cada bibliografía empieza en 1 (varias en un documento: los comentarios de Acta)
             if e.papel == 'bibliografia' and (k == 0 or visibles[k - 1].papel != 'bibliografia'):
                 attrs += ' NumberingContinue="false"'
+            if e.datos.get('sin_numeracion'):
+                attrs += ' BulletsAndNumberingListType="NoList"'      # ladillo sin número («Parte I. …»)
+            if e.datos.get('pagina_nueva'):
+                attrs += ' StartParagraph="NextPage"'
             if e.datos.get('sin_espacio_despues'):
                 attrs += ' SpaceAfter="0"'
             elif e.datos.get('espacio_tras_lista') is not None:
@@ -495,18 +512,21 @@ class Generador:
             'UnderlineIndicatorAppearance="Wavy" Visible="true"/>' % (
                 quoteattr(ref_condicion(n)), quoteattr(n), color) for n, color, _ in CONDICIONES
             if quoteattr(ref_condicion(n)) in cuerpo)
+        defs_lista = ('<NumberingList Self="%s" Name="Listas numeradas" ContinueNumbersAcrossStories="false" '
+                      'ContinueNumbersAcrossDocuments="false"/>' % LISTA_PROPIA
+                      if getattr(self, 'usa_lista_propia', False) else '')
         defs_c = ''.join('<CharacterStyle Self=%s Name=%s/>' % (
             quoteattr(ref_estilo('CharacterStyle', n)), quoteattr(n)) for n in sorted(self.usados_c))
         return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
                 '<?aid style="50" type="snippet" readerVersion="6.0" featureSet="513" product="8.0(370)" ?>\n'
                 '<?aid SnippetType="InCopyInterchange"?>\n'
                 '<Document DOMVersion="8.0" Self="d">\n'
-                '%s\n'
+                '%s%s\n'
                 '<RootCharacterStyleGroup Self="rcs"><CharacterStyle Self="%s" Name="$ID/[No character style]"/>'
                 '%s</RootCharacterStyleGroup>\n'
                 '<RootParagraphStyleGroup Self="rps">%s</RootParagraphStyleGroup>\n'
                 '<Story Self="historia" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n">\n'
-                '%s\n</Story>\n</Document>\n') % (defs_cond, SIN_ESTILO, defs_c, ''.join(defs_p), cuerpo)
+                '%s\n</Story>\n</Document>\n') % (defs_cond, defs_lista, SIN_ESTILO, defs_c, ''.join(defs_p), cuerpo)
 
 
 ALFABETOS_RAROS = ('HEBREW', 'ARABIC', 'CYRILLIC', 'CJK', 'HANGUL', 'THAI', 'DEVANAGARI')

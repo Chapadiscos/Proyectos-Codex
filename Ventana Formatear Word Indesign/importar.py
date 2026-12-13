@@ -31,7 +31,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
 from formatear.docx import Documento, Trozo   # noqa: E402
-from formatear.clasificar import Elemento, clasificar, renumerar_referencias    # noqa: E402
+from formatear.clasificar import Elemento, clasificar, renumerar_referencias, apartados_con_capitulo    # noqa: E402
 from formatear import figuras, icml, publicacion, videoarticulo    # noqa: E402
 
 
@@ -49,6 +49,7 @@ def leer_words(docxs, conf):
                     ladillos_sin_numero=r.get('ladillos_sin_numero', False),
                     casos_por_columnas=r.get('casos_por_columnas', False),
                     casos_por_figuras=r.get('casos_por_figuras', False),
+                    partes_en_pagina=r.get('partes_en_pagina', False),
                     pies_video=r.get('pies_video', False),
                     ladillos_mayusculas_negrita=r.get('ladillos_mayusculas_negrita', False),
                     autores_con_coma=r.get('autores_con_coma', False),
@@ -259,6 +260,13 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         viejo = renumerar_referencias(elementos, nuevo)
         if viejo:
             print('Aviso: figuras y tablas: el Word las numera como capítulo ⟪%s⟫; renumeradas como ⟪%s⟫.x' % (viejo, nuevo))
+    # Citas de apartados numerados por el autor («apartado 7.3»): el libro numera los ladillos con
+    # el capítulo delante (12.7.3)
+    if conf.get('reglas', {}).get('ladillos_sin_numero') and m_cap:
+        hechos = apartados_con_capitulo(elementos, m_cap.group(0))
+        if hechos:
+            print('Aviso: citas de apartados con el número del capítulo delante (la maqueta numera así los '
+                  'ladillos): %s' % ', '.join('⟪%s⟫' % h for h in hechos))
 
     def numero_nuevo(n):
         return nuevo + n[len(viejo):] if viejo and n.startswith(viejo + '.') else n

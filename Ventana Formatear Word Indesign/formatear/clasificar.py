@@ -133,7 +133,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
-               enlaces_con_url=False):
+               enlaces_con_url=False, partes_en_pagina=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -277,6 +277,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _leyenda_videoarticulo(elementos)
     elif cabecera == 'comentarios':
         elementos[:] = _cabecera_comentarios(elementos, comentarista)
+    _tablas_qr(elementos)
     _notas_de_maquetacion(elementos)
     if capitulo_a_titulo:
         _capitulo_a_titulo(elementos)
@@ -289,6 +290,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _casos_por_columnas(elementos)
     if casos_por_figuras:
         _casos_por_figuras(elementos)
+    if partes_en_pagina:
+        _partes_en_pagina(elementos)
     _huecos_bibliografia(elementos)
     _fig_abreviada(elementos)
     _pies_sin_rotulo(elementos)
@@ -320,6 +323,32 @@ def _es_title(estilo):
 # Frase final de un pie toda en mayúsculas, detrás del punto de la anterior
 RE_NOTA_EN_PIE = re.compile(r'(?<=[.)\]»”])\s+([^a-záéíóúüñ]{20,})$')
 RE_NOTA_MAQUETA = re.compile(r'(?i)\bc[oó]digos?\s+QR\b|\bal\s+maquetar\b|\bespacio\s+para\b')
+
+
+def _tablas_qr(elementos):
+    """Tabla de una fila con «QR» en una celda y en la otra lo que enlaza («Vídeo 13.1: …»,
+    «Anexo. Catálogo de goniolentes…»): es el sitio de un código QR. Sale de tabla: queda su texto,
+    con una duda (el código lo pone quien maqueta). Norma para todas las publicaciones."""
+    for k in range(len(elementos) - 1, -1, -1):
+        e = elementos[k]
+        if e.papel != 'tabla' or not e.tabla or len(e.tabla.filas) != 1 or len(e.tabla.filas[0]) != 2:
+            continue
+        celdas = [''.join(p.texto for p in c).strip() for c in e.tabla.filas[0]]
+        qr = [i for i, t in enumerate(celdas) if re.fullmatch(r'(?i)(c[oó]digo\s+)?QR\.?', t)]
+        if len(qr) != 1:
+            continue
+        parrafos = [p for p in e.tabla.filas[0][1 - qr[0]] if p.texto.strip()]
+        nuevos = []
+        for p in parrafos:
+            n = Elemento('texto', limpiar_bordes(list(p.trozos))[0], origen=e.origen, procedencia=e.procedencia)
+            n.datos['nota_maqueta'] = True
+            nuevos.append(n)
+        if not nuevos:
+            continue
+        nuevos[0].dudas.append('código QR: en el Word, tabla «QR | %s…»; el código lo pone quien maqueta'
+                               % celdas[1 - qr[0]][:40])
+        nuevos[0].notas.append('tabla «QR | …» del Word: queda su texto')
+        elementos[k:k + 1] = nuevos
 
 
 def _notas_de_maquetacion(elementos):
@@ -355,6 +384,12 @@ def _capitulo_a_titulo(elementos):
     if k is None:
         return
     cap = elementos[k]
+    # «PARTE 2. PATOLOGÍA CLÍNICA» delante: la parte la ponen la sección y su variable del libro
+    for i in range(k - 1, -1, -1):
+        if RE_PARTE.match(elementos[i].texto):
+            cap.notas.append('«%s» quitado: la parte la pone el libro' % elementos[i].texto.strip())
+            del elementos[i]
+            k -= 1
     resto = re.sub(r'^[\s.:\-–—]+', '', cap.datos.get('titulo', ''))
     if resto:
         m = re.search(re.escape(resto[:20]), cap.texto)
@@ -383,6 +418,7 @@ def _capitulo_a_titulo(elementos):
         elementos[sig].notas.append('nombres detrás del título: autores')
 
 
+RE_PARTE = re.compile(r'^\s*parte\s+(\d+|[IVXL]+)\b\s*[.:\-–—]?', re.I)
 RE_LADILLO_NUM = re.compile(r'^\s*(\d+(?:\.\d+)*)\.?\s*(?:[-–—)]\s*)?(?=[^\W\d_])')
 
 
@@ -409,6 +445,78 @@ def _ladillos_sin_numero(elementos):
         e.trozos = limpiar_bordes(quitar_inicio(e.trozos, m.end()))[0]
         e.notas = [n for n in e.notas if not n.startswith('frase de entrada')]
         e.notas.append('número «%s» quitado: ladillo %d' % (m.group(1), nivel))
+        e.datos['numero_autor'] = m.group(1)
+    _ladillos_por_estilo_word(elementos)
+
+
+def _ladillos_por_estilo_word(elementos):
+    """Ladillos marcados en el Word con «Título 2/3/4».
+    - Si el autor numera a mano solo los de los niveles de abajo y los de arriba van sin número
+      («Introducción», «Parte I. …» en Título 2; «1. Fundamento…», «3.1 …» en Título 3/4), los de
+      arriba son ladillos sin numeración y los numerados siguen su número: así la numeración del
+      libro (12.1 … 12.10) casa con la del autor y con sus citas («apartado 7.3»). (Usuario,
+      cap. 12 de SEG, 2026-12-13.)
+    - Si no, mandan los niveles del Word y no el número: Título 2 = ladillo 1, Título 3 = 2…"""
+    lads = [e for e in elementos if e.papel in ('ladillo1', 'ladillo2', 'ladillo3')
+            and _nivel_titulo(e.datos.get('estilo_word')) > 1]
+    niveles = sorted({_nivel_titulo(e.datos.get('estilo_word')) for e in lads})
+    if len(niveles) < 2:
+        return
+    numerados = [e for e in lads if e.datos.get('numero_autor')]
+    sueltos = [e for e in lads if not e.datos.get('numero_autor')]
+    if numerados and sueltos and max(_nivel_titulo(e.datos['estilo_word']) for e in sueltos) \
+            < min(_nivel_titulo(e.datos['estilo_word']) for e in numerados):
+        for e in sueltos:
+            e.papel = 'ladillo1'
+            e.datos['sin_numeracion'] = True
+            e.notas.append('estilo de Word «%s», sin número (por encima de los apartados numerados): '
+                           'ladillo 1 sin numeración' % e.datos['estilo_word'])
+        # Los demás ladillos sin número del autor («Diferencias entre modelos», en negrita bajo el
+        # 3.2): sin numeración, para no correr la del libro
+        for e in elementos:
+            if e.papel in ('ladillo1', 'ladillo2', 'ladillo3') and not e.datos.get('numero_autor') \
+                    and not e.datos.get('sin_numeracion'):
+                e.datos['sin_numeracion'] = True
+                e.notas.append('sin número en el Word, entre apartados numerados: sin numeración')
+        return
+    rango = {n: min(k + 1, 3) for k, n in enumerate(niveles)}
+    for e in lads:
+        papel = 'ladillo%d' % rango[_nivel_titulo(e.datos['estilo_word'])]
+        if papel != e.papel:
+            e.notas.append('estilo de Word «%s»: %s (no %s)' % (e.datos['estilo_word'], papel, e.papel))
+            e.papel = papel
+
+
+RE_APARTADO = re.compile(r'\b(apartados?|secci[oó]n(?:es)?|ep[ií]grafes?)(\s+)(\d+(?:\.\d+)*)\b', re.I)
+
+
+def apartados_con_capitulo(elementos, capitulo):
+    """«(apartado 7.3)» → «(apartado 12.7.3)» si el 7.3 es un apartado numerado por el autor (el
+    libro numera los ladillos con el capítulo delante). Devuelve los cambios hechos."""
+    numeros = {e.datos['numero_autor'] for e in elementos if e.datos.get('numero_autor')}
+    hechos = []
+    if not numeros:
+        return hechos
+    for e in elementos:
+        if e.papel.startswith('ladillo') or e.papel in ('titulo', 'autores'):
+            continue
+        cambios = []
+        for m in RE_APARTADO.finditer(e.texto):
+            if m.group(3) in numeros:
+                cambios.append((m.start(3), m.end(3), '%s.%s' % (capitulo, m.group(3))))
+                hechos.append('%s %s → %s.%s' % (m.group(1), m.group(3), capitulo, m.group(3)))
+        if cambios:
+            e.trozos = _sustituir(e.trozos, cambios)
+    return hechos
+
+
+def _partes_en_pagina(elementos):
+    """Ladillos «Parte II. Gonioscopia quirúrgica» (el capítulo dividido en partes): desde la
+    segunda, cada parte empieza en página nueva ([reglas] partes_en_pagina, SEG)."""
+    partes = [e for e in elementos if e.papel.startswith('ladillo') and RE_PARTE.match(e.texto)]
+    for e in partes[1:]:
+        e.datos['pagina_nueva'] = True
+        e.notas.append('parte del capítulo: empieza en página nueva')
 
 
 def _casos_por_columnas(elementos):

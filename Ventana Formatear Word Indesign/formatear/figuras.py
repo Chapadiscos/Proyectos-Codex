@@ -6,8 +6,9 @@ import unicodedata
 
 EXTENSIONES = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.psd', '.eps', '.ai', '.pdf')
 # «Figura 15.10A.jpg», «Figura 9.10AB.jpg» (dos partes en un archivo): el número entero, sin
-# recortarlo («9.10AB» no es la 9.1), y la letra o letras pegadas
-RE_ARCHIVO = re.compile(r'fig(?:ura)?\s*\.?\s*(\d+(?:\.\d+)*)(?![.]?\d)(?:\s*([a-z])|([a-z]{2,3}))?(?![a-z])', re.I)
+# recortarlo («9.10AB» no es la 9.1), y la letra o letras pegadas; también «Figura_04_Goniolentes»
+# (guion bajo, cero delante y sin el número del capítulo)
+RE_ARCHIVO = re.compile(r'fig(?:ura)?[\s_]*\.?[\s_]*(\d+(?:\.\d+)*)(?![.]?\d)(?:\s*([a-z])|([a-z]{2,3}))?(?![a-z])', re.I)
 RE_NUM = re.compile(r'\d+(?:\.\d+)*')
 
 
@@ -34,16 +35,35 @@ def id_archivo(nombre):
     base = os.path.splitext(nombre)[0]
     m = RE_ARCHIVO.search(base)
     if m:
-        return m.group(1) + (m.group(2) or m.group(3) or '').upper()
+        num = '.'.join(str(int(x)) for x in m.group(1).split('.'))      # «04» → «4»
+        return num + (m.group(2) or m.group(3) or '').upper()
     if 'algoritmo' in base.lower():
         return 'algoritmo'
     return None
 
 
+RE_ORIGINALES = re.compile(r'original', re.I)
+
+
 def indice_archivos(carpeta):
+    """{id: [archivos]} de la carpeta del capítulo y de sus subcarpetas («Capitulo 8 Editadas/…»,
+    con la ruta relativa). Si una figura está en una subcarpeta de originales y en otra (las
+    editadas), se usa la otra."""
     por_id = {}
     for f in archivos_imagen(carpeta):
         por_id.setdefault(id_archivo(f), []).append(f)
+    subs = sorted(d for d in os.listdir(carpeta) if not d.startswith('.') and os.path.isdir(os.path.join(carpeta, d)))
+    extra = {}
+    for d in subs:
+        for f in archivos_imagen(os.path.join(carpeta, d)):
+            k = id_archivo(f)
+            if k is not None:           # los sueltos sin número de las subcarpetas, no
+                extra.setdefault(k, []).append((d, os.path.join(d, f)))
+    for k, fs in extra.items():
+        if por_id.get(k):
+            continue                    # el de la carpeta del capítulo manda
+        buenos = [f for d, f in fs if not RE_ORIGINALES.search(d)] or [f for d, f in fs]
+        por_id[k] = buenos
     return por_id
 
 
@@ -60,9 +80,12 @@ def _partes(num, por_id):
 
 def _otro_capitulo(fid, por_id):
     """«16.10A» → «15.10A» si todos los archivos numerados llevan el mismo capítulo (15) y no es el
-    del Word; si no, None."""
+    del Word; «13.4» → «4» si ningún archivo lleva el capítulo («Figura_04_…»); si no, None."""
     if '.' not in fid:
         return None
+    numerados = [k for k in por_id if k and k != 'algoritmo']
+    if numerados and not any('.' in k for k in numerados):
+        return fid[fid.index('.') + 1:]
     capitulos = {k.split('.')[0] for k in por_id if k and '.' in k}
     if len(capitulos) != 1:
         return None
@@ -104,6 +127,8 @@ def buscar_archivos(fid, texto_pie, por_id):
     if otro and not por_id.get(fid) and not _partes(fid, por_id):
         # El Word numera con otro capítulo que los archivos («Figura 16.10» ↔ «Figura 15.10.jpg»)
         encontrados, aviso = buscar_archivos(otro, texto_pie, por_id)
+        if '.' not in otro:             # archivos sin el capítulo: es lo normal, sin aviso
+            return encontrados, aviso
         return encontrados, ('el Word dice %s y el archivo es de la figura %s; ' % (fid, otro) + aviso).rstrip('; ')
     num = RE_NUM.match(fid).group(0)
     encontrados, aviso = por_id.get(fid, []), ''
