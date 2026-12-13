@@ -145,6 +145,26 @@ function comparable(t) {
     return r.toLowerCase();
 }
 
+// Pliegos en pares, como en la revista: al duplicar las páginas de la galerada cada sección
+// queda con su primera página (derecha) y su última (izquierda) en pliegos sueltos, y una
+// sección nueva no se junta sola con el pliego de delante. Una izquierda suelta seguida de una
+// derecha suelta pasan a un mismo pliego (sin reordenar esos pliegos, o InDesign los separa
+// otra vez al principio de cada sección). Las páginas no se mueven dentro de la página.
+function unirPliegos(d) {
+    var n = 0;
+    for (var s = 0; s < d.spreads.length - 1; s++) {
+        var a = d.spreads[s], b = d.spreads[s + 1];
+        if (a.pages.length == 1 && b.pages.length == 1 && a.pages[0].side == PageSideOptions.LEFT_HAND &&
+            b.pages[0].side == PageSideOptions.RIGHT_HAND) {
+            a.allowPageShuffle = false;
+            b.allowPageShuffle = false;
+            b.pages[0].move(LocationOptions.AT_END, a);
+            n++;
+        }
+    }
+    return n;
+}
+
 function dudasEn(d) {
     var n = 0;
     for (var i = 0; i < d.conditions.length; i++) {
@@ -442,6 +462,7 @@ function diferenciasDeEstilos(n, g) {
                     var v = n.textVariables.itemByName(nombre);
                     if (v.isValid && v.variableType == VariableTypes.CUSTOM_TEXT_TYPE) v.variableOptions.contents = pr.variables[nombre];
                 }
+                unirPliegos(n);
             }, ScriptLanguage.JAVASCRIPT, [], UndoModes.ENTIRE_SCRIPT, "Llevar «" + nombres[clave] + "» al número");
         } finally {
             try { n.viewPreferences.rulerOrigin = origenN; } catch (e) {}
