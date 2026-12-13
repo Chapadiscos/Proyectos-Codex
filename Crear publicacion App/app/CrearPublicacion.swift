@@ -1832,31 +1832,9 @@ struct TarjetaSeccion: View {
             }
         case .cierre:
             VStack(alignment: .leading, spacing: 4) {
-                // Lo que hace jsx/finalizar.jsx del motor
-                VStack(alignment: .leading, spacing: 7) {
-                    Rotulo("Qué hace «Finalizar capítulo»")
-                    Text("Puntuación").font(.system(size: 11, weight: .semibold)).foregroundStyle(color).padding(.top, 2)
-                    PasoCierre(numero: 1, color: color, texto: "La puntuación pegada detrás de una palabra toma su formato",
-                               ejemplo: ". , ; : ) ] } » ” ’ ! ? … /   →   «Epiescleritis.»")
-                    PasoCierre(numero: 2, color: color, texto: "La de apertura pegada delante, también",
-                               ejemplo: "( [ { « “ ‘ ¿ ¡   →   «(Fusarium)»")
-                    PasoCierre(numero: 3, color: color, texto: "Guiones y rayas entre palabras con el mismo formato",
-                               ejemplo: "- – —   →   «Fusarium–Aspergillus»")
-                    PasoCierre(numero: 4, color: color, texto: "No pasan a la puntuación el superíndice ni el estilo de los símbolos",
-                               ejemplo: "«10⁶.» no lleva el punto volado")
-                    Text("Enlaces").font(.system(size: 11, weight: .semibold)).foregroundStyle(color).padding(.top, 4)
-                    PasoCierre(numero: 5, color: color, texto: "Las URLs pasan a hipervínculos sin cambiar su formato ni su estilo, y sin borde visible",
-                               ejemplo: "http://…   https://…   www.…")
-                    PasoCierre(numero: 6, color: color, texto: "Los DOI se enlazan a doi.org, solo el identificador",
-                               ejemplo: "doi: 10.1016/…   →   https://doi.org/10.1016/…")
-                    PasoCierre(numero: 7, color: color, texto: "La puntuación final queda fuera del enlace, y lo que ya era hipervínculo no se toca",
-                               ejemplo: "«…/index.html).»")
-                    Label("Un Cmd+Z por documento lo deshace todo", systemImage: "arrow.uturn.backward")
-                        .font(.system(size: 10.5)).foregroundStyle(.secondary).padding(.top, 2)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.06)))
-                .padding(.bottom, 8)
+                // Lo que hace jsx/finalizar.jsx del motor (desplegable: ahorra sitio abajo)
+                ExplicacionCierre(color: color)
+                    .padding(.bottom, 8)
                 Accion(icono: "eye", titulo: "Revisar una a una…", detalle: "Cada cambio con su antes y después, para aplicarlo u omitirlo",
                        color: color, enInDesign: true) { taller.abrirEnInDesign("revisar_cierre.jsx", "Revisar cierre", .cierre, paso: .cierre) }
                 Accion(icono: "number", titulo: "Simular cierre", detalle: "Cuenta lo que cambiaría, sin tocar nada",
@@ -1915,6 +1893,49 @@ struct TarjetaSeccion: View {
             }
         }
         grupo.notify(queue: .main) { taller.importar(urls) }
+    }
+}
+
+struct ExplicacionCierre: View {
+    let color: Color
+    @State private var abierta = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { abierta.toggle() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary).rotationEffect(.degrees(abierta ? 90 : 0))
+                    Rotulo("Qué hace «Finalizar capítulo»")
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if abierta {
+                Text("Puntuación").font(.system(size: 11, weight: .semibold)).foregroundStyle(color).padding(.top, 2)
+                PasoCierre(numero: 1, color: color, texto: "La puntuación pegada detrás de una palabra toma su formato",
+                           ejemplo: ". , ; : ) ] } » ” ’ ! ? … /   →   «Epiescleritis.»")
+                PasoCierre(numero: 2, color: color, texto: "La de apertura pegada delante, también",
+                           ejemplo: "( [ { « “ ‘ ¿ ¡   →   «(Fusarium)»")
+                PasoCierre(numero: 3, color: color, texto: "Guiones y rayas entre palabras con el mismo formato",
+                           ejemplo: "- – —   →   «Fusarium–Aspergillus»")
+                PasoCierre(numero: 4, color: color, texto: "No pasan a la puntuación el superíndice ni el estilo de los símbolos",
+                           ejemplo: "«10⁶.» no lleva el punto volado")
+                Text("Enlaces").font(.system(size: 11, weight: .semibold)).foregroundStyle(color).padding(.top, 4)
+                PasoCierre(numero: 5, color: color, texto: "Las URLs pasan a hipervínculos sin cambiar su formato ni su estilo, y sin borde visible",
+                           ejemplo: "http://…   https://…   www.…")
+                PasoCierre(numero: 6, color: color, texto: "Los DOI se enlazan a doi.org, solo el identificador",
+                           ejemplo: "doi: 10.1016/…   →   https://doi.org/10.1016/…")
+                PasoCierre(numero: 7, color: color, texto: "La puntuación final queda fuera del enlace, y lo que ya era hipervínculo no se toca",
+                           ejemplo: "«…/index.html).»")
+                Label("Un Cmd+Z por documento lo deshace todo", systemImage: "arrow.uturn.backward")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary).padding(.top, 2)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.06)))
     }
 }
 
