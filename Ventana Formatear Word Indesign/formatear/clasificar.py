@@ -294,6 +294,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _partes_en_pagina(elementos)
     _huecos_bibliografia(elementos)
     _fig_abreviada(elementos)
+    _citas_en_mayusculas(elementos)
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
     if pies_video:
@@ -1811,6 +1812,44 @@ def _fig_abreviada(elementos):
     if primero:
         primero.datos.setdefault('avisos', []).append(
             'abreviatura de figura desarrollada (entre paréntesis «Figura», en el texto «figura»): %s'
+            % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
+
+
+RE_CITA_MAYUSCULAS = re.compile(r'\b(FIGURA|TABLA|V[IÍ]DEO|ALGORITMO)(S?)(?=\s+\d)')
+CITA_NORMAL = {'FIGURA': 'figura', 'TABLA': 'tabla', 'VIDEO': 'vídeo', 'VÍDEO': 'vídeo', 'ALGORITMO': 'algoritmo'}
+
+
+def _citas_en_mayusculas(elementos):
+    """«(FIGURA 8.3 y VIDEO 8.1)» → «(Figura 8.3 y Vídeo 8.1)»; en el texto, «figura 8.3». Solo en
+    párrafos escritos en minúscula: las notas del autor en MAYÚSCULAS («ESPACIO PARA CÓDIGO QR
+    VÍDEO 8.1») se quedan como están. No en la bibliografía. Monografías SEG cap. 8, 2026-12-14;
+    para todas, con aviso."""
+    cuenta, primero = {}, None
+    for e in elementos:
+        if e.papel in ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla') or not e.trozos:
+            continue
+        texto = e.texto
+        letras = [c for c in texto if c.isalpha()]
+        if not letras or sum(c.isupper() for c in letras) > len(letras) / 2:
+            continue
+        cambios = []
+        for m in RE_CITA_MAYUSCULAS.finditer(texto):
+            antes = texto[:m.start()]
+            entre_parentesis = antes.count('(') > antes.count(')')
+            inicio_frase = not antes.strip() or re.search(r'[.!?:]\s*$', antes) is not None
+            palabra = CITA_NORMAL[m.group(1)] + ('s' if m.group(2) else '')
+            if entre_parentesis or inicio_frase:
+                palabra = palabra[0].upper() + palabra[1:]
+            cambios.append((m.start(), m.end(), palabra))
+            clave = '«%s» → «%s»' % (m.group(), palabra)
+            cuenta[clave] = cuenta.get(clave, 0) + 1
+        if cambios:
+            e.trozos = _sustituir(e.trozos, cambios)
+            e.notas.append('cita en mayúsculas pasada a minúscula')
+            primero = primero or e
+    if primero:
+        primero.datos.setdefault('avisos', []).append(
+            'citas en mayúsculas pasadas a minúscula (entre paréntesis «Figura», en el texto «figura»): %s'
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 
