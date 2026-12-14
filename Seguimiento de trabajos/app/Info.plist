@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>SeguimientoTrabajos</string>
+	<key>CFBundleIdentifier</key>
+	<string>es.estudioencuadre.seguimiento-trabajos</string>
+	<key>CFBundleName</key>
+	<string>Seguimiento de trabajos</string>
+	<key>CFBundleDisplayName</key>
+	<string>Seguimiento de trabajos</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleIconFile</key>
+	<string>icono</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>es</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>La app pide a InDesign y a Mail que le muestren documentos y correos, sin modificarlos.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

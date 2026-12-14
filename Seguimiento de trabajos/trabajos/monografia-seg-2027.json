@@ -1,0 +1,399 @@
+{
+  "nombre": "Monografía SEG 2027",
+  "tipo": "libro",
+  "carpeta": "/Volumes/MACLINE SERVER/LIBROS/MONOGRAFIA SEG 2027",
+  "partes": [
+    { "numero": 1, "titulo": "Fundamentos de la gonioscopia" },
+    { "numero": 2, "titulo": "Patología clínica" },
+    { "numero": 3, "titulo": "Cirugía y gonioscopia" }
+  ],
+  "piezas": [
+    {
+      "id": "01",
+      "numero": 1,
+      "titulo": "Historia de la gonioscopia",
+      "parte": 1,
+      "autores": "",
+      "fase": "ok_autor",
+      "fase_confirmada": true,
+      "version_enviada": "V5",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 1"],
+        "correcciones": ["CORRECCIONES/Capitulo 1"],
+        "indd": "Partes - Capitulos/Parte 1/01 SEG 2027.indd",
+        "pdfs": ["PDFs/01 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capítulo 1 Monografía SEG", "Modificaciones CAP 1"],
+        "hilos": [17269, 17806, 17953]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V5 enviado el 2-10, sin novedades desde entonces." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" }
+      ]
+    },
+    {
+      "id": "02",
+      "numero": 2,
+      "titulo": "Anatomía del ángulo",
+      "parte": 1,
+      "autores": "",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V5",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 2"],
+        "correcciones": ["CORRECCIONES/Capitulo 2", "CORRECCIONES/Figura 2.7.c Editada por JM.jpg"],
+        "indd": "Partes - Capitulos/Parte 1/02 SEG 2027.indd",
+        "pdfs": ["PDFs/02 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Modificaciones CAP 2"],
+        "hilos": [17801]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V5 enviado el 22-09, sin novedades desde entonces." }
+      ]
+    },
+    {
+      "id": "03",
+      "numero": 3,
+      "titulo": "Técnica gonioscópica",
+      "parte": 1,
+      "autores": "",
+      "fase": "correcciones_aplicadas",
+      "fase_confirmada": true,
+      "version_enviada": "V2",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 3"],
+        "correcciones": ["CORRECCIONES/Capitulo 3"],
+        "indd": "Partes - Capitulos/Parte 1/03 SEG 2027.indd",
+        "pdfs": ["PDFs/03 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capítulo 3 - Técnica gonioscópica", "CAPÍTULO 3 - Técnica", "CAPÍTULO 3 - Cambios"],
+        "hilos": [18271, 20379, 20386]
+      },
+      "avisos": [
+        { "tipo": "esperando_autor", "fecha": "2026-12-14", "texto": "La cita «Swan-Jacob (Figura 3.1F)» sigue en el texto, pero esa lente ya no está en la Figura 3.1 V2. ¿Se quita?" },
+        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Rehacer la Figura 3.1 con 4 lentes (A Goldmann, B Sussman, C Koeppe, D DVX de Ahmed)." }
+      ],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Aplicadas las correcciones V5 (5 cambios de texto, págs. 12–13). El texto desborda 187 caracteres al final de la pág. 17." }
+      ]
+    },
+    {
+      "id": "04",
+      "numero": 4,
+      "titulo": "Clasificación del ángulo",
+      "parte": 1,
+      "autores": "",
+      "fase": "correcciones_recibidas",
+      "fase_confirmada": false,
+      "version_enviada": "V3",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 4"],
+        "correcciones": ["CORRECCIONES/Capirulo 4"],
+        "indd": "Partes - Capitulos/Parte 1/04 SEG 2027.indd",
+        "pdfs": ["PDFs/04 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capítulo 4 - Clasificación", "CAPITULO 4 - Clasificación"],
+        "hilos": [19763, 20378]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V3 enviado el 2-12; contestaron el 5-12 y abrieron hilo nuevo el 13-12, aún sin contestar." }
+      ]
+    },
+    {
+      "id": "05",
+      "numero": 5,
+      "titulo": "",
+      "parte": 2,
+      "autores": "",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 5"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 2/05 SEG 2027.indd",
+        "pdfs": ["PDFs/05 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": []
+    },
+    {
+      "id": "06",
+      "numero": 6,
+      "titulo": "Cierre angular",
+      "parte": 2,
+      "autores": "",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V4",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 6"],
+        "correcciones": ["CORRECCIONES/ARREGLOS CAP 6.docx"],
+        "indd": "Partes - Capitulos/Parte 2/06 SEG 2027.indd",
+        "pdfs": ["PDFs/06 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["capitulo 6", "Capitulo 6 Monografía SEG", "Modificaciones CAP 6", "capitulo 6 completo"],
+        "hilos": [17484, 17342, 17632, 17916, 19220]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." }
+      ]
+    },
+    {
+      "id": "07",
+      "numero": 7,
+      "titulo": "Pseudoexfoliación",
+      "parte": 2,
+      "autores": "",
+      "fase": "correcciones_recibidas",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 7"],
+        "correcciones": ["CORRECCIONES/Capitulo 7"],
+        "indd": "Partes - Capitulos/Parte 2/07 SEG 2027.indd",
+        "pdfs": ["PDFs/07 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capítulo 7 - Pseudoexfoliación"],
+        "hilos": [20050]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase propuesta: hilo suyo del 13-12 (3 correos) sin contestar y «CAPÍTULO 7 V12.docx» en CORRECCIONES (en REVISADOS está el V11). No hay PDF enviado en la carpeta PDFs." }
+      ]
+    },
+    {
+      "id": "08",
+      "numero": 8,
+      "titulo": "Síndrome de dispersión pigmentaria",
+      "parte": 2,
+      "autores": "",
+      "fase": "galerada",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 8"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 2/08 SEG 2027.indd",
+        "pdfs": ["PDFs/08 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["CAPÍTULO 8 - SDP"],
+        "hilos": [20382]
+      },
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
+      ],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Word «CAP 8 - SDP. V8.docx» recibido el 13-12. El Word no trae autores." }
+      ]
+    },
+    {
+      "id": "09",
+      "numero": 9,
+      "titulo": "Tumores del ángulo",
+      "parte": 2,
+      "autores": "Mayerling M. Suriano, Carlos G. Bianciotto† y Carol L. Shields",
+      "fase": "terminado",
+      "fase_confirmada": true,
+      "version_enviada": "V1",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 9"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 2/09 SEG 2027.indd",
+        "pdfs": ["PDFs/09 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capitulo 9, tumores angulares", "capitulo 9 tumores de ángulo"],
+        "hilos": [19841, 19918]
+      },
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Mirar el correo suyo del 23-11 «capitulo 9 tumores de ángulo», que sigue sin contestar." }
+      ],
+      "notas": [
+        { "fecha": "2026-11-12", "texto": "Capítulo dado por finalizado." }
+      ]
+    },
+    {
+      "id": "10",
+      "numero": 10,
+      "titulo": "",
+      "parte": 2,
+      "autores": "",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 10"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 2/10 SEG 2027.indd",
+        "pdfs": ["PDFs/10 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": []
+    },
+    {
+      "id": "11",
+      "numero": 11,
+      "titulo": "Traumatismos oculares",
+      "parte": 2,
+      "autores": "",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V4",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 11"],
+        "correcciones": ["CORRECCIONES/Capitulo 11"],
+        "indd": "Partes - Capitulos/Parte 2/11 SEG 2027.indd",
+        "pdfs": [
+          "PDFs/11 Monografia SEG 2027*.pdf",
+          "PDFs/12 Monografia SEG 2027.pdf",
+          "PDFs/12 Monografia SEG 2027 V2.pdf",
+          "PDFs/12 Monografia SEG 2027 V3.pdf",
+          "PDFs/12 Monografia SEG 2027 V4.pdf"
+        ],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["CAPITULO 11.", "cap 11", "Modificaciones CAP 11", "Modificaciones CAP 12 - Traumatismos"],
+        "hilos": [17657, 17796, 17840, 17924]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Los PDFs de septiembre se llamaron «12 Monografia SEG 2027 V1–V4» (numeración antigua). Fase propuesta: V4 enviado el 28-09, sin novedades en el correo." }
+      ]
+    },
+    {
+      "id": "12",
+      "numero": 12,
+      "titulo": "Lentes gonioscópicas y gonioscopia quirúrgica",
+      "parte": 2,
+      "autores": "",
+      "fase": "galerada",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 12"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 2/12 SEG 2027.indd",
+        "pdfs": ["PDFs/12 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": [
+          "PDFs/12 Monografia SEG 2027.pdf",
+          "PDFs/12 Monografia SEG 2027 V2.pdf",
+          "PDFs/12 Monografia SEG 2027 V3.pdf",
+          "PDFs/12 Monografia SEG 2027 V4.pdf"
+        ]
+      },
+      "correo": {
+        "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas", "CAPÍTULO 12 - Modificaciones"],
+        "hilos": [20257, 20381]
+      },
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
+      ],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." }
+      ]
+    },
+    {
+      "id": "13",
+      "numero": 13,
+      "titulo": "",
+      "parte": 3,
+      "autores": "",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 13"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 3/13 SEG 2027.indd",
+        "pdfs": ["PDFs/13 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": []
+    },
+    {
+      "id": "14",
+      "numero": 14,
+      "titulo": "Cirugía filtrante y dispositivos de drenaje",
+      "parte": 3,
+      "autores": "Sergio Pinar-Sueiro, Aitor Lanzagorta Aresti, José Vicente Piá Ludeña",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V2",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 14"],
+        "correcciones": ["CORRECCIONES/Capitulo 15 - Ahora 14"],
+        "indd": "Partes - Capitulos/Parte 3/14 SEG 2027.indd",
+        "pdfs": ["PDFs/14 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Capitulo 15 Monografía SEG"],
+        "hilos": [18687]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Era el cap. 15 (el hilo de correo sigue con ese número). Fase propuesta: V2 enviado el 19-11, sin respuesta desde entonces." }
+      ]
+    },
+    {
+      "id": "15",
+      "numero": 15,
+      "titulo": "Cirugía de segmento anterior y posterior",
+      "parte": 3,
+      "autores": "",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V1",
+      "carpetas": {
+        "originales": ["REVISADOS/Capitulo 15"],
+        "correcciones": [],
+        "indd": "Partes - Capitulos/Parte 3/15 SEG 2027.indd",
+        "pdfs": ["PDFs/15 Monografia SEG 2027*.pdf"],
+        "excluir_pdfs": ["PDFs/15 Monografia SEG 2027_DIRECCIàN_nov.-20-120901-2026_Conflict.pdf"]
+      },
+      "correo": {
+        "asuntos": ["capitulo 16."],
+        "hilos": [19875]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Era el cap. 16 (el hilo de correo sigue con ese número). Fase propuesta: V1 enviado el 20-11; contestaron ese mismo día (¿OK o correcciones?)." }
+      ]
+    }
+  ]
+}
