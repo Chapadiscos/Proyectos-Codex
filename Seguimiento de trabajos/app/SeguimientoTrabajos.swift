@@ -37,6 +37,8 @@ enum Fase: String, CaseIterable, Identifiable {
     case enviado
     case correccionesRecibidas = "correcciones_recibidas"
     case correccionesAplicadas = "correcciones_aplicadas"
+    /// Correcciones aplicadas y enviadas al autor (V2, V3…): esperando su respuesta, como «Enviado al autor»
+    case correccionesEnviadas = "correcciones_enviadas"
     case okAutor = "ok_autores"
     case terminado
 
@@ -50,6 +52,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .enviado: "Enviado al autor"
         case .correccionesRecibidas: "Correcciones recibidas"
         case .correccionesAplicadas: "Correcciones aplicadas"
+        case .correccionesEnviadas: "Correcciones enviadas"
         case .okAutor: "OK Autores"
         case .terminado: "Terminado"
         }
@@ -63,6 +66,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .enviado: "paperplane"
         case .correccionesRecibidas: "envelope.badge"
         case .correccionesAplicadas: "pencil.and.list.clipboard"
+        case .correccionesEnviadas: "paperplane.circle"
         case .okAutor: "hand.thumbsup"
         case .terminado: "checkmark.seal.fill"
         }
@@ -74,6 +78,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .enviado: .purple
         case .correccionesRecibidas: .orange
         case .correccionesAplicadas: .teal
+        case .correccionesEnviadas: .indigo
         case .okAutor, .terminado: .green
         }
     }
@@ -820,7 +825,7 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
     var r: [Propuesta] = []
     if let c, c.sinContestar, let s = c.ultimoSuyo {
         let dia = diaMes(s.fecha)
-        if p.faseEnum == .enviado {
+        if p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas {
             r.append(Propuesta(id: "c-corr", titulo: "Contestaron el \(dia): pasar a «Correcciones recibidas»") { p in
                 cambiarFase(&p, a: .correccionesRecibidas) })
             r.append(Propuesta(id: "c-ok", titulo: "Contestaron el \(dia): pasar a «OK Autores»") { p in cambiarFase(&p, a: .okAutor) })
@@ -833,9 +838,11 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
     }
     guard let d else { return r }
     if let v = d.pdfVersion, numeroVersion(v) > numeroVersion(p.versionEnviada), let f = d.pdf?.fecha {
-        r.append(Propuesta(id: "pdf", titulo: "Hay un PDF \(v) del \(diaMes(f)): marcar «Enviado al autor \(v)»") { p in
+        // Si ya se le había enviado una versión, esta lleva sus correcciones
+        let destino: Fase = p.versionEnviada != nil || numeroVersion(v) > 1 ? .correccionesEnviadas : .enviado
+        r.append(Propuesta(id: "pdf", titulo: "Hay un PDF \(v) del \(diaMes(f)): marcar «\(destino.nombre) \(v)»") { p in
             p.versionEnviada = v
-            cambiarFase(&p, a: .enviado)
+            cambiarFase(&p, a: destino)
             p.notas.append(Nota(fecha: hoy(), texto: "Enviado \(v) (\(d.pdf!.nombre))"))
         })
     }

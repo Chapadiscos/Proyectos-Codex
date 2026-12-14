@@ -178,7 +178,10 @@ func detectarPiezas(carpeta base: String, tipo: String) -> (piezas: [Pieza], doc
         let d = leerDisco(trabajo: t, pieza: piezas[i])
         let f: Fase = d.faseSugerida ?? (d.pdf != nil ? .enviado : (d.word != nil ? .galerada : .enMaquetacion))
         piezas[i].fase = f.rawValue
-        if f == .enviado { piezas[i].versionEnviada = d.pdfVersion }
+        if f == .enviado {
+            piezas[i].versionEnviada = d.pdfVersion
+            if numeroVersion(d.pdfVersion) > 1 { piezas[i].fase = Fase.correccionesEnviadas.rawValue }
+        }
     }
     piezas.sort { $0.numero < $1.numero }
     for i in piezas.indices { piezas[i].numero = i + 1 }
