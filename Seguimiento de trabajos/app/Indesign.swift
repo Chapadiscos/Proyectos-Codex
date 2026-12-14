@@ -9,6 +9,7 @@ let rutaInDesign = "/Applications/Adobe InDesign 2027/Adobe InDesign 2027.app"
 
 struct Desborde: Codable, Hashable {
     var pagina: String; var caracteres: Int; var texto: String
+    var id: Int?   // id del último marco de la historia (para mostrarlo en InDesign)
     /// Fuera de los pliegos (zona gris de alrededor) o en una maestra: no se imprime tal cual
     var fueraDePagina: Bool { pagina == "mesa" || pagina.hasPrefix("maestra") }
 }
@@ -134,6 +135,37 @@ func leerConInDesign(_ rutas: [String: String]) throws -> [String: EstadoIndd] {
         r[pieza] = e
     }
     return r
+}
+
+/// Selecciona un objeto de un .indd en InDesign 2027 y lo encaja en la ventana (abre InDesign y el
+/// documento si hace falta). Devuelve un texto de error o nil.
+func mostrarEnInDesign(ruta: String, id: Int) async -> String? {
+    if !inDesignAbierto() { guard await abrirInDesign() else { return "No he podido abrir InDesign 2027." } }
+    let jsx = proyecto.appendingPathComponent("jsx/mostrar_en_indesign.jsx")
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Seguimiento-\(UUID().uuidString).jsx")
+    func js(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
+    do {
+        try "app.doScript(File(\"\(js(jsx.path))\"), ScriptLanguage.JAVASCRIPT, [\"\(js(ruta))\", \"\(id)\"]);"
+            .write(to: tmp, atomically: true, encoding: .utf8)
+    } catch { return error.localizedDescription }
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", "with timeout of 300 seconds", "-e",
+                   "tell application \"\(rutaInDesign)\" to do script (POSIX file \"\(tmp.path)\") language javascript",
+                   "-e", "end timeout"]
+    let out = Pipe(), err = Pipe(); p.standardOutput = out; p.standardError = err
+    do { try p.run() } catch { return error.localizedDescription }
+    p.waitUntilExit()
+    let r = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if p.terminationStatus != 0 {
+        return String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Error de InDesign"
+    }
+    if r != "ok" { return r }
+    await MainActor.run {
+        NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == rutaInDesign }?.activate()
+    }
+    return nil
 }
 
 // MARK: - Pasos de Crear Publicación

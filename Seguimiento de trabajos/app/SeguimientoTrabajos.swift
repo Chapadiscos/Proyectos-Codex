@@ -1310,6 +1310,7 @@ func resumenIndd(_ x: EstadoIndd) -> String {
 struct SeccionInDesign: View {
     let x: EstadoIndd
     let actual: Bool
+    @State private var errorMostrar: String?
     var body: some View {
         Section {
             if let e = x.error {
@@ -1323,7 +1324,24 @@ struct SeccionInDesign: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Label("Desborda", systemImage: "text.badge.xmark").foregroundStyle(.red)
                         ForEach(Array(dp.enumerated()), id: \.offset) { _, d in
-                            Text("Pág. \(d.pagina): \(d.caracteres) caracteres («\(d.texto)»)").font(.callout).textSelection(.enabled)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Pág. \(d.pagina): \(d.caracteres) caracteres («\(d.texto)»)").font(.callout).textSelection(.enabled)
+                                Spacer()
+                                if let id = d.id {
+                                    Button("Mostrar en InDesign") {
+                                        let ruta = x.ruta
+                                        Task {
+                                            if let e = await mostrarEnInDesign(ruta: ruta, id: id) { errorMostrar = e }
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                    .help("Abre el documento si hace falta, selecciona el marco que desborda y lo encaja en la ventana")
+                                }
+                            }
+                        }
+                        if let e = errorMostrar { Text(e).font(.caption).foregroundStyle(.orange) }
+                        if dp.contains(where: { $0.id == nil }) {
+                            Text("Vuelve a pulsar «Revisar en InDesign» para poder mostrarlos.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 } else {

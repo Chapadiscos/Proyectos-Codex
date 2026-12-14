@@ -119,7 +119,7 @@
                 var sobran = st.characters.length - dentro;
                 var muestra = "";
                 try { muestra = String(st.characters.itemByRange(dentro, Math.min(dentro + 60, st.characters.length - 1)).contents); } catch (e) {}
-                r.desbordes.push({ pagina: paginaDe(ultimo), caracteres: sobran, texto: muestra.replace(/[\r\n]+/g, " ") });
+                r.desbordes.push({ pagina: paginaDe(ultimo), caracteres: sobran, texto: muestra.replace(/[\r\n]+/g, " "), id: ultimo.id });
             } catch (e) {}
         }
 
