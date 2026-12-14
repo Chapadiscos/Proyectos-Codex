@@ -100,7 +100,11 @@ struct Carpetas: Codable, Hashable {
     var excluirPdfs: [String]?
 }
 
-struct Correo: Codable, Hashable { var asuntos: [String] = []; var hilos: [Int] = [] }
+struct Correo: Codable, Hashable {
+    var asuntos: [String] = []
+    var hilos: [Int] = []
+    var atendidoHasta: String?   // «2026-11-24 20:04:29»: sus correos hasta ahí no piden respuesta
+}
 
 struct Aviso: Codable, Hashable { var tipo: String; var fecha: String; var texto: String
     var tipoAviso: TipoAviso { TipoAviso(rawValue: tipo) ?? .pendienteMio }
@@ -130,7 +134,10 @@ struct Trabajo: Codable, Hashable {
     var nombre: String
     var tipo: String
     var carpeta: String
+    var plantilla: String?   // .indd vacío de referencia: un capítulo de ese tamaño aún no está maquetado
+    var videos: String?      // carpeta de vídeos pendientes de subir
     var partes: [Parte]?
+    var hilosIgnorados: [Int]?
     var piezas: [Pieza]
 }
 
@@ -196,13 +203,20 @@ func jsonDe(_ t: Trabajo) -> JV {
         k.append(("pdfs", ss(p.carpetas.pdfs)))
         if let x = p.carpetas.excluirPdfs { k.append(("excluir_pdfs", ss(x))) }
         c.append(("carpetas", .obj(k)))
-        if let x = p.correo { c.append(("correo", .obj([("asuntos", ss(x.asuntos)), ("hilos", .arr(x.hilos.map { .num($0) }))]))) }
+        if let x = p.correo {
+            var k: [(String, JV)] = [("asuntos", ss(x.asuntos)), ("hilos", .arr(x.hilos.map { .num($0) }))]
+            if let a = x.atendidoHasta { k.append(("atendido_hasta", .str(a))) }
+            c.append(("correo", .obj(k)))
+        }
         c.append(("avisos", .arr(p.avisos.map { .obj([("tipo", .str($0.tipo)), ("fecha", .str($0.fecha)), ("texto", .str($0.texto))]) })))
         c.append(("notas", .arr(p.notas.map { .obj([("fecha", .str($0.fecha)), ("texto", .str($0.texto))]) })))
         return .obj(c)
     }
     var c: [(String, JV)] = [("nombre", .str(t.nombre)), ("tipo", .str(t.tipo)), ("carpeta", .str(t.carpeta))]
+    if let x = t.plantilla { c.append(("plantilla", .str(x))) }
+    if let x = t.videos { c.append(("videos", .str(x))) }
     if let x = t.partes { c.append(("partes", .arr(x.map { .obj([("numero", .num($0.numero)), ("titulo", .str($0.titulo))]) }))) }
+    if let x = t.hilosIgnorados { c.append(("hilos_ignorados", .arr(x.map { .num($0) }))) }
     c.append(("piezas", .arr(t.piezas.map(pieza))))
     return .obj(c)
 }
@@ -225,8 +239,87 @@ struct Documento: Identifiable {
     var documentos: [Documento] = []
     var contactos = Contactos()
     var aviso: String?
+    /// Estado automático del disco: [trabajo: [pieza: estado]]
+    var discos: [String: [String: EstadoDisco]] = [:]
+    var revisando: Set<String> = []
+    /// Correo que se ve en la ventana «Correo»
+    var correoAbierto: MensajeCorreo?
+    /// Estado del correo: [trabajo: [pieza: estado]], hilos sin asignar y error (p. ej. sin permiso)
+    var correos: [String: [String: EstadoCorreo]] = [:]
+    var sinAsignar: [String: [HiloSuelto]] = [:]
+    var errorCorreo: String?
+    var ultimaRevision: [String: Date] = [:]
 
-    init() { cargar() }
+    init() { cargar(); revisarTodos() }
+
+    func revisarTodos() { for d in documentos { revisar(d.id) } }
+
+    /// Lee del disco el estado de todas las piezas de un trabajo (en segundo plano).
+    func revisar(_ docID: String) {
+        guard let i = indice(docID), !revisando.contains(docID) else { return }
+        let t = documentos[i].trabajo
+        revisando.insert(docID)
+        let mios = contactos.misCorreos
+        let suyos = (contactos.trabajos[docID] ?? []).map(\.correo)
+        Task.detached {
+            var r: [String: EstadoDisco] = [:]
+            if carpetaMontada(t) { for p in t.piezas { r[p.id] = leerDisco(trabajo: t, pieza: p) } }
+            var rc: [String: EstadoCorreo] = [:]
+            var sueltos: [HiloSuelto] = []
+            var errorC: String?
+            do {
+                for p in t.piezas {
+                    let at = p.correo?.atendidoHasta.flatMap { formatoAtendido.date(from: $0) }
+                    rc[p.id] = try estadoCorreo(hilos: p.correo?.hilos ?? [], misCorreos: mios, atendido: at)
+                }
+                let asignados = Set(t.piezas.flatMap { $0.correo?.hilos ?? [] } + (t.hilosIgnorados ?? []))
+                sueltos = try hilosSinAsignar(contactos: suyos, excluir: asignados)
+                    .map { HiloSuelto(hilo: $0.hilo, ultimo: $0.ultimo, correos: $0.correos) }
+            } catch { errorC = error.localizedDescription }
+            await MainActor.run { [r, rc, sueltos, errorC] in
+                self.correos[docID] = rc
+                self.sinAsignar[docID] = sueltos
+                self.errorCorreo = errorC
+                self.discos[docID] = r
+                self.revisando.remove(docID)
+                self.ultimaRevision[docID] = Date()
+            }
+        }
+    }
+
+    /// Al volver a la app: revisa si hace más de un minuto de la última vez.
+    func revisarSiToca() {
+        for d in documentos where Date().timeIntervalSince(ultimaRevision[d.id] ?? .distantPast) > 60 { revisar(d.id) }
+    }
+
+    func disco(_ doc: String, _ pieza: String) -> EstadoDisco? { discos[doc]?[pieza] }
+    func correo(_ doc: String, _ pieza: String) -> EstadoCorreo? { correos[doc]?[pieza] }
+
+    /// Cambia el trabajo entero (p. ej. ignorar un hilo) y lo guarda.
+    func modificar(_ doc: String, _ cambio: (inout Trabajo) -> Void) {
+        guard let i = indice(doc) else { return }
+        cambio(&documentos[i].trabajo)
+        guardar(i)
+    }
+
+    /// Asigna un hilo de correo a una pieza (y su asunto como alias) y vuelve a revisar.
+    func asignar(_ h: HiloSuelto, a piezaID: String, en doc: String) {
+        modificar(doc) { t in
+            guard let j = t.piezas.firstIndex(where: { $0.id == piezaID }) else { return }
+            var c = t.piezas[j].correo ?? Correo()
+            if !c.hilos.contains(h.hilo) { c.hilos.append(h.hilo) }
+            let asunto = h.ultimo.asunto.replacingOccurrences(of: #"^(?i)(re|rv|fwd?|enc):\s*"#, with: "", options: .regularExpression)
+            if !asunto.isEmpty, !c.asuntos.contains(asunto) { c.asuntos.append(asunto) }
+            t.piezas[j].correo = c
+        }
+        sinAsignar[doc]?.removeAll { $0.hilo == h.hilo }
+        revisar(doc)
+    }
+
+    func ignorar(_ h: HiloSuelto, en doc: String) {
+        modificar(doc) { t in t.hilosIgnorados = (t.hilosIgnorados ?? []) + [h.hilo] }
+        sinAsignar[doc]?.removeAll { $0.hilo == h.hilo }
+    }
 
     static func fechaArchivo(_ u: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date
@@ -317,9 +410,17 @@ struct SeguimientoApp: App {
                 .frame(minWidth: 1000, minHeight: 560)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     almacen.recargarSiCambiaron()
+                    almacen.revisarSiToca()
                 }
         }
         .windowToolbarStyle(.unified)
+
+        Window("Correo", id: "correo") {
+            VisorCorreo()
+                .environment(almacen)
+                .frame(minWidth: 480, minHeight: 360)
+        }
+        .defaultSize(width: 720, height: 680)
     }
 }
 
@@ -391,40 +492,44 @@ struct VistaTrabajo: View {
         let doc = almacen.documentos[almacen.indice(docID)!]
         let t = doc.trabajo
         VStack(alignment: .leading, spacing: 0) {
-            Cabecera(doc: doc, contactos: almacen.contactos.trabajos[doc.id] ?? [])
+            Cabecera(doc: doc, contactos: almacen.contactos.trabajos[doc.id] ?? [],
+                     sueltos: almacen.sinAsignar[doc.id] ?? [], errorCorreo: almacen.errorCorreo)
                 .padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
             Table(t.piezas, selection: $elegida) {
                 TableColumn("Nº") { p in Text("\(p.numero)").monospacedDigit().foregroundStyle(.secondary) }
-                    .width(28)
+                    .width(24)
                 TableColumn("Capítulo") { p in
                     Text(p.titulo.isEmpty ? "—" : p.titulo).foregroundStyle(p.titulo.isEmpty ? .secondary : .primary)
+                        .help(p.notas.last.map { "\(fechaLegible($0.fecha)): \($0.texto)" } ?? "")
                 }
-                .width(min: 160, ideal: 260)
-                TableColumn("Parte") { p in Text(p.parte.map { "\($0)" } ?? "").foregroundStyle(.secondary) }
-                    .width(40)
+                .width(min: 140, ideal: 230)
                 TableColumn("Fase") { p in
-                    if let b = almacen.pieza(docID, p.id) { CeldaFase(pieza: b) }
-                }
-                .width(min: 230, ideal: 260)
-                TableColumn("Enviado") { p in Text(p.versionEnviada ?? "").monospacedDigit() }
-                    .width(56)
-                TableColumn("Avisos") { p in CeldaAvisos(avisos: p.avisos) }
-                    .width(min: 160, ideal: 300)
-                TableColumn("Última nota") { p in
-                    if let n = p.notas.last {
-                        Text("\(fechaLegible(n.fecha).prefix(5))  \(n.texto)").lineLimit(1).foregroundStyle(.secondary)
-                            .help(n.texto)
+                    if let b = almacen.pieza(docID, p.id) {
+                        CeldaFase(pieza: b, disco: almacen.disco(docID, p.id), correo: almacen.correo(docID, p.id))
                     }
                 }
-                .width(min: 120, ideal: 260)
+                .width(min: 220, ideal: 250)
+                TableColumn("Correo") { p in CeldaCorreo(estado: almacen.correo(docID, p.id)) }
+                    .width(min: 70, ideal: 90)
+                TableColumn("PDF") { p in CeldaPDF(pieza: p, disco: almacen.disco(docID, p.id)) }
+                    .width(min: 80, ideal: 100)
+                TableColumn("Word") { p in CeldaWord(disco: almacen.disco(docID, p.id)) }
+                    .width(min: 70, ideal: 90)
+                TableColumn("Correcciones") { p in CeldaCorrecciones(disco: almacen.disco(docID, p.id)) }
+                    .width(min: 80, ideal: 100)
+                TableColumn("InDesign") { p in CeldaInDesign(disco: almacen.disco(docID, p.id)) }
+                    .width(min: 80, ideal: 100)
+                TableColumn("Avisos") { p in CeldaAvisos(avisos: p.avisos, videos: almacen.disco(docID, p.id)?.videos.count ?? 0) }
+                    .width(min: 140, ideal: 280)
             }
         }
         .navigationTitle(t.nombre)
         .inspector(isPresented: $verDetalle) {
             Group {
                 if let e = elegida, let b = almacen.pieza(docID, e) {
-                    DetallePieza(pieza: b, carpetaBase: t.carpeta).id(e)
+                    DetallePieza(pieza: b, carpetaBase: t.carpeta, disco: almacen.disco(docID, e),
+                                 estadoCorreo: almacen.correo(docID, e)).id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
                 }
@@ -432,6 +537,17 @@ struct VistaTrabajo: View {
             .inspectorColumnWidth(min: 300, ideal: 360, max: 520)
         }
         .toolbar {
+            ToolbarItem {
+                Button { almacen.revisar(docID) } label: {
+                    if almacen.revisando.contains(docID) {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Revisar ahora", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .help("Vuelve a mirar en el servidor los Word, correcciones, .indd, PDFs y vídeos")
+                .disabled(almacen.revisando.contains(docID))
+            }
             ToolbarItem {
                 Button { verDetalle.toggle() } label: { Label("Detalle", systemImage: "sidebar.right") }
             }
@@ -442,6 +558,9 @@ struct VistaTrabajo: View {
 struct Cabecera: View {
     let doc: Documento
     let contactos: [Contacto]
+    let sueltos: [HiloSuelto]
+    let errorCorreo: String?
+    @State private var verSueltos = false
     var body: some View {
         let t = doc.trabajo
         let montada = FileManager.default.fileExists(atPath: t.carpeta)
@@ -457,6 +576,16 @@ struct Cabecera: View {
                 .disabled(!montada)
                 .help(montada ? "Abrir en el Finder" : "El servidor no está montado")
                 Spacer()
+                if let e = errorCorreo {
+                    Label("Sin correo", systemImage: "lock.fill").foregroundStyle(.orange).help(e)
+                } else if !sueltos.isEmpty {
+                    Button { verSueltos = true } label: {
+                        Label("\(sueltos.count) correo\(sueltos.count == 1 ? "" : "s") sin asignar", systemImage: "tray.and.arrow.down")
+                    }
+                    .popover(isPresented: $verSueltos, arrowEdge: .bottom) {
+                        ListaSueltos(docID: doc.id, piezas: doc.trabajo.piezas, sueltos: sueltos)
+                    }
+                }
                 if !contactos.isEmpty {
                     Menu {
                         ForEach(contactos, id: \.self) { c in
@@ -491,6 +620,8 @@ struct Cabecera: View {
 
 struct CeldaFase: View {
     @Binding var pieza: Pieza
+    let disco: EstadoDisco?
+    let correo: EstadoCorreo?
     var body: some View {
         HStack(spacing: 6) {
             Menu {
@@ -511,14 +642,159 @@ struct CeldaFase: View {
                 .buttonStyle(.borderless)
                 .help("Fase propuesta, sin confirmar. Pulsa para confirmarla.")
             }
+            let ps = propuestas(pieza, disco, correo)
+            if !ps.isEmpty {
+                Menu {
+                    ForEach(ps) { pr in
+                        Button(pr.titulo) { pr.aplicar(&pieza) }
+                    }
+                } label: {
+                    Image(systemName: "lightbulb.fill").foregroundStyle(.yellow)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(ps.map(\.titulo).joined(separator: "\n"))
+            }
+        }
+    }
+}
+
+/// Lo que el disco sugiere cambiar en la ficha (nunca se aplica solo).
+struct Propuesta: Identifiable {
+    let id: String
+    let titulo: String
+    let aplicar: (inout Pieza) -> Void
+}
+
+func numeroVersion(_ v: String?) -> Int { Int((v ?? "").filter(\.isNumber)) ?? 0 }
+
+func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta] {
+    var r: [Propuesta] = []
+    if let c, c.sinContestar, let s = c.ultimoSuyo {
+        let dia = diaMes(s.fecha)
+        if p.faseEnum == .enviado {
+            r.append(Propuesta(id: "c-corr", titulo: "Contestaron el \(dia): pasar a «Correcciones recibidas»") { p in
+                cambiarFase(&p, a: .correccionesRecibidas) })
+            r.append(Propuesta(id: "c-ok", titulo: "Contestaron el \(dia): pasar a «OK autor»") { p in cambiarFase(&p, a: .okAutor) })
+        }
+        r.append(Propuesta(id: "c-atendido", titulo: "Su correo del \(dia) no necesita respuesta: marcar como atendido") { p in
+            var co = p.correo ?? Correo()
+            co.atendidoHasta = formatoAtendido.string(from: s.fecha)
+            p.correo = co
+        })
+    }
+    guard let d else { return r }
+    if let v = d.pdfVersion, numeroVersion(v) > numeroVersion(p.versionEnviada), let f = d.pdf?.fecha {
+        r.append(Propuesta(id: "pdf", titulo: "Hay un PDF \(v) del \(diaMes(f)): marcar «Enviado al autor \(v)»") { p in
+            p.versionEnviada = v
+            cambiarFase(&p, a: .enviado)
+            p.notas.append(Nota(fecha: hoy(), texto: "Enviado \(v) (\(d.pdf!.nombre))"))
+        })
+    }
+    if let f = d.faseSugerida, f != p.faseEnum {
+        let motivo: String
+        switch f {
+        case .sinOriginal: motivo = "no hay Word y el .indd es la plantilla vacía"
+        case .wordRecibido: motivo = "hay Word (\(d.word!.nombre)) y el .indd es la plantilla vacía"
+        default:
+            motivo = d.correccionesNuevas.isEmpty ? "el Word es más nuevo que el .indd y el último PDF"
+                : "\(d.correccionesNuevas.count) archivo\(d.correccionesNuevas.count == 1 ? "" : "s") de correcciones posteriores al .indd y al último PDF"
+        }
+        r.append(Propuesta(id: "fase", titulo: "Pasar a «\(f.nombre)»: \(motivo)") { p in cambiarFase(&p, a: f) })
+    }
+    return r
+}
+
+func diaMes(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "dd-MM"; return f.string(from: d) }
+func diaMesHora(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "dd-MM-yy HH:mm"; return f.string(from: d) }
+
+struct CeldaPDF: View {
+    let pieza: Pieza
+    let disco: EstadoDisco?
+    var body: some View {
+        if let d = disco, let pdf = d.pdf {
+            let distinto = numeroVersion(d.pdfVersion) != numeroVersion(pieza.versionEnviada)
+            HStack(spacing: 4) {
+                Text(d.pdfVersion ?? "").monospacedDigit().bold()
+                Text(diaMes(pdf.fecha)).foregroundStyle(.secondary)
+                if distinto { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
+            }
+            .help("\(pdf.nombre)\n\(diaMesHora(pdf.fecha))" + (distinto ? "\nLa ficha dice: \(pieza.versionEnviada ?? "nada enviado")" : ""))
+        } else if let v = pieza.versionEnviada {
+            Text(v).foregroundStyle(.secondary).help("Según la ficha; no encuentro el PDF")
+        }
+    }
+}
+
+struct CeldaWord: View {
+    let disco: EstadoDisco?
+    var body: some View {
+        if let d = disco, let w = d.word {
+            HStack(spacing: 4) {
+                Text(versionEn(w.nombre) ?? "✓").monospacedDigit()
+                Text(diaMes(w.fecha)).foregroundStyle(.secondary)
+                if d.wordNuevo { Image(systemName: "sparkle").foregroundStyle(.orange) }
+            }
+            .help(w.ruta + "\n" + diaMesHora(w.fecha) + (d.wordNuevo ? "\nMás nuevo que el .indd y el último PDF" : ""))
+        } else if disco != nil {
+            Text("—").foregroundStyle(.tertiary).help("No hay Word en la carpeta de originales")
+        }
+    }
+}
+
+struct CeldaCorrecciones: View {
+    let disco: EstadoDisco?
+    var body: some View {
+        if let d = disco, !d.correcciones.isEmpty {
+            HStack(spacing: 4) {
+                if !d.correccionesNuevas.isEmpty {
+                    Label("\(d.correccionesNuevas.count) nueva\(d.correccionesNuevas.count == 1 ? "" : "s")", systemImage: "envelope.badge.fill")
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("\(d.correcciones.count)").foregroundStyle(.secondary)
+                    Text(diaMes(d.correcciones[0].fecha)).foregroundStyle(.tertiary)
+                }
+            }
+            .help(d.correcciones.prefix(12).map { "\(diaMes($0.fecha))  \($0.nombre)\(d.correccionesNuevas.contains($0) ? "  (nueva)" : "")" }
+                .joined(separator: "\n"))
+        }
+    }
+}
+
+struct CeldaInDesign: View {
+    let disco: EstadoDisco?
+    var body: some View {
+        if let d = disco {
+            if let i = d.indd {
+                HStack(spacing: 4) {
+                    if d.inddPlantilla {
+                        Text("vacío").foregroundStyle(.secondary)
+                    } else {
+                        Text(diaMes(i.fecha))
+                    }
+                    if d.inddAbierto { Image(systemName: "lock.fill").foregroundStyle(.blue) }
+                    if d.cambiosSinEnviar { Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(.purple) }
+                }
+                .help("\(i.nombre)\n\(diaMesHora(i.fecha))" + (d.inddPlantilla ? "\nEs la plantilla vacía" : "")
+                      + (d.cambiosSinEnviar ? "\nCambios sin enviar: más nuevo que el último PDF" : "")
+                      + (d.inddAbierto ? "\nAbierto ahora en InDesign" : ""))
+            } else {
+                Text("no existe").foregroundStyle(.red.opacity(0.7))
+            }
         }
     }
 }
 
 struct CeldaAvisos: View {
     let avisos: [Aviso]
+    var videos = 0
     var body: some View {
         HStack(spacing: 8) {
+            if videos > 0 {
+                Label("\(videos)", systemImage: "film").foregroundStyle(.secondary)
+                    .help("\(videos) vídeo\(videos == 1 ? "" : "s") pendiente\(videos == 1 ? "" : "s") de subir")
+            }
             ForEach(Array(avisos.enumerated()), id: \.offset) { _, a in
                 Label(a.texto, systemImage: a.tipoAviso.icono)
                     .foregroundStyle(a.tipoAviso.color)
@@ -533,6 +809,8 @@ struct DetallePieza: View {
     @Environment(Almacen.self) private var almacen
     @Binding var pieza: Pieza
     let carpetaBase: String
+    let disco: EstadoDisco?
+    let estadoCorreo: EstadoCorreo?
     @State private var notaNueva = ""
 
     var body: some View {
@@ -558,6 +836,48 @@ struct DetallePieza: View {
                 TextField("Última versión enviada", text: Binding(get: { pieza.versionEnviada ?? "" },
                                                                   set: { pieza.versionEnviada = $0.isEmpty ? nil : $0 }),
                           prompt: Text("V1, V2…"))
+            }
+
+            let ps = propuestas(pieza, disco, estadoCorreo)
+            if !ps.isEmpty {
+                Section("Propuestas") {
+                    ForEach(ps) { pr in
+                        HStack(alignment: .top) {
+                            Image(systemName: "lightbulb.fill").foregroundStyle(.yellow)
+                            Text(pr.titulo)
+                            Spacer()
+                            Button("Aplicar") { pr.aplicar(&pieza) }
+                        }
+                    }
+                }
+            }
+            if let d = disco {
+                Section {
+                    FilaDisco(titulo: "Word", archivo: d.word, base: carpetaBase,
+                              nota: d.wordNuevo ? "más nuevo que el .indd y el último PDF" : nil)
+                    FilaDisco(titulo: "InDesign", archivo: d.indd, base: carpetaBase,
+                              nota: [d.inddPlantilla ? "plantilla vacía" : nil, d.inddAbierto ? "abierto ahora" : nil,
+                              d.cambiosSinEnviar ? "cambios sin enviar" : nil]
+                                .compactMap { $0 }.joined(separator: " · ").nilSiVacio)
+                    FilaDisco(titulo: "Último PDF", archivo: d.pdf, base: carpetaBase, nota: d.pdfVersion)
+                    if !d.correcciones.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Correcciones (\(d.correcciones.count)\(d.correccionesNuevas.isEmpty ? "" : ", \(d.correccionesNuevas.count) nuevas"))")
+                                .font(.caption).foregroundStyle(.secondary)
+                            ForEach(d.correcciones.prefix(10), id: \.self) { a in
+                                BotonArchivo(archivo: a, base: carpetaBase, destacado: d.correccionesNuevas.contains(a))
+                            }
+                        }
+                    }
+                    if !d.videos.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Vídeos pendientes de subir (\(d.videos.count))").font(.caption).foregroundStyle(.secondary)
+                            ForEach(d.videos, id: \.self) { v in
+                                Label(v, systemImage: "film").lineLimit(1).truncationMode(.middle).font(.callout)
+                            }
+                        }
+                    }
+                } header: { Text("En el disco") }
             }
 
             Section {
@@ -613,11 +933,12 @@ struct DetallePieza: View {
 
             if let c = pieza.correo, !(c.asuntos.isEmpty && c.hilos.isEmpty) {
                 Section {
+                    if let e = estadoCorreo { ResumenCorreo(estado: e) }
                     ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos)
                 } header: {
                     Text("Correo").help("Hilos: " + c.asuntos.joined(separator: " · "))
                 } footer: {
-                    Text("Pulsa un correo para abrirlo en Mail.").font(.caption).foregroundStyle(.secondary)
+                    Text("Pulsa un correo para verlo; con el botón derecho, «Abrir en Mail».").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -659,6 +980,134 @@ struct FilaRutas: View {
                     .help(existe ? "Mostrar en el Finder" : "No existe (o el servidor no está montado)")
                 }
             }
+        }
+    }
+}
+
+extension String { var nilSiVacio: String? { isEmpty ? nil : self } }
+
+struct FilaDisco: View {
+    let titulo: String
+    let archivo: ArchivoDisco?
+    let base: String
+    var nota: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(titulo).font(.caption).foregroundStyle(.secondary)
+                if let n = nota { Text("· " + n).font(.caption).foregroundStyle(.orange) }
+            }
+            if let a = archivo { BotonArchivo(archivo: a, base: base) } else { Text("—").foregroundStyle(.tertiary) }
+        }
+    }
+}
+
+struct BotonArchivo: View {
+    let archivo: ArchivoDisco
+    let base: String
+    var destacado = false
+    var body: some View {
+        Button {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (base as NSString).appendingPathComponent(archivo.ruta))])
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(diaMes(archivo.fecha)).monospacedDigit().foregroundStyle(destacado ? Color.orange : Color.secondary)
+                Text(archivo.nombre).lineLimit(1).truncationMode(.middle)
+            }
+            .font(.callout)
+        }
+        .buttonStyle(.borderless)
+        .help(archivo.ruta + "\n" + diaMesHora(archivo.fecha) + "\nMostrar en el Finder")
+    }
+}
+
+struct CeldaCorreo: View {
+    let estado: EstadoCorreo?
+    var body: some View {
+        if let e = estado {
+            if e.sinContestar, let s = e.ultimoSuyo {
+                Label(diaMes(s.fecha), systemImage: "envelope.badge.fill").foregroundStyle(.orange)
+                    .help("Correo suyo del \(diaMesHora(s.fecha)) sin contestar:\n\(s.asunto)\n\(s.resumen.prefix(160))")
+            } else if e.esperando, let m = e.ultimoMio {
+                Label("\(e.diasEsperando) d", systemImage: "paperplane").foregroundStyle(.secondary)
+                    .help("Le escribiste el \(diaMesHora(m.fecha)); sin respuesta desde entonces")
+            } else if e.total > 0 {
+                Image(systemName: "checkmark").foregroundStyle(.tertiary).help("Al día")
+            }
+        }
+    }
+}
+
+struct ResumenCorreo: View {
+    let estado: EstadoCorreo
+    var body: some View {
+        if estado.sinContestar, let s = estado.ultimoSuyo {
+            Label("Correo suyo del \(diaMesHora(s.fecha)) sin contestar", systemImage: "envelope.badge.fill")
+                .foregroundStyle(.orange)
+        } else if estado.esperando, let m = estado.ultimoMio {
+            Label("Le escribiste el \(diaMesHora(m.fecha)): \(estado.diasEsperando) días sin respuesta", systemImage: "paperplane")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Hilos con los contactos del trabajo que no están en ningún capítulo.
+struct ListaSueltos: View {
+    @Environment(Almacen.self) private var almacen
+    @Environment(\.openWindow) private var openWindow
+    let docID: String
+    let piezas: [Pieza]
+    let sueltos: [HiloSuelto]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Correos sin asignar").font(.headline).padding(12)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(sueltos) { h in fila(h); Divider() }
+                }
+                .padding(12)
+            }
+        }
+        .frame(width: 520, height: min(520, CGFloat(90 + sueltos.count * 95)))
+    }
+
+    @ViewBuilder func fila(_ h: HiloSuelto) -> some View {
+        let m = h.ultimo
+        let sugerido = capituloEnAsunto(m.asunto).flatMap { n in piezas.first { $0.numero == n } }
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                almacen.correoAbierto = m
+                openWindow(id: "correo")
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(diaMesHora(m.fecha)) · \(m.nombre.isEmpty ? m.de : m.nombre) · \(h.correos) correo\(h.correos == 1 ? "" : "s")")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(m.asunto).lineLimit(1)
+                    if !m.resumen.isEmpty { Text(m.resumen).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Ver el correo")
+            HStack {
+                if let s = sugerido {
+                    Button("Asignar al cap. \(s.numero)") { almacen.asignar(h, a: s.id, en: docID) }
+                        .help("Según el asunto. Ojo con la numeración antigua.")
+                }
+                Menu(sugerido == nil ? "Asignar a…" : "Otro…") {
+                    ForEach(piezas) { p in
+                        Button("\(p.numero). \(p.titulo.isEmpty ? "—" : p.titulo)") { almacen.asignar(h, a: p.id, en: docID) }
+                    }
+                }
+                .fixedSize()
+                Spacer()
+                Button("Ignorar") { almacen.ignorar(h, en: docID) }
+                    .help("No es de ningún capítulo: no volverá a salir")
+            }
+            .controlSize(.small)
         }
     }
 }

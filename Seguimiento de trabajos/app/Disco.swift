@@ -1,0 +1,167 @@
+// Estado automático de cada pieza leído del disco (sin abrir InDesign ni Mail, sin modificar nada):
+// Word vigente, correcciones (y cuáles son nuevas), .indd (plantilla vacía, abierto), último PDF y vídeos.
+import Foundation
+import Darwin
+
+struct ArchivoDisco: Hashable {
+    let ruta: String         // relativa a la carpeta del trabajo
+    let fecha: Date
+    let tamano: Int
+    var nombre: String { (ruta as NSString).lastPathComponent }
+}
+
+struct EstadoDisco: Hashable {
+    var word: ArchivoDisco?
+    var correcciones: [ArchivoDisco] = []
+    var correccionesNuevas: [ArchivoDisco] = []
+    var indd: ArchivoDisco?
+    var inddPlantilla = false
+    var inddAbierto = false
+    var pdf: ArchivoDisco?
+    var pdfVersion: String?
+    var videos: [String] = []
+    /// Fecha que marca «lo último que hice»: el .indd (si no es la plantilla) o el último PDF.
+    var referencia: Date? {
+        [inddPlantilla ? nil : indd?.fecha, pdf?.fecha].compactMap { $0 }.max()
+    }
+    /// El .indd se ha tocado después del último PDF (más de 10 minutos).
+    var cambiosSinEnviar: Bool {
+        guard let i = indd, !inddPlantilla, let p = pdf else { return false }
+        return i.fecha.timeIntervalSince(p.fecha) > 600
+    }
+    var wordNuevo: Bool {
+        guard let w = word, let r = referencia else { return false }
+        return w.fecha > r
+    }
+
+    /// Fase que sugiere el disco (nil si el disco no dice nada claro).
+    var faseSugerida: Fase? {
+        if indd == nil || inddPlantilla { return word == nil ? .sinOriginal : .wordRecibido }
+        if !correccionesNuevas.isEmpty || wordNuevo { return .correccionesRecibidas }
+        return nil
+    }
+}
+
+/// «CAP 3. V5.docx» → «V5»; sin número → nil
+func versionEn(_ nombre: String) -> String? {
+    guard let r = nombre.range(of: #"(?i)(?<![A-Za-z])V ?(\d+)(?!\d)"#, options: .regularExpression) else { return nil }
+    return "V" + nombre[r].filter(\.isNumber)
+}
+
+private let extensionesWord: Set<String> = ["doc", "docx", "rtf", "odt"]
+
+private func archivo(_ url: URL, base: String) -> ArchivoDisco? {
+    guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]),
+          v.isRegularFile == true else { return nil }
+    var rel = url.path
+    if rel.hasPrefix(base + "/") { rel.removeFirst(base.count + 1) }
+    return ArchivoDisco(ruta: rel, fecha: v.contentModificationDate ?? .distantPast, tamano: v.fileSize ?? 0)
+}
+
+private func esBasura(_ n: String) -> Bool {
+    n.hasPrefix(".") || n.hasPrefix("~$") || n.hasPrefix("~") && n.hasSuffix(".idlk") || n == "Icon\r"
+}
+
+/// Archivos de una ruta: si es carpeta, todo lo que contiene (recursivo); si es archivo, él mismo.
+private func archivos(en rel: String, base: String) -> [ArchivoDisco] {
+    let fm = FileManager.default
+    let completa = (base as NSString).appendingPathComponent(rel)
+    var esDir: ObjCBool = false
+    guard fm.fileExists(atPath: completa, isDirectory: &esDir) else { return [] }
+    if !esDir.boolValue { return archivo(URL(fileURLWithPath: completa), base: base).map { [$0] } ?? [] }
+    var r: [ArchivoDisco] = []
+    let e = fm.enumerator(at: URL(fileURLWithPath: completa),
+                          includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey],
+                          options: [.skipsHiddenFiles, .skipsPackageDescendants])
+    while let u = e?.nextObject() as? URL {
+        if esBasura(u.lastPathComponent) { continue }
+        if let a = archivo(u, base: base) { r.append(a) }
+    }
+    return r
+}
+
+/// «PDFs/03 Monografia SEG 2027*.pdf» → archivos que casan (el comodín solo en el nombre).
+private func patron(_ rel: String, base: String) -> [ArchivoDisco] {
+    guard rel.contains("*") || rel.contains("?") else { return archivos(en: rel, base: base) }
+    let dir = (base as NSString).appendingPathComponent((rel as NSString).deletingLastPathComponent)
+    let pat = (rel as NSString).lastPathComponent
+    let nombres = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+    return nombres.filter { !esBasura($0) && fnmatch(pat, $0, 0) == 0 }
+        .compactMap { archivo(URL(fileURLWithPath: (dir as NSString).appendingPathComponent($0)), base: base) }
+}
+
+func leerDisco(trabajo t: Trabajo, pieza p: Pieza) -> EstadoDisco {
+    let base = t.carpeta
+    var e = EstadoDisco()
+
+    // Word vigente: el más reciente de las carpetas de originales
+    let originales = p.carpetas.originales.flatMap { archivos(en: $0, base: base) }
+    let words = originales.filter { extensionesWord.contains(($0.nombre as NSString).pathExtension.lowercased()) }
+    // Mismo nombre en .doc y .docx: vale el .docx. Empate de fecha: gana el que lleva versión («V6»).
+    let docx = Set(words.filter { $0.nombre.lowercased().hasSuffix(".docx") }.map { ($0.ruta as NSString).deletingPathExtension.lowercased() })
+    let candidatos = words.filter { w in
+        !(w.nombre.lowercased().hasSuffix(".doc") && docx.contains((w.ruta as NSString).deletingPathExtension.lowercased()))
+    }
+    e.word = candidatos.max { a, b in
+        let fa = a.fecha.timeIntervalSince1970.rounded(), fb = b.fecha.timeIntervalSince1970.rounded()
+        if abs(fa - fb) > 60 { return fa < fb }
+        return (versionEn(a.nombre) == nil ? 0 : 1) < (versionEn(b.nombre) == nil ? 0 : 1)
+    }
+
+    // InDesign
+    if let rel = p.carpetas.indd {
+        let completa = (base as NSString).appendingPathComponent(rel)
+        e.indd = archivo(URL(fileURLWithPath: completa), base: base)
+        if let i = e.indd {
+            if let pl = t.plantilla, let b = archivo(URL(fileURLWithPath: (base as NSString).appendingPathComponent(pl)), base: base) {
+                e.inddPlantilla = Double(i.tamano) <= Double(b.tamano) * 1.05
+            }
+            // Bloqueo de InDesign: «~08 seg 2027~g)ik_v.idlk» junto al documento
+            let dir = (completa as NSString).deletingLastPathComponent
+            let raiz = "~" + ((i.nombre as NSString).deletingPathExtension).lowercased()
+            let otros = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            e.inddAbierto = otros.contains { n in
+                let l = n.lowercased()
+                return l.hasSuffix(".idlk") && l.hasPrefix(raiz + "~")
+            }
+        }
+    }
+
+    // Último PDF (por fecha), quitando los excluidos
+    let excluir = Set(p.carpetas.excluirPdfs ?? [])
+    let pdfs = p.carpetas.pdfs.flatMap { patron($0, base: base) }.filter { !excluir.contains($0.ruta) }
+    e.pdf = pdfs.max { $0.fecha < $1.fecha }
+    if let pdf = e.pdf { e.pdfVersion = versionEn(pdf.nombre) ?? "V1" }
+
+    // Correcciones y cuáles son posteriores a lo último que hice
+    e.correcciones = p.carpetas.correcciones.flatMap { archivos(en: $0, base: base) }.sorted { $0.fecha > $1.fecha }
+    if let r = e.referencia {
+        e.correccionesNuevas = e.correcciones.filter { $0.fecha > r }
+    } else {
+        e.correccionesNuevas = e.correcciones
+    }
+
+    // Vídeos pendientes de subir: «CAP 4. VIDEO…», «CAP11. VIDEO…» o una subcarpeta «Capitulo 3»
+    if let v = t.videos {
+        let dir = (base as NSString).appendingPathComponent(v)
+        let n = p.numero
+        let archivoCap = #"(?i)^CAP\.?\s*0*\#(n)(?!\d)"#
+        let carpetaCap = #"(?i)^Cap[ií]tulo\s*0*\#(n)(?!\d)"#
+        for nombre in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !esBasura(nombre) {
+            let ruta = (dir as NSString).appendingPathComponent(nombre)
+            var esDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: ruta, isDirectory: &esDir)
+            if esDir.boolValue {
+                if nombre.range(of: carpetaCap, options: .regularExpression) != nil {
+                    let dentro = (try? FileManager.default.contentsOfDirectory(atPath: ruta)) ?? []
+                    e.videos += dentro.filter { !esBasura($0) }.sorted().map { "\(nombre)/\($0)" }
+                }
+            } else if nombre.range(of: archivoCap, options: .regularExpression) != nil {
+                e.videos.append(nombre)
+            }
+        }
+    }
+    return e
+}
+
+func carpetaMontada(_ t: Trabajo) -> Bool { FileManager.default.fileExists(atPath: t.carpeta) }

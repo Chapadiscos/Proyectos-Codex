@@ -152,9 +152,95 @@ func abrirEnMail(_ m: MensajeCorreo) -> String? {
     return nil
 }
 
+// MARK: - Estado del correo de una pieza
+
+struct EstadoCorreo: Hashable {
+    var ultimoMio: MensajeCorreo?
+    var ultimoSuyo: MensajeCorreo?
+    var total = 0
+    var atendido: Date?
+    /// Su último correo es posterior al mío (y no lo he marcado como atendido): falta contestar.
+    var sinContestar: Bool {
+        guard let s = ultimoSuyo else { return false }
+        return s.fecha > (ultimoMio?.fecha ?? .distantPast) && s.fecha > (atendido ?? .distantPast)
+    }
+    /// Mi último correo es posterior al suyo: espero respuesta.
+    var esperando: Bool {
+        guard let m = ultimoMio else { return false }
+        return m.fecha > (ultimoSuyo?.fecha ?? .distantPast)
+    }
+    var diasEsperando: Int {
+        guard esperando, let m = ultimoMio else { return 0 }
+        return Calendar.current.dateComponents([.day], from: m.fecha, to: Date()).day ?? 0
+    }
+}
+
+func estadoCorreo(hilos: [Int], misCorreos: [String], atendido: Date? = nil) throws -> EstadoCorreo {
+    let cs = try leerCorreos(hilos: hilos)
+    let mios = Set(misCorreos.map { $0.lowercased() })
+    var e = EstadoCorreo(total: cs.count, atendido: atendido)
+    e.ultimoMio = cs.first { mios.contains($0.de.lowercased()) }
+    e.ultimoSuyo = cs.first { !mios.contains($0.de.lowercased()) }
+    return e
+}
+
+/// Hilos recientes con los contactos del trabajo que no están en ninguna pieza ni ignorados.
+/// Devuelve el último correo de cada hilo (para verlo) con su conversation_id.
+func hilosSinAsignar(contactos: [String], excluir: Set<Int>, dias: Int = 120) throws -> [(hilo: Int, ultimo: MensajeCorreo, correos: Int)] {
+    guard !contactos.isEmpty else { return [] }
+    let ruta = carpetaMail.appendingPathComponent("MailData/Envelope Index").path
+    guard FileManager.default.isReadableFile(atPath: ruta) else { throw ErrorCorreo.sinPermiso }
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(ruta, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); throw ErrorCorreo.sinPermiso }
+    defer { sqlite3_close(db) }
+    sqlite3_busy_timeout(db, 2000)
+    let lista = contactos.map { "'" + $0.lowercased().replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
+    let desde = Int(Date().timeIntervalSince1970) - dias * 86400
+    let sql = """
+        SELECT m.conversation_id, count(*) FROM messages m
+        WHERE m.date_sent > \(desde) AND m.deleted = 0 AND m.conversation_id <> 0 AND (
+          m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) IN (\(lista)))
+          OR m.ROWID IN (SELECT r.message FROM recipients r JOIN addresses a ON a.ROWID = r.address
+                         WHERE lower(a.address) IN (\(lista))))
+        GROUP BY m.conversation_id
+        """
+    var st: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else {
+        throw ErrorCorreo.fallo("Error al buscar hilos: \(String(cString: sqlite3_errmsg(db)))")
+    }
+    var hilos: [(Int, Int)] = []
+    while sqlite3_step(st) == SQLITE_ROW {
+        let h = Int(sqlite3_column_int64(st, 0))
+        if !excluir.contains(h) { hilos.append((h, Int(sqlite3_column_int64(st, 1)))) }
+    }
+    sqlite3_finalize(st)
+    var r: [(hilo: Int, ultimo: MensajeCorreo, correos: Int)] = []
+    for (h, n) in hilos {
+        if let u = try leerCorreos(hilos: [h]).first { r.append((h, u, n)) }
+    }
+    return r.sorted { $0.ultimo.fecha > $1.ultimo.fecha }
+}
+
+/// «CAPÍTULO 3 - Cambios», «capitulo 16.», «Modificaciones CAP 11» → número que dice el asunto
+func capituloEnAsunto(_ asunto: String) -> Int? {
+    guard let r = asunto.range(of: #"(?i)\bcap(?:[íi]tulo|irulo)?\.?\s*(\d{1,2})(?!\d)"#, options: .regularExpression) else { return nil }
+    return Int(asunto[r].filter(\.isNumber))
+}
+
+struct HiloSuelto: Identifiable, Hashable {
+    let hilo: Int
+    let ultimo: MensajeCorreo
+    let correos: Int
+    var id: Int { hilo }
+}
+
+let formatoAtendido: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f }()
+
 // MARK: - Vista
 
 struct ListaCorreos: View {
+    @Environment(Almacen.self) private var almacen
+    @Environment(\.openWindow) private var openWindow
     let hilos: [Int]
     let misCorreos: [String]
     @State private var correos: [MensajeCorreo]?
@@ -200,11 +286,8 @@ struct ListaCorreos: View {
     @ViewBuilder func fila(_ c: MensajeCorreo) -> some View {
         let mio = esMio(c)
         Button {
-            abriendo = c.id; errorAbrir = nil
-            Task.detached {
-                let e = abrirEnMail(c)
-                await MainActor.run { errorAbrir = e; abriendo = nil }
-            }
+            almacen.correoAbierto = c
+            openWindow(id: "correo")
         } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: mio ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
@@ -236,7 +319,17 @@ struct ListaCorreos: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Abrir en Mail")
+        .background(almacen.correoAbierto?.id == c.id ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .help("Ver el correo")
+        .contextMenu {
+            Button("Abrir en Mail") {
+                abriendo = c.id; errorAbrir = nil
+                Task.detached {
+                    let e = abrirEnMail(c)
+                    await MainActor.run { errorAbrir = e; abriendo = nil }
+                }
+            }
+        }
     }
 
     func fechaHora(_ d: Date) -> String {

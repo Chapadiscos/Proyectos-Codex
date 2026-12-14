@@ -2,6 +2,8 @@
   "nombre": "Monografía SEG 2027",
   "tipo": "libro",
   "carpeta": "/Volumes/MACLINE SERVER/LIBROS/MONOGRAFIA SEG 2027",
+  "plantilla": "Maqueta base Monografia SEG 2027.indd",
+  "videos": "Videos SEG (Para subir)",
   "partes": [
     { "numero": 1, "titulo": "Fundamentos de la gonioscopia" },
     { "numero": 2, "titulo": "Patología clínica" },
@@ -14,7 +16,7 @@
       "titulo": "Historia de la gonioscopia",
       "parte": 1,
       "autores": "",
-      "fase": "ok_autor",
+      "fase": "enviado",
       "fase_confirmada": true,
       "version_enviada": "V5",
       "carpetas": {
@@ -34,7 +36,8 @@
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
         { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" },
-        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" }
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" }
       ]
     },
     {
@@ -44,7 +47,7 @@
       "parte": 1,
       "autores": "",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V5",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 2"],
@@ -59,7 +62,9 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V5 enviado el 22-09, sin novedades desde entonces." }
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V5 enviado el 22-09, sin novedades desde entonces." },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" }
       ]
     },
     {
