@@ -41,6 +41,15 @@ enum Fase: String, CaseIterable, Identifiable {
     case correccionesEnviadas = "correcciones_enviadas"
     case okAutor = "ok_autores"
     case terminado
+    // Publicidad (periódico): Sin original → Recibido → Colocado → Terminado
+    case publiRecibida = "publi_recibida"
+    case publiColocada = "publi_colocada"
+
+    /// Fases que se pueden elegir para una pieza (la publicidad tiene las suyas, abreviadas)
+    static func para(_ p: Pieza) -> [Fase] {
+        p.publicidad == true ? [.sinOriginal, .publiRecibida, .publiColocada, .terminado]
+                             : allCases.filter { $0 != .publiRecibida && $0 != .publiColocada }
+    }
 
     var id: String { rawValue }
     var nombre: String {
@@ -55,6 +64,8 @@ enum Fase: String, CaseIterable, Identifiable {
         case .correccionesEnviadas: "Correcciones enviadas"
         case .okAutor: "OK Autores"
         case .terminado: "Terminado"
+        case .publiRecibida: "Recibido"
+        case .publiColocada: "Colocado"
         }
     }
     var icono: String {
@@ -69,6 +80,8 @@ enum Fase: String, CaseIterable, Identifiable {
         case .correccionesEnviadas: "paperplane.circle"
         case .okAutor: "hand.thumbsup"
         case .terminado: "checkmark.seal.fill"
+        case .publiRecibida: "tray.and.arrow.down"
+        case .publiColocada: "square.on.square"
         }
     }
     var color: Color {
@@ -80,6 +93,8 @@ enum Fase: String, CaseIterable, Identifiable {
         case .correccionesAplicadas: .teal
         case .correccionesEnviadas: .indigo
         case .okAutor, .terminado: .green
+        case .publiRecibida: .blue
+        case .publiColocada: .teal
         }
     }
 }
@@ -121,6 +136,10 @@ struct Pieza: Codable, Hashable, Identifiable {
     var id: String
     var numero: Int
     var titulo: String
+    /// Periódico: páginas que ocupa («3-4», «31»); nil hasta paginar
+    var paginas: String?
+    /// Periódico: anuncio (fases abreviadas)
+    var publicidad: Bool?
     var parte: Int?
     var autores: String?
     /// Revista: clave de su sección en el número («monografia», «comunicacion#2»…, la de «Llevar al número»).
@@ -144,6 +163,7 @@ struct Trabajo: Codable, Hashable {
     var carpeta: String
     var plantilla: String?   // .indd vacío de referencia: un capítulo de ese tamaño aún no está maquetado
     var documento: String?   // revista: .indd del número completo («Acta Estrabologica VLVN2.indd»)
+    var paginas: Int?        // periódico: páginas del número (para el planillo; 32 si no se dice)
     var videos: String?      // carpeta de vídeos pendientes de subir
     var partes: [Parte]?
     var hilosIgnorados: [Int]?
@@ -212,6 +232,8 @@ func jsonDe(_ t: Trabajo) -> JV {
     func ss(_ a: [String]) -> JV { .arr(a.map { .str($0) }) }
     func pieza(_ p: Pieza) -> JV {
         var c: [(String, JV)] = [("id", .str(p.id)), ("numero", .num(p.numero)), ("titulo", .str(p.titulo))]
+        if let x = p.paginas { c.append(("paginas", .str(x))) }
+        if let x = p.publicidad { c.append(("publicidad", .bool(x))) }
         if let x = p.parte { c.append(("parte", .num(x))) }
         if let x = p.autores { c.append(("autores", .str(x))) }
         if let x = p.seccion { c.append(("seccion", .str(x))) }
@@ -235,6 +257,7 @@ func jsonDe(_ t: Trabajo) -> JV {
     var c: [(String, JV)] = [("nombre", .str(t.nombre)), ("tipo", .str(t.tipo)), ("carpeta", .str(t.carpeta))]
     if let x = t.plantilla { c.append(("plantilla", .str(x))) }
     if let x = t.documento { c.append(("documento", .str(x))) }
+    if let x = t.paginas { c.append(("paginas", .num(x))) }
     if let x = t.videos { c.append(("videos", .str(x))) }
     if let x = t.partes { c.append(("partes", .arr(x.map { .obj([("numero", .num($0.numero)), ("titulo", .str($0.titulo))]) }))) }
     if let x = t.hilosIgnorados { c.append(("hilos_ignorados", .arr(x.map { .num($0) }))) }
@@ -262,6 +285,8 @@ struct Documento: Identifiable {
     var aviso: String?
     /// Estado automático del disco: [trabajo: [pieza: estado]]
     var discos: [String: [String: EstadoDisco]] = [:]
+    /// Periódico: .indd de la carpeta que aún no están en el índice
+    var sinIndice: [String: [String]] = [:]
     var revisando: Set<String> = []
     /// Lo leído con InDesign: [trabajo: [pieza: estado]] (persistente) y trabajos que se están leyendo
     var indesign: [String: [String: EstadoIndd]] = [:]
@@ -376,6 +401,7 @@ struct Documento: Identifiable {
             var r: [String: EstadoDisco] = [:]
             let recorrido = leerRecorrido()
             if carpetaMontada(t) { for p in t.piezas { r[p.id] = leerDisco(trabajo: t, pieza: p, recorrido: recorrido) } }
+            let nuevos = t.tipo == "periodico" && carpetaMontada(t) ? inddSinIndice(t) : []
             var rc: [String: EstadoCorreo] = [:]
             var sueltos: [HiloSuelto] = []
             var errorC: String?
@@ -388,7 +414,8 @@ struct Documento: Identifiable {
                 sueltos = try hilosSinAsignar(contactos: suyos, excluir: asignados)
                     .map { HiloSuelto(hilo: $0.hilo, ultimo: $0.ultimo, correos: $0.correos) }
             } catch { errorC = error.localizedDescription }
-            await MainActor.run { [r, rc, sueltos, errorC] in
+            await MainActor.run { [r, rc, sueltos, errorC, nuevos] in
+                self.sinIndice[docID] = nuevos
                 self.correos[docID] = rc
                 self.sinAsignar[docID] = sueltos
                 self.errorCorreo = errorC
@@ -607,20 +634,34 @@ struct VistaTrabajo: View {
     let docID: String
     @State private var elegida: String?
     @State private var verDetalle = true
+    @State private var verAnadir = false
 
     var body: some View {
         let doc = almacen.documentos[almacen.indice(docID)!]
         let t = doc.trabajo
+        let periodico = t.tipo == "periodico"
+        let filas = periodico ? ordenIndice(t.piezas) : t.piezas
         VStack(alignment: .leading, spacing: 0) {
             Cabecera(doc: doc, contactos: almacen.contactos.trabajos[doc.id] ?? [],
                      sueltos: almacen.sinAsignar[doc.id] ?? [], errorCorreo: almacen.errorCorreo)
                 .padding(.horizontal, 16).padding(.vertical, 12)
+            if periodico {
+                Planillo(trabajo: t, elegida: $elegida).padding(.horizontal, 16).padding(.bottom, 10)
+                let sueltosIndd = almacen.sinIndice[docID] ?? []
+                if !sueltosIndd.isEmpty {
+                    SinIndice(docID: docID, archivos: sueltosIndd, sinInDesign: t.piezas.filter { $0.carpetas.indd == nil })
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                }
+            }
             Divider()
-            Table(t.piezas, selection: $elegida) {
-                TableColumn("Nº") { p in Text("\(p.numero)").monospacedDigit().foregroundStyle(.secondary) }
-                    .width(24)
-                TableColumn("Capítulo") { p in
-                    Text(p.titulo.isEmpty ? "—" : p.titulo).foregroundStyle(p.titulo.isEmpty ? .secondary : .primary)
+            Table(filas, selection: $elegida) {
+                TableColumn(periodico ? "Pág." : "Nº") { p in
+                    Text(periodico ? (p.paginas ?? "—") : "\(p.numero)").monospacedDigit().foregroundStyle(.secondary)
+                }
+                .width(periodico ? 40 : 24)
+                TableColumn(periodico ? "Contenido" : "Capítulo") { p in
+                    Text(p.titulo.isEmpty ? "—" : p.titulo)
+                        .foregroundStyle(p.titulo.isEmpty ? Color.secondary : p.publicidad == true ? Color.pink : Color.primary)
                         .help(p.notas.last.map { "\(fechaLegible($0.fecha)): \($0.texto)" } ?? "")
                 }
                 .width(min: 140, ideal: 230)
@@ -634,7 +675,7 @@ struct VistaTrabajo: View {
                     .width(min: 70, ideal: 90)
                 TableColumn("PDF") { p in CeldaPDF(pieza: p, disco: almacen.disco(docID, p.id)) }
                     .width(min: 80, ideal: 100)
-                TableColumn("Word") { p in CeldaWord(disco: almacen.disco(docID, p.id)) }
+                TableColumn(periodico ? "Original" : "Word") { p in CeldaWord(disco: almacen.disco(docID, p.id)) }
                     .width(min: 70, ideal: 90)
                 TableColumn("Correcciones") { p in CeldaCorrecciones(disco: almacen.disco(docID, p.id)) }
                     .width(min: 80, ideal: 100)
@@ -644,7 +685,7 @@ struct VistaTrabajo: View {
                     .width(min: 140, ideal: 280)
             }
             .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first, let p = t.piezas.first(where: { $0.id == id }), let i = t.inddDe(p) {
+                if let id = ids.first, let i = almacen.disco(docID, id)?.indd?.ruta {
                     Button("Abrir en InDesign") { abrirDocumentoEnInDesign((t.carpeta as NSString).appendingPathComponent(i)) }
                     Button("Mostrar en el Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (t.carpeta as NSString).appendingPathComponent(i))])
@@ -663,7 +704,7 @@ struct VistaTrabajo: View {
         .inspector(isPresented: $verDetalle) {
             Group {
                 if let e = elegida, let b = almacen.pieza(docID, e) {
-                    DetallePieza(pieza: b, carpetaBase: t.carpeta, disco: almacen.disco(docID, e),
+                    DetallePieza(pieza: b, carpetaBase: t.carpeta, periodico: periodico, disco: almacen.disco(docID, e),
                                  estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e)).id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
@@ -700,9 +741,18 @@ struct VistaTrabajo: View {
                     Button("Revisar todos los .indd en InDesign") { almacen.revisarEnInDesign(docID, todos: true) }
                 }
             }
+            if periodico {
+                ToolbarItem {
+                    Button { verAnadir = true } label: { Label("Añadir al índice…", systemImage: "text.badge.plus") }
+                        .help("Nueva entrada del índice: un artículo o anuncio del número, con o sin .indd todavía")
+                }
+            }
             ToolbarItem {
                 Button { verDetalle.toggle() } label: { Label("Detalle", systemImage: "sidebar.right") }
             }
+        }
+        .sheet(isPresented: $verAnadir) {
+            HojaEntradaIndice(docID: docID, archivos: almacen.sinIndice[docID] ?? []).environment(almacen)
         }
     }
 }
@@ -777,7 +827,7 @@ struct CeldaFase: View {
     var body: some View {
         HStack(spacing: 6) {
             Menu {
-                ForEach(Fase.allCases) { f in
+                ForEach(Fase.para(pieza)) { f in
                     Button { cambiarFase(&pieza, a: f) } label: { Label(f.nombre, systemImage: f.icono) }
                 }
             } label: {
@@ -846,12 +896,24 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
             p.notas.append(Nota(fecha: hoy(), texto: "Enviado \(v) (\(d.pdf!.nombre))"))
         })
     }
+    // Periódico: el .indd ya tiene página («PAGINA 30 Historia.indd») y la entrada no
+    if let n = d.indd?.nombre, let (pag, _) = paginaYTema(n), !paginasDe(pag).isEmpty, paginasDe(pag) != paginasDe(p.paginas) {
+        r.append(Propuesta(id: "pag", titulo: "El .indd está en la pág. \(pag): poner esas páginas en el índice") { p in
+            p.paginas = pag
+            p.notas.append(Nota(fecha: hoy(), texto: "Páginas: \(pag) (del nombre del .indd)"))
+        })
+    }
+    // Publicidad: solo hacia delante
+    let orden = Fase.para(p)
+    let haciaAtras = p.publicidad == true && d.faseSugerida.map { (orden.firstIndex(of: $0) ?? 0) <= (orden.firstIndex(of: p.faseEnum) ?? 0) } == true
     // Ya aplicadas: las correcciones siguen siendo «nuevas» hasta el siguiente PDF, pero no hay que volver atrás
-    if let f = d.faseSugerida, f != p.faseEnum, !(f == .correccionesRecibidas && p.faseEnum == .correccionesAplicadas) {
+    if let f = d.faseSugerida, f != p.faseEnum, !haciaAtras, !(f == .correccionesRecibidas && p.faseEnum == .correccionesAplicadas) {
         let motivo: String
         switch f {
         case .sinOriginal: motivo = "no hay Word y el .indd es la plantilla vacía"
         case .wordRecibido: motivo = "hay Word (\(d.word!.nombre)) y el .indd es la plantilla vacía"
+        case .publiRecibida: motivo = "ha llegado \(d.word?.nombre ?? "el anuncio")"
+        case .publiColocada: motivo = "ya hay .indd (\(d.indd?.nombre ?? ""))"
         default:
             let ref = d.inddCompartido ? "al último PDF de la sección" : "al .indd y al último PDF"
             motivo = d.correccionesNuevas.isEmpty ? "el Word es más nuevo que el .indd y el último PDF"
@@ -967,6 +1029,7 @@ struct DetallePieza: View {
     @Environment(Almacen.self) private var almacen
     @Binding var pieza: Pieza
     let carpetaBase: String
+    var periodico = false
     let disco: EstadoDisco?
     let estadoCorreo: EstadoCorreo?
     let indd: EstadoIndd?
@@ -974,16 +1037,28 @@ struct DetallePieza: View {
 
     var body: some View {
         Form {
+            if periodico {
+                Section {
+                    TextField("Contenido", text: $pieza.titulo, prompt: Text("Título de la entrada"))
+                    TextField("Páginas", text: Binding(get: { pieza.paginas ?? "" },
+                                                       set: { pieza.paginas = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }),
+                              prompt: Text("en blanco hasta paginar; «3-4»"))
+                    Toggle("Publicidad", isOn: Binding(get: { pieza.publicidad == true },
+                                                       set: { pieza.publicidad = $0 ? true : nil }))
+                        .help("Los anuncios tienen fases abreviadas: Recibido → Colocado → Terminado")
+                } header: { Text(pieza.paginas.map { "Pág. \($0)" } ?? "Sin página").font(.headline) }
+            } else {
             Section {
                 TextField("Título", text: $pieza.titulo, prompt: Text("Título del capítulo"))
                 TextField("Autores", text: Binding(get: { pieza.autores ?? "" },
                                                    set: { pieza.autores = $0 }), prompt: Text("Sin autores"), axis: .vertical)
                     .lineLimit(1...4)
             } header: { Text("Capítulo \(pieza.numero)").font(.headline) }
+            }
 
             Section("Fase") {
                 Picker("Fase", selection: Binding(get: { pieza.faseEnum }, set: { cambiarFase(&pieza, a: $0) })) {
-                    ForEach(Fase.allCases) { f in Label(f.nombre, systemImage: f.icono).tag(f) }
+                    ForEach(Fase.para(pieza)) { f in Label(f.nombre, systemImage: f.icono).tag(f) }
                 }
                 if !pieza.confirmada {
                     HStack {

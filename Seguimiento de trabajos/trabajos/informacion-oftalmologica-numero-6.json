@@ -1,0 +1,102 @@
+{
+  "nombre": "Información Oftalmológica Número 6",
+  "tipo": "periodico",
+  "carpeta": "/Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/06-NOVIEMBRE-DICIEMBRE 2026",
+  "plantilla": "PAGINA MAQUETA.indd",
+  "paginas": 32,
+  "hilos_ignorados": [20395],
+  "piezas": [
+    {
+      "id": "atlas-ipl-publi",
+      "numero": 1,
+      "titulo": "Atlas IPL publi",
+      "publicidad": true,
+      "fase": "publi_colocada",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["publis/Ad 6 2026 Atlas de IPL by Pati.pdf"],
+        "correcciones": ["correcciones/PAGINA * Atlas_IPL_publi*.pdf"],
+        "indd": "PAGINA * Atlas_IPL_publi.indd",
+        "pdfs": ["PAGINA * Atlas_IPL_publi*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Anuncio 6 para Información Oftslmológica"],
+        "hilos": [20422]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." }
+      ]
+    },
+    {
+      "id": "bvi-nota-de-prensa",
+      "numero": 2,
+      "titulo": "BVI Nota de prensa",
+      "fase": "en_maquetacion",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["publis/BVI_nota-prensa_6-2026.pdf"],
+        "correcciones": ["correcciones/PAGINA * BVI_Nota de prensa*.pdf"],
+        "indd": "PAGINA * BVI_Nota de prensa.indd",
+        "pdfs": ["PAGINA * BVI_Nota de prensa*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." }
+      ]
+    },
+    {
+      "id": "bvi-publi",
+      "numero": 3,
+      "titulo": "BVI publi",
+      "publicidad": true,
+      "fase": "publi_colocada",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["publis/BVI_publi_6-2026.pdf"],
+        "correcciones": ["correcciones/PAGINA * BVI_publi*.pdf"],
+        "indd": "PAGINA * BVI_publi.indd",
+        "pdfs": ["PAGINA * BVI_publi*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." }
+      ]
+    },
+    {
+      "id": "historia",
+      "numero": 4,
+      "titulo": "Historia",
+      "fase": "enviado",
+      "fase_confirmada": false,
+      "version_enviada": "V1",
+      "carpetas": {
+        "originales": ["textos/articulo historia"],
+        "correcciones": ["correcciones/PAGINA * Historia*.pdf"],
+        "indd": "PAGINA * Historia.indd",
+        "pdfs": ["PAGINA * Historia*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor." },
+        { "fecha": "2026-12-14", "texto": "En correcciones/ hay un PDF anotado del 23-11 12:16 y el PDF de la raíz es del 23-11 12:18: ¿se enviaron ya las correcciones (fase «Correcciones enviadas»)? No hay correos de la Historia en Mail." }
+      ]
+    }
+  ]
+}

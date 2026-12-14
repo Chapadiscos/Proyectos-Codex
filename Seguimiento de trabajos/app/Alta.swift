@@ -63,7 +63,7 @@ func detectarPlantilla(_ base: String) -> String? {
         for n in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !n.hasPrefix(".") {
             let r2 = rel.isEmpty ? n : (rel as NSString).appendingPathComponent(n)
             let l = n.lowercased()
-            if l.hasSuffix(".indd"), l.contains("maqueta base") || l.contains("plantilla") { candidatas.append(r2) }
+            if l.hasSuffix(".indd"), l.contains("maqueta base") || l.contains("plantilla") || l == "pagina maqueta.indd" { candidatas.append(r2) }
             else if nivel < 1, !l.contains("."), !carpetasQueNo.contains(l) { mirar(r2, nivel + 1) }
         }
     }
@@ -113,6 +113,19 @@ func detectarPiezas(carpeta base: String, tipo: String) -> (piezas: [Pieza], doc
     let pdfs = carpetaTipo(base, ["pdfs", "pdf"])
     var piezas: [Pieza] = []
     let indds = inddsDe(base)
+    if tipo == "periodico" {
+        // Un .indd por página o grupo de páginas en la carpeta principal
+        piezas = indds.filter { !$0.contains("/") }.compactMap { piezaPeriodico(base: base, indd: $0) }
+        let t = Trabajo(nombre: "", tipo: tipo, carpeta: base, plantilla: detectarPlantilla(base), paginas: 32, piezas: piezas)
+        for i in piezas.indices {
+            piezas[i].numero = i + 1
+            let d = leerDisco(trabajo: t, pieza: piezas[i])
+            let f: Fase = d.faseSugerida ?? (d.pdf != nil ? .enviado : .enMaquetacion)
+            piezas[i].fase = f.rawValue
+            if f == .enviado { piezas[i].versionEnviada = d.pdfVersion }
+        }
+        return (ordenIndice(piezas), nil)
+    }
     let documento = tipo == "revista" ? detectarDocumento(base, indds, revisados: revisados) : nil
     var claves: [String: Int] = [:]
     for (k, rel) in indds.enumerated() {
@@ -213,6 +226,7 @@ struct HojaNuevoTrabajo: View {
                 Picker("Tipo", selection: $tipo) {
                     Text("Libro por capítulos").tag("libro")
                     Text("Revista por secciones").tag("revista")
+                    Text("Periódico por páginas").tag("periodico")
                 }
                 .pickerStyle(.segmented)
                 LabeledContent("Carpeta") {
@@ -310,7 +324,8 @@ struct HojaNuevoTrabajo: View {
             ps[i].notas = [Nota(fecha: hoy(), texto: "Alta del trabajo; fase propuesta por el disco: \(ps[i].faseEnum.nombre).")]
         }
         let t = Trabajo(nombre: nombre.trimmingCharacters(in: .whitespaces), tipo: tipo, carpeta: carpeta,
-                        plantilla: detectarPlantilla(carpeta), documento: documento, videos: detectarVideos(carpeta), piezas: ps)
+                        plantilla: detectarPlantilla(carpeta), documento: documento, paginas: tipo == "periodico" ? 32 : nil,
+                        videos: detectarVideos(carpeta), piezas: ps)
         do {
             try FileManager.default.createDirectory(at: carpetaTrabajos, withIntermediateDirectories: true)
             try datosJSON(t).write(to: url, options: .atomic)

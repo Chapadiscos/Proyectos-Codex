@@ -25,6 +25,8 @@ struct EstadoDisco: Hashable {
     /// Sección del número de una revista: el .indd es el del número, compartido con las demás secciones,
     /// y su fecha no dice nada de esta sección (cualquier cambio en otra la movería).
     var inddCompartido = false
+    /// Periódico: anuncio (el original es cualquier archivo y las fases son las abreviadas)
+    var publicidad = false
     /// Fecha que marca «lo último que hice»: el .indd (si no es la plantilla) o el último PDF.
     /// Con el .indd compartido, solo el último PDF de la sección.
     var referencia: Date? {
@@ -43,6 +45,10 @@ struct EstadoDisco: Hashable {
 
     /// Fase que sugiere el disco (nil si el disco no dice nada claro).
     var faseSugerida: Fase? {
+        if publicidad {
+            if indd != nil && !inddPlantilla { return .publiColocada }
+            return word != nil ? .publiRecibida : .sinOriginal
+        }
         if indd == nil || inddPlantilla { return word == nil ? .sinOriginal : .wordRecibido }
         if !correccionesNuevas.isEmpty || wordNuevo { return .correccionesRecibidas }
         return nil
@@ -103,14 +109,17 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     e.pasos = pasosDe(p, recorrido)
 
     // Word vigente: el más reciente de las carpetas de originales
-    let originales = p.carpetas.originales.flatMap { archivos(en: $0, base: base) }
+    let originales = p.carpetas.originales.flatMap { patron($0, base: base) }
+    e.publicidad = p.publicidad == true
     let words = originales.filter { extensionesWord.contains(($0.nombre as NSString).pathExtension.lowercased()) }
     // Mismo nombre en .doc y .docx: vale el .docx. Empate de fecha: gana el que lleva versión («V6»).
     let docx = Set(words.filter { $0.nombre.lowercased().hasSuffix(".docx") }.map { ($0.ruta as NSString).deletingPathExtension.lowercased() })
     let candidatos = words.filter { w in
         !(w.nombre.lowercased().hasSuffix(".doc") && docx.contains((w.ruta as NSString).deletingPathExtension.lowercased()))
     }
-    e.word = candidatos.max { a, b in
+    // Publicidad, o periódico sin Word (una nota de prensa en PDF): vale cualquier original
+    let cualquiera = e.publicidad || (t.tipo == "periodico" && candidatos.isEmpty)
+    e.word = cualquiera ? originales.max { $0.fecha < $1.fecha } : candidatos.max { a, b in
         let fa = a.fecha.timeIntervalSince1970.rounded(), fb = b.fecha.timeIntervalSince1970.rounded()
         if abs(fa - fb) > 60 { return fa < fb }
         return (versionEn(a.nombre) == nil ? 0 : 1) < (versionEn(b.nombre) == nil ? 0 : 1)
@@ -119,9 +128,11 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     // InDesign
     e.inddCompartido = p.seccion != nil && t.documento != nil
     if let rel = t.inddDe(p) {
-        let completa = (base as NSString).appendingPathComponent(rel)
-        e.indd = archivo(URL(fileURLWithPath: completa), base: base)
+        // Con comodín («PAGINA * Historia.indd», periódico): el más reciente que case
+        e.indd = rel.contains("*") ? patron(rel, base: base).max { $0.fecha < $1.fecha }
+                                   : archivo(URL(fileURLWithPath: (base as NSString).appendingPathComponent(rel)), base: base)
         if let i = e.indd {
+            let completa = (base as NSString).appendingPathComponent(i.ruta)
             if let pl = t.plantilla, let b = archivo(URL(fileURLWithPath: (base as NSString).appendingPathComponent(pl)), base: base) {
                 e.inddPlantilla = Double(i.tamano) <= Double(b.tamano) * 1.05
             }
@@ -143,7 +154,7 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     if let pdf = e.pdf { e.pdfVersion = versionEn(pdf.nombre) ?? "V1" }
 
     // Correcciones y cuáles son posteriores a lo último que hice
-    e.correcciones = p.carpetas.correcciones.flatMap { archivos(en: $0, base: base) }.sorted { $0.fecha > $1.fecha }
+    e.correcciones = p.carpetas.correcciones.flatMap { patron($0, base: base) }.sorted { $0.fecha > $1.fecha }
     if let r = e.referencia {
         e.correccionesNuevas = e.correcciones.filter { $0.fecha > r }
     } else {
