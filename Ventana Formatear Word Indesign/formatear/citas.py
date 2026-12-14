@@ -13,6 +13,8 @@ RE_PARENTESIS = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)')
 RE_CORCHETES = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)|\[\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\]')
 RE_NUMEROS = re.compile(r'^[\d\s,–-]+$')
 UNIDADES = re.compile(r'(?:\b(?:m|mm|cm|km|µm|dm|mg|kg)|\d)$')
+# El punto de una abreviatura no es final de frase: «Kim y cols. (25)» no pasa a «cols (25).»
+RE_ABREVIATURA = re.compile(r'(?i)\b(?:cols?|et al|etc|vols?|figs?|caps?|págs?|pp|aprox|ej|dres?|dras?|sres?|sras?)\.\s*$')
 
 
 @dataclass
@@ -157,7 +159,10 @@ def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013', corchet
         # («utilizado. (4)») también, salvo que siga en minúscula: «fases: (1) la primera…»
         # puede ser una enumeración → se deja y se marca como duda.
         previo = ''.join(t.texto for t in salida)
-        if previo.rstrip()[-1:] in tuple('.,;:') and previo[-1:].isspace():
+        abreviatura = bool(RE_ABREVIATURA.search(previo))
+        if abreviatura:
+            pass
+        elif previo.rstrip()[-1:] in tuple('.,;:') and previo[-1:].isspace():
             if siguiente.lstrip()[:1].islower():
                 if not dudosa:
                     dudosa = '«%s» delante: ¿pasa detrás o es una enumeración?' % previo.rstrip()[-1]
@@ -168,7 +173,7 @@ def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013', corchet
                     if not salida[-1].texto:
                         salida.pop()
         puntuacion = ''
-        while salida and salida[-1].texto[-1:] in tuple('.,;:'):
+        while not abreviatura and salida and salida[-1].texto[-1:] in tuple('.,;:'):
             puntuacion = salida[-1].texto[-1] + puntuacion
             salida[-1] = replace(salida[-1], texto=salida[-1].texto[:-1])
             if not salida[-1].texto:

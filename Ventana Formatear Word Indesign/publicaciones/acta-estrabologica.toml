@@ -182,6 +182,9 @@ quitar_filiaciones  = true
 negritas_con_vineta = "auto"
 # El párrafo que presenta una lista («…varios factores:») va pegado a la primera viñeta
 pegar_a_vinetas     = true
+# Términos que los autores del Acta corrigen en galeradas (2026-12-14): se cambian al importar,
+# con aviso. «Original» = «como debe quedar» (mayúscula inicial respetada).
+sustituciones       = { "recto medial" = "recto medio", "rectos mediales" = "rectos medios" }
 
 
 # ---- Secciones ---------------------------------------------------------------

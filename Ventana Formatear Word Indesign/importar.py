@@ -56,6 +56,7 @@ def leer_words(docxs, conf):
                     videoarticulo=r.get('videoarticulo', False),
                     claves_minusculas=r.get('claves_minusculas', False),
                     enlaces_con_url=r.get('enlaces_con_url', False),
+                    sustituciones=r.get('sustituciones', {}),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)

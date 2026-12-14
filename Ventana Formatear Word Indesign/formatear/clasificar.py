@@ -133,7 +133,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
-               enlaces_con_url=False, partes_en_pagina=False):
+               enlaces_con_url=False, partes_en_pagina=False, sustituciones=None):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -295,6 +295,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     _huecos_bibliografia(elementos)
     _fig_abreviada(elementos)
     _citas_en_mayusculas(elementos)
+    _ortotipografia_autor(elementos, sustituciones or {})
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
     if pies_video:
@@ -616,6 +617,10 @@ def _pies_continuados(elementos):
         if e.papel == 'texto' and len(e.texto) < 300 and RE_CONTINUA_PIE.match(e.texto) and a.papel == 'pie_figura':
             e.papel = 'pie_figura'
             e.notas.append('sigue el pie de la figura de antes')
+            # «…del oblicuo superior derecho» + «Izquierda: …» se juntan: falta el punto
+            # (Acta, corrección del autor 2026-12-14)
+            if a.texto.rstrip() and a.texto.rstrip()[-1] not in '.:;!?)':
+                _poner_punto_final(a)
 
 
 def _pies_video(elementos):
@@ -1850,6 +1855,115 @@ def _citas_en_mayusculas(elementos):
     if primero:
         primero.datos.setdefault('avisos', []).append(
             'citas en mayúsculas pasadas a minúscula (entre paréntesis «Figura», en el texto «figura»): %s'
+            % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
+
+
+def _poner_punto_final(e):
+    """Punto al final del último trozo con texto (quitando los espacios del final)."""
+    from dataclasses import replace as _rep
+    for i in range(len(e.trozos) - 1, -1, -1):
+        if e.trozos[i].texto.strip():
+            e.trozos[i] = _rep(e.trozos[i], texto=e.trozos[i].texto.rstrip() + '.')
+            e.trozos[i + 1:] = [t for t in e.trozos[i + 1:] if t.texto.strip()]
+            e.notas.append('punto final añadido (seguía otro párrafo del pie)')
+            return
+
+
+# ---- Correcciones de los autores que no deben volver a salir (Acta, 2026-12-14) ----------
+RE_COLS = re.compile(r'\bcols\b(?!\.)')
+RE_GRADO_ORDINAL = re.compile(r'(?<=\d)º')
+RE_COMPUESTO_MUSCULO = re.compile(r'\b([Mm])úsculo(?=[a-záéíóúñ]{3,})')
+RE_EEUU = re.compile(r'\bEE\.?\s?UU\b\.?')
+PAISES = ('España', 'Portugal', 'Francia', 'Italia', 'Alemania', 'Reino Unido', 'Irlanda', 'Suiza',
+          'Bélgica', 'Países Bajos', 'EE. UU.', 'Estados Unidos', 'Canadá', 'México', 'Cuba',
+          'Guatemala', 'Costa Rica', 'Panamá', 'Colombia', 'Venezuela', 'Ecuador', 'Perú', 'Bolivia',
+          'Chile', 'Argentina', 'Uruguay', 'Paraguay', 'Brasil', 'República Dominicana', 'Puerto Rico')
+RE_PAIS_TRAS_PUNTO = re.compile(r'(?<=[^\s.,])\.\s+(%s|EE\.?\s?UU)\.?\s*$' % '|'.join(re.escape(p) for p in PAISES))
+PIES_PUNTO_Y_COMA = ('pie_figura', 'pie_tabla', 'titulo_tabla', 'pie_video')
+SIN_ORTO_AUTOR = ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla', 'palabras_clave',
+                  'palabras_clave_en')
+
+
+def _grado(m, texto):
+    """¿«º» tras la cifra es un grado («30º», «7,5º de», «45º)») y no un ordinal («2º paciente»)?"""
+    ini = m.start()
+    while ini > 0 and (texto[ini - 1].isdigit() or texto[ini - 1] in ',.'):
+        ini -= 1
+    cifra = texto[ini:m.start()].strip('.,')
+    if len(cifra) >= 2 or not cifra.isdigit():
+        return True                                     # «30º», «7,5º»: grados
+    resto = texto[m.end():]
+    if not resto or not resto[0].isspace():
+        return True                                     # «5º.», «5ºC», «5º)»
+    sig = re.match(r'\s+(\w+)', resto)
+    return bool(sig and sig.group(1).lower() in ('de', 'a', 'y', 'o', 'e', 'en', 'hacia', 'con', 'sin'))
+
+
+def _ortotipografia_autor(elementos, sustituciones):
+    """Lo que los autores del Acta corrigieron en galeradas (2026-12-14), para todas:
+    «cols» → «cols.»; «30º» (ordinal) → «30°» (grado); «músculotendinoso» → «musculotendinoso»
+    (el primer elemento de un compuesto pierde la tilde); «EEUU»/«EE.UU.» → «EE. UU.»; en las
+    filiaciones, «Palma de Mallorca. España.» → «Palma de Mallorca, España.»; «; Adaptado de…»
+    (en los pies: punto y coma y luego mayúscula que no es nombre propio) → «. Adaptado de…». Y las
+    sustituciones de la publicación ([reglas] sustituciones: Acta «recto medial» → «recto
+    medio»). Con aviso."""
+    cuenta, primero = {}, None
+    # Nombres propios: palabras con mayúscula en mitad de frase en algún sitio del texto
+    propios = set()
+    for e in elementos:
+        if e.papel in ('imagen', 'tabla'):
+            continue
+        for m in re.finditer(r'(?<=[a-záéíóúñ,] )([A-ZÁÉÍÓÚÑ][\w-]+)', e.texto):
+            propios.add(m.group(1))
+    reglas_sust = [(re.compile(r'\b%s\b' % re.escape(k), re.I), v) for k, v in sustituciones.items()]
+
+    def contar(clave):
+        cuenta[clave] = cuenta.get(clave, 0) + 1
+
+    for e in elementos:
+        if e.papel in SIN_ORTO_AUTOR or not e.trozos:
+            continue
+        texto = e.texto
+        if re.match(r'\s*(palabras clave|keywords?|key words)\b', texto, re.I):
+            continue
+        cambios = []
+        for m in RE_COLS.finditer(texto):
+            cambios.append((m.start(), m.end(), 'cols.')); contar('«cols» → «cols.»')
+        for m in RE_GRADO_ORDINAL.finditer(texto):
+            if _grado(m, texto):
+                cambios.append((m.start(), m.end(), '°')); contar('«º» tras cifra → «°»')
+        for m in RE_COMPUESTO_MUSCULO.finditer(texto):
+            nuevo = m.group(1) + 'usculo'
+            cambios.append((m.start(), m.end(), nuevo)); contar('«músculo…» → «musculo…» (compuesto)')
+        for m in RE_EEUU.finditer(texto):
+            if m.group() != 'EE. UU.':
+                cambios.append((m.start(), m.end(), 'EE. UU.')); contar('«%s» → «EE. UU.»' % m.group())
+        # Solo en pies (en el texto, «…estéril; Corza no publica…» es un nombre propio)
+        for m in re.finditer(r';\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)\b', texto) if e.papel in PIES_PUNTO_Y_COMA else ():
+            if m.group(1) not in propios:
+                cambios.append((m.start(), m.start() + 1, '.')); contar('«; %s» → «. %s»' % (m.group(1), m.group(1)))
+        for rx, nuevo in reglas_sust:
+            for m in rx.finditer(texto):
+                pon = nuevo[0].upper() + nuevo[1:] if m.group()[0].isupper() else nuevo
+                if m.group() != pon:
+                    cambios.append((m.start(), m.end(), pon)); contar('«%s» → «%s»' % (m.group(), pon))
+        if e.papel in ('filiacion', 'centro'):
+            m = RE_PAIS_TRAS_PUNTO.search(texto)
+            if m:
+                cambios.append((m.start(), m.start() + 1, ',')); contar('filiación «. %s» → «, %s»' % (m.group(1), m.group(1)))
+        if cambios:
+            # sin solapes: se queda el primero de cada tramo
+            limpios, fin_ant = [], -1
+            for c in sorted(cambios):
+                if c[0] >= fin_ant:
+                    limpios.append(c)
+                    fin_ant = max(c[1], c[0] + 1)
+            e.trozos = _sustituir(e.trozos, limpios)
+            e.notas.append('correcciones ortotipográficas de los autores')
+            primero = primero or e
+    if primero:
+        primero.datos.setdefault('avisos', []).append(
+            'correcciones de estilo (pedidas por autores en galeradas): %s'
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 
