@@ -112,7 +112,7 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     }
 
     // InDesign
-    if let rel = p.carpetas.indd {
+    if let rel = t.inddDe(p) {
         let completa = (base as NSString).appendingPathComponent(rel)
         e.indd = archivo(URL(fileURLWithPath: completa), base: base)
         if let i = e.indd {

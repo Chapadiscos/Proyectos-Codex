@@ -14,6 +14,19 @@ struct Desborde: Codable, Hashable {
     var fueraDePagina: Bool { pagina == "mesa" || pagina.hasPrefix("maestra") }
 }
 
+/// Lo de una sección etiquetada del número de una revista («monografia», «comunicacion#2»…)
+struct SeccionIndd: Codable, Hashable {
+    var clave: String
+    var paginas: Int?
+    var primera: String?
+    var ultima: String?
+    var desbordes: [Desborde]?
+    var perdidos: [String]?
+    var modificados: [String]?
+    var marcas: [String: Int]?
+    var qr: [String]?
+}
+
 struct EstadoIndd: Codable, Hashable {
     var ruta: String
     var error: String?
@@ -27,6 +40,9 @@ struct EstadoIndd: Codable, Hashable {
     var modificados: [String]?
     var marcas: [String: Int]?
     var qr: [String]?
+    var secciones: [SeccionIndd]?
+    /// Si es lo de una sección del número: su clave
+    var seccion: String?
     // Lo pone la app
     var leido: Date?
     var fechaArchivo: Date?
@@ -35,6 +51,22 @@ struct EstadoIndd: Codable, Hashable {
     var desbordesEnPagina: [Desborde] { (desbordes ?? []).filter { !$0.fueraDePagina } }
     var desbordesFuera: [Desborde] { (desbordes ?? []).filter(\.fueraDePagina) }
     var problemas: Int { (desbordes?.count ?? 0) + (perdidos?.count ?? 0) + (modificados?.count ?? 0) }
+
+    /// Solo lo de una sección del número (o un error si el número no tiene esa sección)
+    func deSeccion(_ clave: String) -> EstadoIndd {
+        var e = self
+        e.secciones = nil
+        e.seccion = clave
+        guard error == nil else { return e }
+        guard let x = secciones?.first(where: { $0.clave == clave }) else {
+            e.error = "El número no tiene la sección «\(clave)» (¿falta «Llevar al número»?)"
+            e.paginas = nil; e.desbordes = nil; e.perdidos = nil; e.modificados = nil; e.marcas = nil; e.qr = nil
+            return e
+        }
+        e.paginas = x.paginas; e.primera = x.primera; e.ultima = x.ultima
+        e.desbordes = x.desbordes; e.perdidos = x.perdidos; e.modificados = x.modificados; e.marcas = x.marcas; e.qr = x.qr
+        return e
+    }
 }
 
 func inDesignAbierto() -> Bool {
@@ -87,7 +119,9 @@ enum ErrorInDesign: LocalizedError {
 }
 
 /// Lee con InDesign los .indd indicados ([pieza: ruta completa]). Devuelve [pieza: estado].
-func leerConInDesign(_ rutas: [String: String]) throws -> [String: EstadoIndd] {
+/// Las piezas que son una sección del número de una revista ([pieza: clave]) se quedan con lo de su sección;
+/// el número se lee una sola vez aunque lo compartan varias piezas.
+func leerConInDesign(_ rutas: [String: String], secciones: [String: String] = [:]) throws -> [String: EstadoIndd] {
     guard !rutas.isEmpty else { return [:] }
     guard inDesignAbierto() else { throw ErrorInDesign.cerrado }
     let jsx = proyecto.appendingPathComponent("jsx/revisar_indd.jsx")
@@ -97,7 +131,9 @@ func leerConInDesign(_ rutas: [String: String]) throws -> [String: EstadoIndd] {
     defer { try? FileManager.default.removeItem(at: tmp) }
     let orden = rutas.sorted { $0.key < $1.key }
     let lista = tmp.appendingPathComponent("lista.txt"), salida = tmp.appendingPathComponent("salida.json")
-    try orden.map(\.value).joined(separator: "\n").write(to: lista, atomically: true, encoding: .utf8)
+    var unicas: [String] = []
+    for (_, r) in orden where !unicas.contains(r) { unicas.append(r) }
+    try unicas.joined(separator: "\n").write(to: lista, atomically: true, encoding: .utf8)
     func js(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
     // Envoltorio: con la ruta de la app, «with arguments» no funciona en AppleScript
     let envoltorio = tmp.appendingPathComponent("envoltorio.jsx")
@@ -132,7 +168,7 @@ func leerConInDesign(_ rutas: [String: String]) throws -> [String: EstadoIndd] {
         guard var e = leidos.first(where: { $0.ruta == ruta }) else { continue }
         e.leido = ahora
         e.fechaArchivo = (try? FileManager.default.attributesOfItem(atPath: ruta))?[.modificationDate] as? Date
-        r[pieza] = e
+        r[pieza] = secciones[pieza].map { e.deSeccion($0) } ?? e
     }
     return r
 }
@@ -183,6 +219,7 @@ func leerRecorrido() -> [String: [String: Date]] {
 }
 
 /// Pasos de una pieza: los de su .indd y los de su galerada «Capitulo N.indd» (la fecha más reciente de cada paso).
+/// En una sección del número de una revista, carpetas.indd es su galerada: los pasos se dan sobre ella.
 func pasosDe(_ p: Pieza, _ recorrido: [String: [String: Date]]) -> [String: Date] {
     var nombres: [String] = ["Capitulo \(p.numero).indd"]
     if let i = p.carpetas.indd { nombres.insert((i as NSString).lastPathComponent, at: 0) }

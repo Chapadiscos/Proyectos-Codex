@@ -6,10 +6,14 @@
 // - No usa Buscar/Cambiar (no toca las preferencias de búsqueda del usuario).
 // - Solo cuenta lo que está en las páginas de los pliegos: lo que hay fuera (zona gris) o en las maestras no se
 //   imprime tal cual y no se revisa (petición del usuario, 2026-12-14: «solo lo maquetado en los pliegos»).
+// - Número de revista («Llevar al número» de Crear Publicación etiqueta cada sección de InDesign con su clave,
+//   extractLabel("seccion")): además del total, devuelve lo de cada sección en «secciones», con la clave de la
+//   sección («comunicacion»; si se repite, la segunda por orden de páginas es «comunicacion#2»).
 // Argumentos (app.doScript): [archivo con una ruta por línea, archivo JSON de salida].
 
 (function (ARGS) {
-    var IGNORAR = { "Risk word": 1 };
+    // Condiciones que no son dudas: «Risk word» y las de ajuste a mano del panel Viudas Huérfanas («VH · Apretado 1»…)
+    function ignorar(n) { return n == "Risk word" || /^VH\s*\u00B7/.test(n); }
     var RE_QR = /c[oó]digos?\s+QR/gi;
 
     function json(v) {
@@ -50,8 +54,10 @@
     // Página de un objeto. Dentro de grupos, parentPage puede venir vacío aunque esté en una página:
     // se sube al objeto de primer nivel y, si hace falta, se mira con qué página se solapa.
     // Fuera de las páginas: «mesa»; en una página maestra: «maestra X».
-    function paginaDe(obj) {
-        try { if (obj.parentPage) return obj.parentPage.name; } catch (e) {}
+    function paginaDe(obj) { var p = paginaY(obj); return typeof p == "string" ? p : p.name; }
+    // La página (objeto Page) o el texto «mesa» / «maestra X»
+    function paginaY(obj) {
+        try { if (obj.parentPage) return obj.parentPage; } catch (e) {}
         var top = obj;
         try {
             while (top.parent && !(top.parent instanceof Spread) && !(top.parent instanceof MasterSpread)) {
@@ -59,13 +65,13 @@
                 top = top.parent;
             }
         } catch (e) {}
-        try { if (top.parentPage) return top.parentPage.name; } catch (e) {}
+        try { if (top.parentPage) return top.parentPage; } catch (e) {}
         try {
             var sp = top.parent, gb = top.geometricBounds;
             for (var i = 0; i < sp.pages.length; i++) {
                 var b = sp.pages[i].bounds;
                 if (gb[1] < b[3] && gb[3] > b[1] && gb[0] < b[2] && gb[2] > b[0])
-                    return (sp instanceof MasterSpread ? "maestra " : "") + sp.pages[i].name;
+                    return sp instanceof MasterSpread ? "maestra " + sp.pages[i].name : sp.pages[i];
             }
             if (sp instanceof MasterSpread) return "maestra " + sp.name;
         } catch (e) {}
@@ -101,7 +107,41 @@
         return r;
     }
 
+    // Secciones etiquetadas del número: [{clave, paginas, primera, ultima, …}] por índice de sección de InDesign
+    // (null si el documento no tiene ninguna sección etiquetada).
+    function seccionesDe(d) {
+        var hay = false, orden = [], r = [];
+        for (var i = 0; i < d.sections.length; i++) {
+            var se = d.sections[i], et = "";
+            try { et = se.extractLabel("seccion"); } catch (e) {}
+            if (et) hay = true;
+            var ini = se.pageStart, ult = null;
+            try { ult = d.pages[ini.documentOffset + se.length - 1]; } catch (e) {}
+            r.push({ clave: et, paginas: se.length, primera: ini.name, ultima: ult ? ult.name : "",
+                     desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [] });
+            orden.push({ i: i, offset: ini.documentOffset });
+        }
+        if (!hay) return null;
+        // Claves repetidas: «#2», «#3»… por orden de páginas (el índice de InDesign no sigue las páginas)
+        orden.sort(function (a, b) { return a.offset - b.offset; });
+        var cuenta = {};
+        for (var k = 0; k < orden.length; k++) {
+            var x = r[orden[k].i];
+            if (!x.clave) continue;
+            cuenta[x.clave] = (cuenta[x.clave] || 0) + 1;
+            if (cuenta[x.clave] > 1) x.clave += "#" + cuenta[x.clave];
+        }
+        return r;
+    }
+
     function leer(d, deUsuario) {
+        var secs = seccionesDe(d);
+        // Sección (del número) en la que está un objeto, o null
+        function sec(obj) {
+            if (!secs || !obj) return null;
+            try { var p = paginaY(obj); if (typeof p != "string") return secs[p.appliedSection.index]; } catch (e) {}
+            return null;
+        }
         var r = { abierto: deUsuario, sinGuardar: false, paginas: d.pages.length,
                   primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [] };
         try { r.sinGuardar = deUsuario && d.modified; } catch (e) {}
@@ -119,7 +159,9 @@
                 var sobran = st.characters.length - dentro;
                 var muestra = "";
                 try { muestra = String(st.characters.itemByRange(dentro, Math.min(dentro + 60, st.characters.length - 1)).contents); } catch (e) {}
-                r.desbordes.push({ pagina: paginaDe(ultimo), caracteres: sobran, texto: muestra.replace(/[\r\n]+/g, " "), id: ultimo.id });
+                var dsb = { pagina: paginaDe(ultimo), caracteres: sobran, texto: muestra.replace(/[\r\n]+/g, " "), id: ultimo.id };
+                r.desbordes.push(dsb);
+                var sx = sec(ultimo); if (sx) sx.desbordes.push(dsb);
             } catch (e) {}
         }
 
@@ -128,19 +170,24 @@
         for (var i = 0; i < ls.length; i++) {
             try {
                 // ¿Dónde está lo vinculado? Imagen → su marco; texto colocado → su historia
-                var pad = ls[i].parent, visible = true;
-                if (pad instanceof Story) visible = historiaEnPagina(pad);
-                else if (pad && pad.parent) visible = enPagina(pad.parent);
+                var pad = ls[i].parent, visible = true, donde = null;
+                if (pad instanceof Story) {
+                    visible = historiaEnPagina(pad);
+                    try { donde = pad.textContainers[0]; } catch (e) {}
+                } else if (pad && pad.parent) { visible = enPagina(pad.parent); donde = pad.parent; }
                 if (!visible) continue;
-                var stt = ls[i].status;
-                if (stt == LinkStatus.LINK_MISSING || stt == LinkStatus.LINK_INACCESSIBLE) r.perdidos.push(ls[i].name);
-                else if (stt == LinkStatus.LINK_OUT_OF_DATE) r.modificados.push(ls[i].name);
+                var stt = ls[i].status, sl = sec(donde);
+                if (stt == LinkStatus.LINK_MISSING || stt == LinkStatus.LINK_INACCESSIBLE) {
+                    r.perdidos.push(ls[i].name); if (sl) sl.perdidos.push(ls[i].name);
+                } else if (stt == LinkStatus.LINK_OUT_OF_DATE) {
+                    r.modificados.push(ls[i].name); if (sl) sl.modificados.push(ls[i].name);
+                }
             } catch (e) {}
         }
 
         // Marcas (tramos seguidos de texto condicional, por condición) y «código QR»
         var hayCondiciones = false;
-        for (var c = 0; c < d.conditions.length; c++) if (!IGNORAR[d.conditions[c].name]) hayCondiciones = true;
+        for (var c = 0; c < d.conditions.length; c++) if (!ignorar(d.conditions[c].name)) hayCondiciones = true;
         var cs = contenedores(d);
         for (var k = 0; k < cs.length; k++) {
             var cont = cs[k], texto;
@@ -148,9 +195,12 @@
             RE_QR.lastIndex = 0;
             var m;
             while ((m = RE_QR.exec(texto)) !== null) {
-                var pg = "?";
-                try { pg = paginaDe(cont.characters[m.index].parentTextFrames[0]); } catch (e) {}
-                if (pg != "mesa" && pg.indexOf("maestra") != 0) r.qr.push(pg);
+                var pg = "?", mq = null;
+                try { mq = cont.characters[m.index].parentTextFrames[0]; pg = paginaDe(mq); } catch (e) {}
+                if (pg != "mesa" && pg.indexOf("maestra") != 0) {
+                    r.qr.push(pg);
+                    var sq = sec(mq); if (sq) sq.qr.push(pg);
+                }
             }
             if (!hayCondiciones) continue;
             var tr = cont.textStyleRanges, n;
@@ -161,14 +211,20 @@
             var previa = "";
             for (var i = 0; i < n; i++) {
                 var cc = conds[i], nombres = [];
-                for (var j = 0; j < cc.length; j++) if (!IGNORAR[cc[j].name]) nombres.push(cc[j].name);
+                for (var j = 0; j < cc.length; j++) if (!ignorar(cc[j].name)) nombres.push(cc[j].name);
                 var clave = nombres.sort().join("|");
                 if (clave && clave != previa) {
-                    for (var j = 0; j < nombres.length; j++) r.marcas[nombres[j]] = (r.marcas[nombres[j]] || 0) + 1;
+                    var sm = null;
+                    if (secs) { try { sm = sec(tr[i].parentTextFrames[0]); } catch (e) {} }
+                    for (var j = 0; j < nombres.length; j++) {
+                        r.marcas[nombres[j]] = (r.marcas[nombres[j]] || 0) + 1;
+                        if (sm) sm.marcas[nombres[j]] = (sm.marcas[nombres[j]] || 0) + 1;
+                    }
                 }
                 previa = clave;
             }
         }
+        if (secs) r.secciones = secs;
         return r;
     }
 

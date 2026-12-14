@@ -118,6 +118,9 @@ struct Pieza: Codable, Hashable, Identifiable {
     var titulo: String
     var parte: Int?
     var autores: String?
+    /// Revista: clave de su sección en el número («monografia», «comunicacion#2»…, la de «Llevar al número»).
+    /// Con ella, el estado del disco y de InDesign sale del documento del número y carpetas.indd es su galerada.
+    var seccion: String?
     var fase: String
     var faseConfirmada: Bool?
     var versionEnviada: String?
@@ -135,10 +138,14 @@ struct Trabajo: Codable, Hashable {
     var tipo: String
     var carpeta: String
     var plantilla: String?   // .indd vacío de referencia: un capítulo de ese tamaño aún no está maquetado
+    var documento: String?   // revista: .indd del número completo («Acta Estrabologica VLVN2.indd»)
     var videos: String?      // carpeta de vídeos pendientes de subir
     var partes: [Parte]?
     var hilosIgnorados: [Int]?
     var piezas: [Pieza]
+
+    /// .indd que se sigue para una pieza: el del número si es una sección suya; si no, el suyo.
+    func inddDe(_ p: Pieza) -> String? { p.seccion != nil ? (documento ?? p.carpetas.indd) : p.carpetas.indd }
 }
 
 struct Contacto: Codable, Hashable { var nombre: String; var correo: String; var papel: String? }
@@ -202,6 +209,7 @@ func jsonDe(_ t: Trabajo) -> JV {
         var c: [(String, JV)] = [("id", .str(p.id)), ("numero", .num(p.numero)), ("titulo", .str(p.titulo))]
         if let x = p.parte { c.append(("parte", .num(x))) }
         if let x = p.autores { c.append(("autores", .str(x))) }
+        if let x = p.seccion { c.append(("seccion", .str(x))) }
         c.append(("fase", .str(p.fase)))
         c.append(("fase_confirmada", .bool(p.confirmada)))
         if let x = p.versionEnviada { c.append(("version_enviada", .str(x))) }
@@ -221,6 +229,7 @@ func jsonDe(_ t: Trabajo) -> JV {
     }
     var c: [(String, JV)] = [("nombre", .str(t.nombre)), ("tipo", .str(t.tipo)), ("carpeta", .str(t.carpeta))]
     if let x = t.plantilla { c.append(("plantilla", .str(x))) }
+    if let x = t.documento { c.append(("documento", .str(x))) }
     if let x = t.videos { c.append(("videos", .str(x))) }
     if let x = t.partes { c.append(("partes", .arr(x.map { .obj([("numero", .num($0.numero)), ("titulo", .str($0.titulo))]) }))) }
     if let x = t.hilosIgnorados { c.append(("hilos_ignorados", .arr(x.map { .num($0) }))) }
@@ -309,18 +318,28 @@ struct Documento: Identifiable {
         guard let i = indice(docID), !leyendoInDesign.contains(docID) else { return }
         let t = documentos[i].trabajo
         let cache = indesign[docID] ?? [:]
-        var rutas: [String: String] = [:]
+        var rutas: [String: String] = [:], secciones: [String: String] = [:]
         for p in t.piezas {
             guard let d = discos[docID]?[p.id], let f = d.indd, !d.inddPlantilla else { continue }
             let c = cache[p.id]
             let cambiado = c == nil || c?.fechaArchivo != f.fecha || c?.abierto == true || d.inddAbierto || c?.error != nil
-            if todos || cambiado { rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta) }
+            if todos || cambiado {
+                rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta)
+                if t.documento != nil, let k = p.seccion { secciones[p.id] = k }
+            }
+        }
+        // Un número compartido por varias secciones: si hay que leerlo para una, se leen todas
+        if let doc = t.documento, case let ruta = (t.carpeta as NSString).appendingPathComponent(doc), rutas.values.contains(ruta) {
+            for p in t.piezas where t.inddDe(p) == doc && rutas[p.id] == nil {
+                rutas[p.id] = ruta
+                if let k = p.seccion { secciones[p.id] = k }
+            }
         }
         if rutas.isEmpty { aviso = "InDesign: ningún .indd ha cambiado desde la última revisión."; return }
         if !inDesignAbierto() { pedirAbrirInDesign = docID; pedirTodos = todos; return }
         leyendoInDesign.insert(docID)
         Task.detached {
-            let r = Result { try leerConInDesign(rutas) }
+            let r = Result { try leerConInDesign(rutas, secciones: secciones) }
             await MainActor.run {
                 self.leyendoInDesign.remove(docID)
                 switch r {
@@ -620,7 +639,7 @@ struct VistaTrabajo: View {
                     .width(min: 140, ideal: 280)
             }
             .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first, let p = t.piezas.first(where: { $0.id == id }), let i = p.carpetas.indd {
+                if let id = ids.first, let p = t.piezas.first(where: { $0.id == id }), let i = t.inddDe(p) {
                     Button("Abrir en InDesign") { abrirDocumentoEnInDesign((t.carpeta as NSString).appendingPathComponent(i)) }
                     Button("Mostrar en el Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (t.carpeta as NSString).appendingPathComponent(i))])
@@ -986,7 +1005,7 @@ struct DetallePieza: View {
                 Section {
                     FilaDisco(titulo: "Word", archivo: d.word, base: carpetaBase,
                               nota: d.wordNuevo ? "más nuevo que el .indd y el último PDF" : nil)
-                    FilaDisco(titulo: "InDesign", archivo: d.indd, base: carpetaBase,
+                    FilaDisco(titulo: pieza.seccion == nil ? "InDesign" : "Número", archivo: d.indd, base: carpetaBase,
                               nota: [d.inddPlantilla ? "plantilla vacía" : nil, d.inddAbierto ? "abierto ahora" : nil,
                               d.cambiosSinEnviar ? "cambios sin enviar" : nil]
                                 .compactMap { $0 }.joined(separator: " · ").nilSiVacio)
@@ -1080,7 +1099,13 @@ struct DetallePieza: View {
             Section("Carpetas") {
                 FilaRutas(titulo: "Originales", rutas: pieza.carpetas.originales, base: carpetaBase)
                 FilaRutas(titulo: "Correcciones", rutas: pieza.carpetas.correcciones, base: carpetaBase)
-                FilaRutas(titulo: "InDesign", rutas: pieza.carpetas.indd.map { [$0] } ?? [], base: carpetaBase)
+                if let k = pieza.seccion {
+                    LabeledContent("Sección del número", value: k)
+                        .help("Clave que «Llevar al número» puso a esta sección en el .indd del número; el estado del disco y de InDesign sale de allí")
+                    FilaRutas(titulo: "Galerada", rutas: pieza.carpetas.indd.map { [$0] } ?? [], base: carpetaBase)
+                } else {
+                    FilaRutas(titulo: "InDesign", rutas: pieza.carpetas.indd.map { [$0] } ?? [], base: carpetaBase)
+                }
                 FilaRutas(titulo: "PDFs", rutas: pieza.carpetas.pdfs, base: carpetaBase)
             }
 
@@ -1317,7 +1342,7 @@ struct SeccionInDesign: View {
                 Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             } else {
                 if let n = x.paginas {
-                    LabeledContent("Páginas", value: "\(n) (\(x.primera ?? "")–\(x.ultima ?? ""))")
+                    LabeledContent(x.seccion == nil ? "Páginas" : "Páginas en el número", value: "\(n) (\(x.primera ?? "")–\(x.ultima ?? ""))")
                 }
                 let dp = x.desbordesEnPagina, df = x.desbordesFuera
                 if !dp.isEmpty {

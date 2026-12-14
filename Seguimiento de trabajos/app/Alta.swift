@@ -83,14 +83,39 @@ func numeroDeCarpeta(_ n: String) -> Int? {
     return Int(n[r].filter(\.isNumber))
 }
 
+/// Clave de sección de Crear Publicación («Llevar al número») que se deduce del nombre de la galerada
+func claveSeccion(_ nombre: String) -> String? {
+    let n = nombre.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
+    // En orden: «Foros de casos clínicos» es «foro», no «caso»
+    let tabla: [(String, String)] = [("foro", "foro"), ("monograf", "monografia"), ("video", "videoarticulo"),
+                                     ("comentario", "comentarios"), ("caso", "comunicacion"), ("comunicaci", "comunicacion"),
+                                     ("articulo", "articulo")]
+    return tabla.first { n.contains($0.0) }?.1
+}
+
+/// Revista: el .indd del número completo es el más grande de los que no tienen carpeta de originales propia
+private func detectarDocumento(_ base: String, _ indds: [String], revisados: String?) -> String? {
+    guard indds.count > 1 else { return nil }
+    let conOriginales = Set(revisados.map { subcarpetas((base as NSString).appendingPathComponent($0)) } ?? [])
+    func tamano(_ rel: String) -> Int {
+        ((try? FileManager.default.attributesOfItem(atPath: (base as NSString).appendingPathComponent(rel)))?[.size] as? Int) ?? 0
+    }
+    return indds.filter { !conOriginales.contains((($0 as NSString).lastPathComponent as NSString).deletingPathExtension) }
+        .max { tamano($0) < tamano($1) }
+}
+
 /// Piezas que se deducen de la carpeta. tipo «libro»: el número sale del nombre del .indd («03 SEG 2027»);
-/// «revista»: una sección por .indd, en orden alfabético.
-func detectarPiezas(carpeta base: String, tipo: String) -> [Pieza] {
+/// «revista»: una sección por .indd, en orden alfabético; si hay un .indd del número completo, se sigue
+/// sobre él (cada sección con su clave) y va el último como «Número completo».
+func detectarPiezas(carpeta base: String, tipo: String) -> (piezas: [Pieza], documento: String?) {
     let revisados = carpetaTipo(base, ["revisados", "originales"])
     let correcciones = carpetaTipo(base, ["correcciones"])
     let pdfs = carpetaTipo(base, ["pdfs", "pdf"])
     var piezas: [Pieza] = []
-    for (k, rel) in inddsDe(base).enumerated() {
+    let indds = inddsDe(base)
+    let documento = tipo == "revista" ? detectarDocumento(base, indds, revisados: revisados) : nil
+    var claves: [String: Int] = [:]
+    for (k, rel) in indds.enumerated() {
         let nombre = ((rel as NSString).lastPathComponent as NSString).deletingPathExtension
         var p = Pieza(id: "", numero: k + 1, titulo: "", fase: Fase.sinOriginal.rawValue, carpetas: Carpetas())
         p.carpetas.indd = rel
@@ -111,6 +136,17 @@ func detectarPiezas(carpeta base: String, tipo: String) -> [Pieza] {
         } else {
             p.id = slug(nombre)
             p.titulo = nombre
+            if let doc = documento {
+                if rel == doc {
+                    p.titulo = "Número completo (\(nombre))"
+                    p.numero = indds.count + 1   // el último
+                } else if var c = claveSeccion(nombre) {
+                    let n = (claves[c] ?? 0) + 1
+                    claves[c] = n
+                    if n > 1 { c += "#\(n)" }
+                    p.seccion = c
+                }
+            }
             if let rv = revisados, subcarpetas((base as NSString).appendingPathComponent(rv)).contains(nombre) {
                 p.carpetas.originales = ["\(rv)/\(nombre)"]
             }
@@ -136,14 +172,17 @@ func detectarPiezas(carpeta base: String, tipo: String) -> [Pieza] {
         if n > 1 { piezas[i].id += "-\(n)" }
     }
     // Fase de partida según el disco (sin confirmar)
-    let t = Trabajo(nombre: "", tipo: tipo, carpeta: base, plantilla: detectarPlantilla(base), videos: detectarVideos(base), piezas: [])
+    let t = Trabajo(nombre: "", tipo: tipo, carpeta: base, plantilla: detectarPlantilla(base), documento: documento,
+                    videos: detectarVideos(base), piezas: [])
     for i in piezas.indices {
         let d = leerDisco(trabajo: t, pieza: piezas[i])
         let f: Fase = d.faseSugerida ?? (d.pdf != nil ? .enviado : (d.word != nil ? .galerada : .enMaquetacion))
         piezas[i].fase = f.rawValue
         if f == .enviado { piezas[i].versionEnviada = d.pdfVersion }
     }
-    return piezas.sorted { $0.numero < $1.numero }
+    piezas.sort { $0.numero < $1.numero }
+    for i in piezas.indices { piezas[i].numero = i + 1 }
+    return (piezas, documento)
 }
 
 // MARK: - Hoja «Nuevo trabajo»
@@ -158,6 +197,7 @@ struct HojaNuevoTrabajo: View {
     @State private var carpeta = ""
     @State private var contactos = ""
     @State private var piezas: [Pieza] = []
+    @State private var documento: String?
     @State private var incluidas: Set<String> = []
     @State private var buscando = false
     @State private var error: String?
@@ -190,6 +230,10 @@ struct HojaNuevoTrabajo: View {
                 if buscando { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Volver a detectar") { detectar() }.disabled(carpeta.isEmpty || buscando)
+            }
+            if let doc = documento {
+                Text("Seguimiento sobre el número completo: \(doc). Las secciones toman su clave del nombre de la galerada; si dos son de la misma clase («comunicacion», «comunicacion#2»), van por orden alfabético y en el número cuentan por orden de páginas: compruébalo tras «Revisar en InDesign».")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             List {
                 if piezas.isEmpty && !buscando {
@@ -226,6 +270,7 @@ struct HojaNuevoTrabajo: View {
     func detalle(_ p: Pieza) -> String {
         var l: [String] = []
         if let i = p.carpetas.indd { l.append(i) }
+        if let k = p.seccion { l.append("sección «\(k)»") }
         if !p.carpetas.originales.isEmpty { l.append("originales: " + p.carpetas.originales.joined(separator: ", ")) }
         if !p.carpetas.correcciones.isEmpty { l.append("correcciones: " + p.carpetas.correcciones.joined(separator: ", ")) }
         l.append("fase: " + p.faseEnum.nombre)
@@ -249,7 +294,7 @@ struct HojaNuevoTrabajo: View {
         let c = carpeta, t = tipo
         Task.detached {
             let r = detectarPiezas(carpeta: c, tipo: t)
-            await MainActor.run { piezas = r; incluidas = Set(r.map(\.id)); buscando = false }
+            await MainActor.run { piezas = r.piezas; documento = r.documento; incluidas = Set(r.piezas.map(\.id)); buscando = false }
         }
     }
 
@@ -262,7 +307,7 @@ struct HojaNuevoTrabajo: View {
             ps[i].notas = [Nota(fecha: hoy(), texto: "Alta del trabajo; fase propuesta por el disco: \(ps[i].faseEnum.nombre).")]
         }
         let t = Trabajo(nombre: nombre.trimmingCharacters(in: .whitespaces), tipo: tipo, carpeta: carpeta,
-                        plantilla: detectarPlantilla(carpeta), videos: detectarVideos(carpeta), piezas: ps)
+                        plantilla: detectarPlantilla(carpeta), documento: documento, videos: detectarVideos(carpeta), piezas: ps)
         do {
             try FileManager.default.createDirectory(at: carpetaTrabajos, withIntermediateDirectories: true)
             try datosJSON(t).write(to: url, options: .atomic)

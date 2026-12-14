@@ -2,13 +2,16 @@
   "nombre": "Acta Estrabológica 2026 N.2",
   "tipo": "revista",
   "carpeta": "/Volumes/MACLINE SERVER/ESTRABOLOGIA/REVISTA ACTA ESTRABOLOGICA/ACTA ESTRABOLOGICA 2026 N.2",
+  "documento": "Acta Estrabologica VLVN2.indd",
+  "hilos_ignorados": [20211, 20395],
   "piezas": [
     {
       "id": "monografia-breve-oblicuo-superior",
       "numero": 1,
       "titulo": "Monografía breve: oblicuo superior",
+      "seccion": "monografia",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Monografia breve oblicuo superior"],
@@ -23,15 +26,17 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
       "id": "articulo-original",
       "numero": 2,
       "titulo": "Artículo original",
+      "seccion": "articulo",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Artículo original"],
@@ -46,13 +51,15 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
       "id": "caso-clinico-apoplejia",
       "numero": 3,
       "titulo": "Caso clínico: apoplejía hipofisaria",
+      "seccion": "comunicacion",
       "fase": "galerada",
       "fase_confirmada": false,
       "carpetas": {
@@ -75,6 +82,7 @@
       "id": "caso-clinico-autoinjerto",
       "numero": 4,
       "titulo": "Caso clínico: autoinjerto",
+      "seccion": "comunicacion#2",
       "fase": "galerada",
       "fase_confirmada": false,
       "carpetas": {
@@ -97,6 +105,7 @@
       "id": "videoarticulo",
       "numero": 5,
       "titulo": "Videoartículo",
+      "seccion": "videoarticulo",
       "fase": "galerada",
       "fase_confirmada": false,
       "carpetas": {
@@ -119,6 +128,7 @@
       "id": "foros-de-casos-clinicos",
       "numero": 6,
       "titulo": "Foro de casos clínicos",
+      "seccion": "foro",
       "fase": "galerada",
       "fase_confirmada": false,
       "carpetas": {
@@ -141,8 +151,9 @@
       "id": "comentarios-literatura",
       "numero": 7,
       "titulo": "Comentarios a la literatura",
+      "seccion": "comentarios",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Comentarios Literatura"],
@@ -157,7 +168,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor. El número VLVN2 se dio por revisado y listo para publicar el 13-12." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
