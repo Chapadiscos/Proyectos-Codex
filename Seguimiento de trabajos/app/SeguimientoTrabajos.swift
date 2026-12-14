@@ -37,7 +37,7 @@ enum Fase: String, CaseIterable, Identifiable {
     case enviado
     case correccionesRecibidas = "correcciones_recibidas"
     case correccionesAplicadas = "correcciones_aplicadas"
-    case okAutor = "ok_autor"
+    case okAutor = "ok_autores"
     case terminado
 
     var id: String { rawValue }
@@ -50,7 +50,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .enviado: "Enviado al autor"
         case .correccionesRecibidas: "Correcciones recibidas"
         case .correccionesAplicadas: "Correcciones aplicadas"
-        case .okAutor: "OK autor"
+        case .okAutor: "OK Autores"
         case .terminado: "Terminado"
         }
     }
@@ -242,6 +242,9 @@ struct Documento: Identifiable {
     /// Estado automático del disco: [trabajo: [pieza: estado]]
     var discos: [String: [String: EstadoDisco]] = [:]
     var revisando: Set<String> = []
+    /// Lo leído con InDesign: [trabajo: [pieza: estado]] (persistente) y trabajos que se están leyendo
+    var indesign: [String: [String: EstadoIndd]] = [:]
+    var leyendoInDesign: Set<String> = []
     /// Correo que se ve en la ventana «Correo»
     var correoAbierto: MensajeCorreo?
     /// Estado del correo: [trabajo: [pieza: estado]], hilos sin asignar y error (p. ej. sin permiso)
@@ -250,7 +253,47 @@ struct Documento: Identifiable {
     var errorCorreo: String?
     var ultimaRevision: [String: Date] = [:]
 
-    init() { cargar(); revisarTodos() }
+    init() {
+        cargar()
+        for d in documentos { indesign[d.id] = leerCacheInDesign(d.id) }
+        revisarTodos()
+    }
+
+    func indd(_ doc: String, _ pieza: String) -> EstadoIndd? { indesign[doc]?[pieza] }
+
+    /// Lee con InDesign 2027 los .indd que han cambiado desde la última vez (o están abiertos).
+    func revisarEnInDesign(_ docID: String, todos: Bool = false) {
+        guard let i = indice(docID), !leyendoInDesign.contains(docID) else { return }
+        let t = documentos[i].trabajo
+        let cache = indesign[docID] ?? [:]
+        var rutas: [String: String] = [:]
+        for p in t.piezas {
+            guard let d = discos[docID]?[p.id], let f = d.indd, !d.inddPlantilla else { continue }
+            let c = cache[p.id]
+            let cambiado = c == nil || c?.fechaArchivo != f.fecha || c?.abierto == true || d.inddAbierto || c?.error != nil
+            if todos || cambiado { rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta) }
+        }
+        if rutas.isEmpty { aviso = "InDesign: ningún .indd ha cambiado desde la última revisión."; return }
+        leyendoInDesign.insert(docID)
+        Task.detached {
+            let r = Result { try leerConInDesign(rutas) }
+            await MainActor.run {
+                self.leyendoInDesign.remove(docID)
+                switch r {
+                case .success(let nuevos):
+                    var c = self.indesign[docID] ?? [:]
+                    for (k, v) in nuevos { c[k] = v }
+                    self.indesign[docID] = c
+                    guardarCacheInDesign(docID, c)
+                    let errores = nuevos.values.compactMap(\.error).count
+                    self.aviso = "InDesign: \(nuevos.count) documento\(nuevos.count == 1 ? "" : "s") revisado\(nuevos.count == 1 ? "" : "s")"
+                        + (errores > 0 ? ", \(errores) con error (míralos en su panel)." : ".")
+                case .failure(let e):
+                    self.aviso = e.localizedDescription
+                }
+            }
+        }
+    }
 
     func revisarTodos() { for d in documentos { revisar(d.id) } }
 
@@ -263,7 +306,8 @@ struct Documento: Identifiable {
         let suyos = (contactos.trabajos[docID] ?? []).map(\.correo)
         Task.detached {
             var r: [String: EstadoDisco] = [:]
-            if carpetaMontada(t) { for p in t.piezas { r[p.id] = leerDisco(trabajo: t, pieza: p) } }
+            let recorrido = leerRecorrido()
+            if carpetaMontada(t) { for p in t.piezas { r[p.id] = leerDisco(trabajo: t, pieza: p, recorrido: recorrido) } }
             var rc: [String: EstadoCorreo] = [:]
             var sueltos: [HiloSuelto] = []
             var errorC: String?
@@ -518,8 +562,8 @@ struct VistaTrabajo: View {
                     .width(min: 70, ideal: 90)
                 TableColumn("Correcciones") { p in CeldaCorrecciones(disco: almacen.disco(docID, p.id)) }
                     .width(min: 80, ideal: 100)
-                TableColumn("InDesign") { p in CeldaInDesign(disco: almacen.disco(docID, p.id)) }
-                    .width(min: 80, ideal: 100)
+                TableColumn("InDesign") { p in CeldaInDesign(disco: almacen.disco(docID, p.id), indd: almacen.indd(docID, p.id)) }
+                    .width(min: 100, ideal: 150)
                 TableColumn("Avisos") { p in CeldaAvisos(avisos: p.avisos, videos: almacen.disco(docID, p.id)?.videos.count ?? 0) }
                     .width(min: 140, ideal: 280)
             }
@@ -529,7 +573,7 @@ struct VistaTrabajo: View {
             Group {
                 if let e = elegida, let b = almacen.pieza(docID, e) {
                     DetallePieza(pieza: b, carpetaBase: t.carpeta, disco: almacen.disco(docID, e),
-                                 estadoCorreo: almacen.correo(docID, e)).id(e)
+                                 estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e)).id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
                 }
@@ -547,6 +591,20 @@ struct VistaTrabajo: View {
                 }
                 .help("Vuelve a mirar en el servidor los Word, correcciones, .indd, PDFs y vídeos")
                 .disabled(almacen.revisando.contains(docID))
+            }
+            ToolbarItem {
+                Button { almacen.revisarEnInDesign(docID) } label: {
+                    if almacen.leyendoInDesign.contains(docID) {
+                        HStack(spacing: 4) { ProgressView().controlSize(.small); Text("InDesign…") }
+                    } else {
+                        Label("Revisar en InDesign", systemImage: "doc.text.magnifyingglass")
+                    }
+                }
+                .help("Lee con InDesign 2027 páginas, desbordes, vínculos y dudas de los .indd que han cambiado (sin guardar ni cerrar los tuyos)")
+                .disabled(almacen.leyendoInDesign.contains(docID))
+                .contextMenu {
+                    Button("Revisar todos los .indd en InDesign") { almacen.revisarEnInDesign(docID, todos: true) }
+                }
             }
             ToolbarItem {
                 Button { verDetalle.toggle() } label: { Label("Detalle", systemImage: "sidebar.right") }
@@ -676,7 +734,7 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
         if p.faseEnum == .enviado {
             r.append(Propuesta(id: "c-corr", titulo: "Contestaron el \(dia): pasar a «Correcciones recibidas»") { p in
                 cambiarFase(&p, a: .correccionesRecibidas) })
-            r.append(Propuesta(id: "c-ok", titulo: "Contestaron el \(dia): pasar a «OK autor»") { p in cambiarFase(&p, a: .okAutor) })
+            r.append(Propuesta(id: "c-ok", titulo: "Contestaron el \(dia): pasar a «OK Autores»") { p in cambiarFase(&p, a: .okAutor) })
         }
         r.append(Propuesta(id: "c-atendido", titulo: "Su correo del \(dia) no necesita respuesta: marcar como atendido") { p in
             var co = p.correo ?? Correo()
@@ -764,6 +822,7 @@ struct CeldaCorrecciones: View {
 
 struct CeldaInDesign: View {
     let disco: EstadoDisco?
+    var indd: EstadoIndd?
     var body: some View {
         if let d = disco {
             if let i = d.indd {
@@ -773,6 +832,7 @@ struct CeldaInDesign: View {
                     } else {
                         Text(diaMes(i.fecha))
                     }
+                    if let x = indd, !d.inddPlantilla { IconosIndd(x: x, actual: x.fechaArchivo == i.fecha) }
                     if d.inddAbierto { Image(systemName: "lock.fill").foregroundStyle(.blue) }
                     if d.cambiosSinEnviar { Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(.purple) }
                 }
@@ -811,6 +871,7 @@ struct DetallePieza: View {
     let carpetaBase: String
     let disco: EstadoDisco?
     let estadoCorreo: EstadoCorreo?
+    let indd: EstadoIndd?
     @State private var notaNueva = ""
 
     var body: some View {
@@ -878,6 +939,22 @@ struct DetallePieza: View {
                         }
                     }
                 } header: { Text("En el disco") }
+            }
+
+            if let x = indd { SeccionInDesign(x: x, actual: x.fechaArchivo == disco?.indd?.fecha) }
+
+            if let d = disco, !d.pasos.isEmpty || d.indd != nil && !d.inddPlantilla {
+                Section("Crear Publicación") {
+                    ForEach(pasosCrearPublicacion, id: \.clave) { paso in
+                        HStack {
+                            Image(systemName: d.pasos[paso.clave] != nil ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(d.pasos[paso.clave] != nil ? Color.green : Color.secondary)
+                            Text(paso.nombre)
+                            Spacer()
+                            if let f = d.pasos[paso.clave] { Text(diaMesHora(f)).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
             }
 
             Section {
@@ -1108,6 +1185,109 @@ struct ListaSueltos: View {
                     .help("No es de ningún capítulo: no volverá a salir")
             }
             .controlSize(.small)
+        }
+    }
+}
+
+/// Iconos de lo leído con InDesign: páginas, desbordes, vínculos, marcas y QR.
+struct IconosIndd: View {
+    let x: EstadoIndd
+    let actual: Bool
+    var body: some View {
+        HStack(spacing: 4) {
+            if x.error != nil {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
+            } else {
+                if let n = x.paginas { Text("\(n) p.").foregroundStyle(.secondary) }
+                if let ds = x.desbordes, !ds.isEmpty { Image(systemName: "text.badge.xmark").foregroundStyle(.red) }
+                if (x.perdidos?.count ?? 0) + (x.modificados?.count ?? 0) > 0 { Image(systemName: "link.badge.plus").foregroundStyle(.orange) }
+                if x.totalMarcas > 0 { Image(systemName: "flag.fill").foregroundStyle(.yellow) }
+                if let q = x.qr, !q.isEmpty { Image(systemName: "qrcode").foregroundStyle(.blue) }
+                if x.sinGuardar == true { Image(systemName: "pencil.circle").foregroundStyle(.orange) }
+            }
+        }
+        .opacity(actual ? 1 : 0.45)
+        .help(resumenIndd(x) + (actual ? "" : "\n(El .indd ha cambiado desde esta lectura: «Revisar en InDesign»)"))
+    }
+}
+
+func resumenIndd(_ x: EstadoIndd) -> String {
+    if let e = x.error { return "InDesign: \(e)" }
+    var l: [String] = []
+    if let n = x.paginas { l.append("\(n) páginas (\(x.primera ?? "")–\(x.ultima ?? ""))") }
+    if let ds = x.desbordes, !ds.isEmpty { l.append("Desborda: " + ds.map { "pág. \($0.pagina), \($0.caracteres) car." }.joined(separator: "; ")) }
+    if let v = x.perdidos, !v.isEmpty { l.append("Vínculos perdidos: \(v.count)") }
+    if let v = x.modificados, !v.isEmpty { l.append("Vínculos modificados: \(v.count)") }
+    if x.totalMarcas > 0 { l.append("Marcas: " + (x.marcas ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")) }
+    if let q = x.qr, !q.isEmpty { l.append("«código QR» en pág. " + q.joined(separator: ", ")) }
+    if x.sinGuardar == true { l.append("Abierto con cambios sin guardar") }
+    if let f = x.leido { l.append("Leído el \(diaMesHora(f))") }
+    return l.joined(separator: "\n")
+}
+
+struct SeccionInDesign: View {
+    let x: EstadoIndd
+    let actual: Bool
+    var body: some View {
+        Section {
+            if let e = x.error {
+                Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            } else {
+                if let n = x.paginas {
+                    LabeledContent("Páginas", value: "\(n) (\(x.primera ?? "")–\(x.ultima ?? ""))")
+                }
+                if let ds = x.desbordes, !ds.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Desborda", systemImage: "text.badge.xmark").foregroundStyle(.red)
+                        ForEach(ds, id: \.self) { d in
+                            Text("Pág. \(d.pagina): \(d.caracteres) caracteres («\(d.texto)…»)").font(.callout).textSelection(.enabled)
+                        }
+                    }
+                } else {
+                    Label("Sin desbordes", systemImage: "checkmark").foregroundStyle(.secondary)
+                }
+                ListaNombres(titulo: "Vínculos perdidos", icono: "link.badge.plus", color: .red, nombres: x.perdidos ?? [])
+                ListaNombres(titulo: "Vínculos modificados", icono: "arrow.triangle.2.circlepath", color: .orange, nombres: x.modificados ?? [])
+                if x.totalMarcas > 0 {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Marcas pendientes: \(x.totalMarcas)", systemImage: "flag.fill").foregroundStyle(.yellow)
+                        ForEach((x.marcas ?? [:]).sorted { $0.key < $1.key }, id: \.key) { k, v in
+                            Text("\(k): \(v)").font(.callout)
+                        }
+                    }
+                }
+                if let q = x.qr, !q.isEmpty {
+                    Label("«código QR» en el texto: pág. " + q.joined(separator: ", "), systemImage: "qrcode").foregroundStyle(.blue)
+                }
+                if x.sinGuardar == true {
+                    Label("Abierto en InDesign con cambios sin guardar", systemImage: "pencil.circle").foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            HStack {
+                Text("InDesign")
+                Spacer()
+                if let f = x.leido {
+                    Text("leído el \(diaMesHora(f))\(actual ? "" : " · el .indd ha cambiado")")
+                        .font(.caption).foregroundStyle(actual ? Color.secondary : Color.orange)
+                }
+            }
+        }
+    }
+}
+
+struct ListaNombres: View {
+    let titulo: String
+    let icono: String
+    let color: Color
+    let nombres: [String]
+    var body: some View {
+        if !nombres.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                Label("\(titulo): \(nombres.count)", systemImage: icono).foregroundStyle(color)
+                ForEach(nombres.prefix(15), id: \.self) { n in Text(n).font(.callout).lineLimit(1).truncationMode(.middle) }
+                if nombres.count > 15 { Text("… y \(nombres.count - 15) más").font(.caption).foregroundStyle(.secondary) }
+            }
         }
     }
 }

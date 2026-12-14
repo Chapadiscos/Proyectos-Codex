@@ -1,0 +1,164 @@
+// «Seguimiento de trabajos»: lee de cada .indd páginas, desbordes, vínculos, marcas (texto
+// condicional de dudas) y menciones de «código QR». SOLO LECTURA:
+// - Si el documento ya está abierto en InDesign, se lee el abierto y no se toca ni se cierra.
+// - Si no, se abre sin ventana y se cierra sin guardar.
+// - Si está abierto en otro equipo (hay un .idlk y no está en este InDesign), se salta.
+// - No usa Buscar/Cambiar (no toca las preferencias de búsqueda del usuario).
+// Argumentos (app.doScript): [archivo con una ruta por línea, archivo JSON de salida].
+
+(function (ARGS) {
+    var IGNORAR = { "Risk word": 1 };
+    var RE_QR = /c[oó]digos?\s+QR/gi;
+
+    function json(v) {
+        if (v === null || v === undefined) return "null";
+        if (typeof v == "number") return isFinite(v) ? String(v) : "null";
+        if (typeof v == "boolean") return v ? "true" : "false";
+        if (typeof v == "string") {
+            var r = "";
+            for (var i = 0; i < v.length; i++) {
+                var c = v.charAt(i), n = v.charCodeAt(i);
+                if (c == "\"") r += "\\\""; else if (c == "\\") r += "\\\\";
+                else if (n < 32 || n == 0x2028 || n == 0x2029) { var h = n.toString(16); r += "\\u" + "0000".substr(h.length) + h; }
+                else r += c;
+            }
+            return "\"" + r + "\"";
+        }
+        if (v instanceof Array) { var a = []; for (var i = 0; i < v.length; i++) a.push(json(v[i])); return "[" + a.join(",") + "]"; }
+        var o = [];
+        for (var k in v) if (v.hasOwnProperty(k)) o.push(json(k) + ":" + json(v[k]));
+        return "{" + o.join(",") + "}";
+    }
+    function lista(x) { return x instanceof Array ? x : [x]; }
+
+    function bloqueadoFuera(f) {
+        var raiz = "~" + decodeURI(f.name).replace(/\.indd$/i, "").toLowerCase() + "~";
+        var ls = Folder(f.parent).getFiles("*.idlk");
+        for (var i = 0; i < ls.length; i++) if (decodeURI(ls[i].name).toLowerCase().indexOf(raiz) == 0) return true;
+        return false;
+    }
+
+    function abierto(f) {
+        for (var i = 0; i < app.documents.length; i++) {
+            try { if (app.documents[i].fullName.fsName == f.fsName) return app.documents[i]; } catch (e) {}
+        }
+        return null;
+    }
+
+    function paginaDe(obj) {
+        try {
+            var pg = obj.parentPage;
+            if (pg) return pg.name;
+            return "mesa";
+        } catch (e) { return "?"; }
+    }
+
+    // Todos los textos: historias, celdas de tabla y notas al pie (como «Recorrer marcas»).
+    function contenedores(d) {
+        var r = [], ss = d.stories.everyItem().getElements();
+        for (var s = 0; s < ss.length; s++) {
+            r.push(ss[s]);
+            for (var t = 0; t < ss[s].tables.length; t++) {
+                var cs = ss[s].tables[t].cells.everyItem().getElements();
+                for (var c = 0; c < cs.length; c++) r.push(cs[c].texts[0]);
+            }
+            for (var f = 0; f < ss[s].footnotes.length; f++) r.push(ss[s].footnotes[f].texts[0]);
+        }
+        return r;
+    }
+
+    function leer(d, deUsuario) {
+        var r = { abierto: deUsuario, sinGuardar: false, paginas: d.pages.length,
+                  primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [] };
+        try { r.sinGuardar = deUsuario && d.modified; } catch (e) {}
+        if (d.pages.length) { r.primera = d.pages[0].name; r.ultima = d.pages[d.pages.length - 1].name; }
+
+        // Desbordes: caracteres que no caben en el último marco de la historia
+        var ss = d.stories.everyItem().getElements();
+        for (var s = 0; s < ss.length; s++) {
+            var st = ss[s];
+            try {
+                if (!st.overflows) continue;
+                var tc = st.textContainers, dentro = 0, ultimo = tc[tc.length - 1];
+                for (var k = 0; k < tc.length; k++) dentro += tc[k].characters.length;
+                var sobran = st.characters.length - dentro;
+                var muestra = "";
+                try { muestra = String(st.characters.itemByRange(dentro, Math.min(dentro + 60, st.characters.length - 1)).contents); } catch (e) {}
+                r.desbordes.push({ pagina: paginaDe(ultimo), caracteres: sobran, texto: muestra.replace(/[\r\n]+/g, " ") });
+            } catch (e) {}
+        }
+
+        // Vínculos
+        var ls = d.links.everyItem().getElements();
+        for (var i = 0; i < ls.length; i++) {
+            try {
+                var stt = ls[i].status;
+                if (stt == LinkStatus.LINK_MISSING || stt == LinkStatus.LINK_INACCESSIBLE) r.perdidos.push(ls[i].name);
+                else if (stt == LinkStatus.LINK_OUT_OF_DATE) r.modificados.push(ls[i].name);
+            } catch (e) {}
+        }
+
+        // Marcas (tramos seguidos de texto condicional, por condición) y «código QR»
+        var hayCondiciones = false;
+        for (var c = 0; c < d.conditions.length; c++) if (!IGNORAR[d.conditions[c].name]) hayCondiciones = true;
+        var cs = contenedores(d);
+        for (var k = 0; k < cs.length; k++) {
+            var cont = cs[k], texto;
+            try { texto = String(cont.contents); } catch (e) { continue; }
+            RE_QR.lastIndex = 0;
+            var m;
+            while ((m = RE_QR.exec(texto)) !== null) {
+                var pg = "?";
+                try { pg = paginaDe(cont.characters[m.index].parentTextFrames[0]); } catch (e) {}
+                r.qr.push(pg);
+            }
+            if (!hayCondiciones) continue;
+            var tr = cont.textStyleRanges, n;
+            try { n = tr.length; } catch (e) { continue; }
+            if (!n) continue;
+            var conds;
+            if (n == 1) conds = [tr[0].appliedConditions]; else conds = tr.everyItem().appliedConditions;
+            var previa = "";
+            for (var i = 0; i < n; i++) {
+                var cc = conds[i], nombres = [];
+                for (var j = 0; j < cc.length; j++) if (!IGNORAR[cc[j].name]) nombres.push(cc[j].name);
+                var clave = nombres.sort().join("|");
+                if (clave && clave != previa) {
+                    for (var j = 0; j < nombres.length; j++) r.marcas[nombres[j]] = (r.marcas[nombres[j]] || 0) + 1;
+                }
+                previa = clave;
+            }
+        }
+        return r;
+    }
+
+    var fl = File(ARGS[0]), salida = File(ARGS[1]);
+    fl.encoding = "UTF-8"; fl.open("r"); var rutas = fl.read().split("\n"); fl.close();
+    var antes = app.scriptPreferences.userInteractionLevel;
+    app.scriptPreferences.userInteractionLevel = UserInteractionLevels.NEVER_INTERACT;
+    var res = [];
+    try {
+        for (var i = 0; i < rutas.length; i++) {
+            var ruta = rutas[i];
+            if (!ruta) continue;
+            var f = File(ruta), item = { ruta: ruta };
+            if (!f.exists) { item.error = "No existe"; res.push(item); continue; }
+            var d = abierto(f), mio = false;
+            if (!d) {
+                if (bloqueadoFuera(f)) { item.error = "Abierto en otro equipo: no se abre"; res.push(item); continue; }
+                try { d = app.open(f, false); mio = true; } catch (e) { item.error = "No se pudo abrir: " + e; res.push(item); continue; }
+            }
+            try {
+                var r = leer(d, !mio);
+                for (var k in r) if (r.hasOwnProperty(k)) item[k] = r[k];
+            } catch (e) { item.error = "Error al leer: " + e + " (línea " + e.line + ")"; }
+            if (mio) { try { d.close(SaveOptions.NO); } catch (e) {} }
+            res.push(item);
+        }
+    } finally {
+        app.scriptPreferences.userInteractionLevel = antes;
+    }
+    salida.encoding = "UTF-8";
+    salida.open("w"); salida.write(json(res)); salida.close();
+    return "ok " + res.length;
+})(arguments);

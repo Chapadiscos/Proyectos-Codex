@@ -1,0 +1,136 @@
+// Lectura de los .indd con InDesign 2027 (jsx/revisar_indd.jsx), solo a petición («Revisar en InDesign»).
+// Lo leído se guarda en ~/Library/Application Support/Seguimiento de trabajos/indesign/<trabajo>.json
+// y solo se vuelven a leer los .indd que han cambiado desde entonces o que están abiertos.
+// También: los pasos de Crear Publicación de cada documento (sus preferencias, «recorrido»).
+import Foundation
+import AppKit
+
+let rutaInDesign = "/Applications/Adobe InDesign 2027/Adobe InDesign 2027.app"
+
+struct Desborde: Codable, Hashable { var pagina: String; var caracteres: Int; var texto: String }
+
+struct EstadoIndd: Codable, Hashable {
+    var ruta: String
+    var error: String?
+    var abierto: Bool?
+    var sinGuardar: Bool?
+    var paginas: Int?
+    var primera: String?
+    var ultima: String?
+    var desbordes: [Desborde]?
+    var perdidos: [String]?
+    var modificados: [String]?
+    var marcas: [String: Int]?
+    var qr: [String]?
+    // Lo pone la app
+    var leido: Date?
+    var fechaArchivo: Date?
+
+    var totalMarcas: Int { (marcas ?? [:]).values.reduce(0, +) }
+    var problemas: Int { (desbordes?.count ?? 0) + (perdidos?.count ?? 0) + (modificados?.count ?? 0) }
+}
+
+func inDesignAbierto() -> Bool {
+    NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.path == rutaInDesign }
+}
+
+private func archivoCache(_ docID: String) -> URL {
+    carpetaLocal.appendingPathComponent("indesign").appendingPathComponent(docID + ".json")
+}
+
+func leerCacheInDesign(_ docID: String) -> [String: EstadoIndd] {
+    guard let d = try? Data(contentsOf: archivoCache(docID)) else { return [:] }
+    let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+    return (try? dec.decode([String: EstadoIndd].self, from: d)) ?? [:]
+}
+
+func guardarCacheInDesign(_ docID: String, _ c: [String: EstadoIndd]) {
+    let u = archivoCache(docID)
+    try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+    if let d = try? enc.encode(c) { try? d.write(to: u, options: .atomic) }
+}
+
+enum ErrorInDesign: LocalizedError {
+    case cerrado, fallo(String)
+    var errorDescription: String? {
+        switch self {
+        case .cerrado: "InDesign 2027 no está abierto. Ábrelo y vuelve a pulsar «Revisar en InDesign»."
+        case .fallo(let s): s
+        }
+    }
+}
+
+/// Lee con InDesign los .indd indicados ([pieza: ruta completa]). Devuelve [pieza: estado].
+func leerConInDesign(_ rutas: [String: String]) throws -> [String: EstadoIndd] {
+    guard !rutas.isEmpty else { return [:] }
+    guard inDesignAbierto() else { throw ErrorInDesign.cerrado }
+    let jsx = proyecto.appendingPathComponent("jsx/revisar_indd.jsx")
+    guard FileManager.default.fileExists(atPath: jsx.path) else { throw ErrorInDesign.fallo("Falta \(jsx.path)") }
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Seguimiento-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let orden = rutas.sorted { $0.key < $1.key }
+    let lista = tmp.appendingPathComponent("lista.txt"), salida = tmp.appendingPathComponent("salida.json")
+    try orden.map(\.value).joined(separator: "\n").write(to: lista, atomically: true, encoding: .utf8)
+    func js(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
+    // Envoltorio: con la ruta de la app, «with arguments» no funciona en AppleScript
+    let envoltorio = tmp.appendingPathComponent("envoltorio.jsx")
+    try """
+        app.doScript(File("\(js(jsx.path))"), ScriptLanguage.JAVASCRIPT, ["\(js(lista.path))", "\(js(salida.path))"]);
+        """.write(to: envoltorio, atomically: true, encoding: .utf8)
+    let script = """
+        with timeout of 1800 seconds
+            tell application "\(rutaInDesign)" to do script (POSIX file "\(envoltorio.path)") language javascript
+        end timeout
+        """
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", script]
+    let err = Pipe(); p.standardError = err; p.standardOutput = Pipe()
+    try p.run()
+    p.waitUntilExit()
+    if p.terminationStatus != 0 {
+        let msg = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        if msg.contains("-1712") {
+            throw ErrorInDesign.fallo("InDesign ha tardado demasiado. No mandes más órdenes a InDesign hasta que termine: espera a que deje de estar ocupado.")
+        }
+        throw ErrorInDesign.fallo("InDesign no ha podido revisar los documentos: \(msg.trimmingCharacters(in: .whitespacesAndNewlines))")
+    }
+    guard let datos = try? Data(contentsOf: salida),
+          let leidos = try? JSONDecoder().decode([EstadoIndd].self, from: datos) else {
+        throw ErrorInDesign.fallo("InDesign no ha devuelto resultados")
+    }
+    var r: [String: EstadoIndd] = [:]
+    let ahora = Date()
+    for (pieza, ruta) in orden {
+        guard var e = leidos.first(where: { $0.ruta == ruta }) else { continue }
+        e.leido = ahora
+        e.fechaArchivo = (try? FileManager.default.attributesOfItem(atPath: ruta))?[.modificationDate] as? Date
+        r[pieza] = e
+    }
+    return r
+}
+
+// MARK: - Pasos de Crear Publicación
+
+let pasosCrearPublicacion: [(clave: String, nombre: String)] = [
+    ("galerada", "Galerada"), ("seccion", "Sección"), ("marcas", "Recorrer marcas"), ("correcciones", "Correcciones"),
+    ("dudas", "Buscar dudas"), ("revisarDudas", "Revisar dudas"), ("cierre", "Finalizar"),
+]
+
+/// [nombre del documento: [paso: fecha]] de las preferencias de Crear Publicación
+func leerRecorrido() -> [String: [String: Date]] {
+    guard let d = UserDefaults(suiteName: "es.estudioencuadre.crear-publicacion")?.data(forKey: "recorrido"),
+          let j = try? JSONSerialization.jsonObject(with: d) as? [String: [String: Double]] else { return [:] }
+    return j.mapValues { $0.mapValues { Date(timeIntervalSinceReferenceDate: $0) } }
+}
+
+/// Pasos de una pieza: los de su .indd y los de su galerada «Capitulo N.indd» (la fecha más reciente de cada paso).
+func pasosDe(_ p: Pieza, _ recorrido: [String: [String: Date]]) -> [String: Date] {
+    var nombres: [String] = ["Capitulo \(p.numero).indd"]
+    if let i = p.carpetas.indd { nombres.insert((i as NSString).lastPathComponent, at: 0) }
+    var r: [String: Date] = [:]
+    for n in nombres { for (k, f) in recorrido[n] ?? [:] { r[k] = max(r[k] ?? .distantPast, f) } }
+    return r
+}

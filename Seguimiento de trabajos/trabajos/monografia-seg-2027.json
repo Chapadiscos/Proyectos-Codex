@@ -102,7 +102,7 @@
       "parte": 1,
       "autores": "",
       "fase": "correcciones_recibidas",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V3",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 4"],
@@ -117,7 +117,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V3 enviado el 2-12; contestaron el 5-12 y abrieron hilo nuevo el 13-12, aún sin contestar." }
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V3 enviado el 2-12; contestaron el 5-12 y abrieron hilo nuevo el 13-12, aún sin contestar." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Correcciones recibidas" }
       ]
     },
     {
@@ -127,7 +128,7 @@
       "parte": 2,
       "autores": "",
       "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 5"],
         "correcciones": [],
@@ -140,7 +141,9 @@
         "hilos": []
       },
       "avisos": [],
-      "notas": []
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+      ]
     },
     {
       "id": "06",
@@ -149,7 +152,7 @@
       "parte": 2,
       "autores": "",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V4",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 6"],
@@ -164,7 +167,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." }
+        { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
@@ -173,8 +177,8 @@
       "titulo": "Pseudoexfoliación",
       "parte": 2,
       "autores": "",
-      "fase": "correcciones_recibidas",
-      "fase_confirmada": false,
+      "fase": "correcciones_aplicadas",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 7"],
         "correcciones": ["CORRECCIONES/Capitulo 7"],
@@ -188,7 +192,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase propuesta: hilo suyo del 13-12 (3 correos) sin contestar y «CAPÍTULO 7 V12.docx» en CORRECCIONES (en REVISADOS está el V11). No hay PDF enviado en la carpeta PDFs." }
+        { "fecha": "2026-12-14", "texto": "Fase propuesta: hilo suyo del 13-12 (3 correos) sin contestar y «CAPÍTULO 7 V12.docx» en CORRECCIONES (en REVISADOS está el V11). No hay PDF enviado en la carpeta PDFs." },
+        { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -198,7 +203,7 @@
       "parte": 2,
       "autores": "",
       "fase": "galerada",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 8"],
         "correcciones": [],
@@ -214,7 +219,11 @@
         { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
       ],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Word «CAP 8 - SDP. V8.docx» recibido el 13-12. El Word no trae autores." }
+        { "fecha": "2026-12-14", "texto": "Word «CAP 8 - SDP. V8.docx» recibido el 13-12. El Word no trae autores." },
+        { "fecha": "2026-12-14", "texto": "Fase: Galerada → Sin original" },
+        { "fecha": "2026-12-14", "texto": "Fase: Sin original → Galerada" },
+        { "fecha": "2026-12-14", "texto": "Fase: Galerada → En maquetación" },
+        { "fecha": "2026-12-14", "texto": "Fase: En maquetación → Galerada" }
       ]
     },
     {
@@ -223,7 +232,7 @@
       "titulo": "Tumores del ángulo",
       "parte": 2,
       "autores": "Mayerling M. Suriano, Carlos G. Bianciotto† y Carol L. Shields",
-      "fase": "terminado",
+      "fase": "ok_autores",
       "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
@@ -241,7 +250,8 @@
         { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Mirar el correo suyo del 23-11 «capitulo 9 tumores de ángulo», que sigue sin contestar." }
       ],
       "notas": [
-        { "fecha": "2026-11-12", "texto": "Capítulo dado por finalizado." }
+        { "fecha": "2026-11-12", "texto": "Capítulo dado por finalizado." },
+        { "fecha": "2026-12-14", "texto": "Fase: Terminado → OK Autores («Terminado» queda para cuando se compruebe el libro completo)." }
       ]
     },
     {
@@ -251,7 +261,7 @@
       "parte": 2,
       "autores": "",
       "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 10"],
         "correcciones": [],
@@ -264,7 +274,9 @@
         "hilos": []
       },
       "avisos": [],
-      "notas": []
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+      ]
     },
     {
       "id": "11",
@@ -273,7 +285,7 @@
       "parte": 2,
       "autores": "",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V4",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 11"],
@@ -294,7 +306,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Los PDFs de septiembre se llamaron «12 Monografia SEG 2027 V1–V4» (numeración antigua). Fase propuesta: V4 enviado el 28-09, sin novedades en el correo." }
+        { "fecha": "2026-12-14", "texto": "Los PDFs de septiembre se llamaron «12 Monografia SEG 2027 V1–V4» (numeración antigua). Fase propuesta: V4 enviado el 28-09, sin novedades en el correo." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
@@ -304,7 +317,7 @@
       "parte": 2,
       "autores": "",
       "fase": "galerada",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 12"],
         "correcciones": [],
@@ -325,7 +338,8 @@
         { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
       ],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." }
+        { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" }
       ]
     },
     {
@@ -335,7 +349,7 @@
       "parte": 3,
       "autores": "",
       "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 13"],
         "correcciones": [],
@@ -348,7 +362,9 @@
         "hilos": []
       },
       "avisos": [],
-      "notas": []
+      "notas": [
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+      ]
     },
     {
       "id": "14",
@@ -357,7 +373,7 @@
       "parte": 3,
       "autores": "Sergio Pinar-Sueiro, Aitor Lanzagorta Aresti, José Vicente Piá Ludeña",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V2",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 14"],
@@ -372,7 +388,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Era el cap. 15 (el hilo de correo sigue con ese número). Fase propuesta: V2 enviado el 19-11, sin respuesta desde entonces." }
+        { "fecha": "2026-12-14", "texto": "Era el cap. 15 (el hilo de correo sigue con ese número). Fase propuesta: V2 enviado el 19-11, sin respuesta desde entonces." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     },
     {
@@ -382,7 +399,7 @@
       "parte": 3,
       "autores": "",
       "fase": "enviado",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 15"],
@@ -397,7 +414,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Era el cap. 16 (el hilo de correo sigue con ese número). Fase propuesta: V1 enviado el 20-11; contestaron ese mismo día (¿OK o correcciones?)." }
+        { "fecha": "2026-12-14", "texto": "Era el cap. 16 (el hilo de correo sigue con ese número). Fase propuesta: V1 enviado el 20-11; contestaron ese mismo día (¿OK o correcciones?)." },
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
       ]
     }
   ]

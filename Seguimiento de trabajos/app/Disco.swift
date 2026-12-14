@@ -20,6 +20,8 @@ struct EstadoDisco: Hashable {
     var pdf: ArchivoDisco?
     var pdfVersion: String?
     var videos: [String] = []
+    /// Pasos de Crear Publicación hechos: [paso: fecha]
+    var pasos: [String: Date] = [:]
     /// Fecha que marca «lo último que hice»: el .indd (si no es la plantilla) o el último PDF.
     var referencia: Date? {
         [inddPlantilla ? nil : indd?.fecha, pdf?.fecha].compactMap { $0 }.max()
@@ -90,9 +92,10 @@ private func patron(_ rel: String, base: String) -> [ArchivoDisco] {
         .compactMap { archivo(URL(fileURLWithPath: (dir as NSString).appendingPathComponent($0)), base: base) }
 }
 
-func leerDisco(trabajo t: Trabajo, pieza p: Pieza) -> EstadoDisco {
+func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: Date]] = [:]) -> EstadoDisco {
     let base = t.carpeta
     var e = EstadoDisco()
+    e.pasos = pasosDe(p, recorrido)
 
     // Word vigente: el más reciente de las carpetas de originales
     let originales = p.carpetas.originales.flatMap { archivos(en: $0, base: base) }
