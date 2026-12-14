@@ -1331,7 +1331,7 @@ struct SeccionInDesign: View {
                 }
                 if !df.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
-                        Label("Fuera de página (mesa o maestras; no se imprimen): \(df.count)", systemImage: "text.badge.xmark")
+                        Label("Fuera de los pliegos o en maestras (no se imprimen): \(df.count)", systemImage: "text.badge.xmark")
                             .foregroundStyle(.secondary)
                         Text(df.map { "«\($0.texto)» (\($0.pagina))" }.joined(separator: ", "))
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)

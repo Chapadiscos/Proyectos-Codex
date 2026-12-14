@@ -9,7 +9,7 @@ let rutaInDesign = "/Applications/Adobe InDesign 2027/Adobe InDesign 2027.app"
 
 struct Desborde: Codable, Hashable {
     var pagina: String; var caracteres: Int; var texto: String
-    /// En la mesa de trabajo o en una maestra: no se imprime tal cual
+    /// Fuera de los pliegos (zona gris de alrededor) o en una maestra: no se imprime tal cual
     var fueraDePagina: Bool { pagina == "mesa" || pagina.hasPrefix("maestra") }
 }
 

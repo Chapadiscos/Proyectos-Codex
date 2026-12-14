@@ -4,8 +4,8 @@
 // - Si no, se abre sin ventana y se cierra sin guardar.
 // - Si está abierto en otro equipo (hay un .idlk y no está en este InDesign), se salta.
 // - No usa Buscar/Cambiar (no toca las preferencias de búsqueda del usuario).
-// - Solo cuenta lo que está en las páginas: lo que hay en la mesa de trabajo o en las maestras no se
-//   imprime tal cual y no se revisa (petición del usuario, 2026-12-14).
+// - Solo cuenta lo que está en las páginas de los pliegos: lo que hay fuera (zona gris) o en las maestras no se
+//   imprime tal cual y no se revisa (petición del usuario, 2026-12-14: «solo lo maquetado en los pliegos»).
 // Argumentos (app.doScript): [archivo con una ruta por línea, archivo JSON de salida].
 
 (function (ARGS) {
