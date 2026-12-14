@@ -7,7 +7,11 @@ import AppKit
 
 let rutaInDesign = "/Applications/Adobe InDesign 2027/Adobe InDesign 2027.app"
 
-struct Desborde: Codable, Hashable { var pagina: String; var caracteres: Int; var texto: String }
+struct Desborde: Codable, Hashable {
+    var pagina: String; var caracteres: Int; var texto: String
+    /// En la mesa de trabajo o en una maestra: no se imprime tal cual
+    var fueraDePagina: Bool { pagina == "mesa" || pagina.hasPrefix("maestra") }
+}
 
 struct EstadoIndd: Codable, Hashable {
     var ruta: String
@@ -27,6 +31,8 @@ struct EstadoIndd: Codable, Hashable {
     var fechaArchivo: Date?
 
     var totalMarcas: Int { (marcas ?? [:]).values.reduce(0, +) }
+    var desbordesEnPagina: [Desborde] { (desbordes ?? []).filter { !$0.fueraDePagina } }
+    var desbordesFuera: [Desborde] { (desbordes ?? []).filter(\.fueraDePagina) }
     var problemas: Int { (desbordes?.count ?? 0) + (perdidos?.count ?? 0) + (modificados?.count ?? 0) }
 }
 

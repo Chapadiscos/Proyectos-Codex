@@ -4,6 +4,8 @@
 // - Si no, se abre sin ventana y se cierra sin guardar.
 // - Si está abierto en otro equipo (hay un .idlk y no está en este InDesign), se salta.
 // - No usa Buscar/Cambiar (no toca las preferencias de búsqueda del usuario).
+// - Solo cuenta lo que está en las páginas: lo que hay en la mesa de trabajo o en las maestras no se
+//   imprime tal cual y no se revisa (petición del usuario, 2026-12-14).
 // Argumentos (app.doScript): [archivo con una ruta por línea, archivo JSON de salida].
 
 (function (ARGS) {
@@ -45,18 +47,50 @@
         return null;
     }
 
+    // Página de un objeto. Dentro de grupos, parentPage puede venir vacío aunque esté en una página:
+    // se sube al objeto de primer nivel y, si hace falta, se mira con qué página se solapa.
+    // Fuera de las páginas: «mesa»; en una página maestra: «maestra X».
     function paginaDe(obj) {
+        try { if (obj.parentPage) return obj.parentPage.name; } catch (e) {}
+        var top = obj;
         try {
-            var pg = obj.parentPage;
-            if (pg) return pg.name;
-            return "mesa";
-        } catch (e) { return "?"; }
+            while (top.parent && !(top.parent instanceof Spread) && !(top.parent instanceof MasterSpread)) {
+                if (top.parent instanceof Character || top.parent instanceof Story || top.parent instanceof Document) break;
+                top = top.parent;
+            }
+        } catch (e) {}
+        try { if (top.parentPage) return top.parentPage.name; } catch (e) {}
+        try {
+            var sp = top.parent, gb = top.geometricBounds;
+            for (var i = 0; i < sp.pages.length; i++) {
+                var b = sp.pages[i].bounds;
+                if (gb[1] < b[3] && gb[3] > b[1] && gb[0] < b[2] && gb[2] > b[0])
+                    return (sp instanceof MasterSpread ? "maestra " : "") + sp.pages[i].name;
+            }
+            if (sp instanceof MasterSpread) return "maestra " + sp.name;
+        } catch (e) {}
+        return "mesa";
     }
 
-    // Todos los textos: historias, celdas de tabla y notas al pie (como «Recorrer marcas»).
+    function enPagina(obj) {
+        var p = paginaDe(obj);
+        return p != "mesa" && p != "?" && p.indexOf("maestra") != 0;
+    }
+
+    // La historia se ve en alguna página (alguno de sus marcos está en una página)
+    function historiaEnPagina(st) {
+        try {
+            var tc = st.textContainers;
+            for (var k = 0; k < tc.length; k++) if (enPagina(tc[k])) return true;
+        } catch (e) {}
+        return false;
+    }
+
+    // Todos los textos que se ven en las páginas: historias, celdas de tabla y notas al pie.
     function contenedores(d) {
         var r = [], ss = d.stories.everyItem().getElements();
         for (var s = 0; s < ss.length; s++) {
+            if (!historiaEnPagina(ss[s])) continue;
             r.push(ss[s]);
             for (var t = 0; t < ss[s].tables.length; t++) {
                 var cs = ss[s].tables[t].cells.everyItem().getElements();
@@ -80,6 +114,7 @@
             try {
                 if (!st.overflows) continue;
                 var tc = st.textContainers, dentro = 0, ultimo = tc[tc.length - 1];
+                if (!enPagina(ultimo)) continue;
                 for (var k = 0; k < tc.length; k++) dentro += tc[k].characters.length;
                 var sobran = st.characters.length - dentro;
                 var muestra = "";
@@ -92,6 +127,11 @@
         var ls = d.links.everyItem().getElements();
         for (var i = 0; i < ls.length; i++) {
             try {
+                // ¿Dónde está lo vinculado? Imagen → su marco; texto colocado → su historia
+                var pad = ls[i].parent, visible = true;
+                if (pad instanceof Story) visible = historiaEnPagina(pad);
+                else if (pad && pad.parent) visible = enPagina(pad.parent);
+                if (!visible) continue;
                 var stt = ls[i].status;
                 if (stt == LinkStatus.LINK_MISSING || stt == LinkStatus.LINK_INACCESSIBLE) r.perdidos.push(ls[i].name);
                 else if (stt == LinkStatus.LINK_OUT_OF_DATE) r.modificados.push(ls[i].name);
@@ -110,7 +150,7 @@
             while ((m = RE_QR.exec(texto)) !== null) {
                 var pg = "?";
                 try { pg = paginaDe(cont.characters[m.index].parentTextFrames[0]); } catch (e) {}
-                r.qr.push(pg);
+                if (pg != "mesa" && pg.indexOf("maestra") != 0) r.qr.push(pg);
             }
             if (!hayCondiciones) continue;
             var tr = cont.textStyleRanges, n;

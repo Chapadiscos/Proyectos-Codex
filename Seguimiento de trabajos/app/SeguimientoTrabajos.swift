@@ -1278,7 +1278,8 @@ struct IconosIndd: View {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
             } else {
                 if let n = x.paginas { Text("\(n) p.").foregroundStyle(.secondary) }
-                if let ds = x.desbordes, !ds.isEmpty { Image(systemName: "text.badge.xmark").foregroundStyle(.red) }
+                if !x.desbordesEnPagina.isEmpty { Image(systemName: "text.badge.xmark").foregroundStyle(.red) }
+                else if !x.desbordesFuera.isEmpty { Image(systemName: "text.badge.xmark").foregroundStyle(.tertiary) }
                 if (x.perdidos?.count ?? 0) + (x.modificados?.count ?? 0) > 0 { Image(systemName: "link.badge.plus").foregroundStyle(.orange) }
                 if x.totalMarcas > 0 { Image(systemName: "flag.fill").foregroundStyle(.yellow) }
                 if let q = x.qr, !q.isEmpty { Image(systemName: "qrcode").foregroundStyle(.blue) }
@@ -1294,7 +1295,9 @@ func resumenIndd(_ x: EstadoIndd) -> String {
     if let e = x.error { return "InDesign: \(e)" }
     var l: [String] = []
     if let n = x.paginas { l.append("\(n) páginas (\(x.primera ?? "")–\(x.ultima ?? ""))") }
-    if let ds = x.desbordes, !ds.isEmpty { l.append("Desborda: " + ds.map { "pág. \($0.pagina), \($0.caracteres) car." }.joined(separator: "; ")) }
+    let dp = x.desbordesEnPagina, df = x.desbordesFuera
+    if !dp.isEmpty { l.append("Desborda: " + dp.map { "pág. \($0.pagina), \($0.caracteres) car." }.joined(separator: "; ")) }
+    if !df.isEmpty { l.append("Desbordes fuera de página (no se imprimen): \(df.count)") }
     if let v = x.perdidos, !v.isEmpty { l.append("Vínculos perdidos: \(v.count)") }
     if let v = x.modificados, !v.isEmpty { l.append("Vínculos modificados: \(v.count)") }
     if x.totalMarcas > 0 { l.append("Marcas: " + (x.marcas ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")) }
@@ -1315,15 +1318,24 @@ struct SeccionInDesign: View {
                 if let n = x.paginas {
                     LabeledContent("Páginas", value: "\(n) (\(x.primera ?? "")–\(x.ultima ?? ""))")
                 }
-                if let ds = x.desbordes, !ds.isEmpty {
+                let dp = x.desbordesEnPagina, df = x.desbordesFuera
+                if !dp.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         Label("Desborda", systemImage: "text.badge.xmark").foregroundStyle(.red)
-                        ForEach(ds, id: \.self) { d in
-                            Text("Pág. \(d.pagina): \(d.caracteres) caracteres («\(d.texto)…»)").font(.callout).textSelection(.enabled)
+                        ForEach(Array(dp.enumerated()), id: \.offset) { _, d in
+                            Text("Pág. \(d.pagina): \(d.caracteres) caracteres («\(d.texto)»)").font(.callout).textSelection(.enabled)
                         }
                     }
                 } else {
-                    Label("Sin desbordes", systemImage: "checkmark").foregroundStyle(.secondary)
+                    Label("Sin desbordes en las páginas", systemImage: "checkmark").foregroundStyle(.secondary)
+                }
+                if !df.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Fuera de página (mesa o maestras; no se imprimen): \(df.count)", systemImage: "text.badge.xmark")
+                            .foregroundStyle(.secondary)
+                        Text(df.map { "«\($0.texto)» (\($0.pagina))" }.joined(separator: ", "))
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
                 ListaNombres(titulo: "Vínculos perdidos", icono: "link.badge.plus", color: .red, nombres: x.perdidos ?? [])
                 ListaNombres(titulo: "Vínculos modificados", icono: "arrow.triangle.2.circlepath", color: .orange, nombres: x.modificados ?? [])
