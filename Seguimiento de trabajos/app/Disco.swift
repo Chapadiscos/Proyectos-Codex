@@ -22,13 +22,18 @@ struct EstadoDisco: Hashable {
     var videos: [String] = []
     /// Pasos de Crear Publicación hechos: [paso: fecha]
     var pasos: [String: Date] = [:]
+    /// Sección del número de una revista: el .indd es el del número, compartido con las demás secciones,
+    /// y su fecha no dice nada de esta sección (cualquier cambio en otra la movería).
+    var inddCompartido = false
     /// Fecha que marca «lo último que hice»: el .indd (si no es la plantilla) o el último PDF.
+    /// Con el .indd compartido, solo el último PDF de la sección.
     var referencia: Date? {
-        [inddPlantilla ? nil : indd?.fecha, pdf?.fecha].compactMap { $0 }.max()
+        if inddCompartido { return pdf?.fecha }
+        return [inddPlantilla ? nil : indd?.fecha, pdf?.fecha].compactMap { $0 }.max()
     }
-    /// El .indd se ha tocado después del último PDF (más de 10 minutos).
+    /// El .indd se ha tocado después del último PDF (más de 10 minutos). No vale con el .indd compartido.
     var cambiosSinEnviar: Bool {
-        guard let i = indd, !inddPlantilla, let p = pdf else { return false }
+        guard !inddCompartido, let i = indd, !inddPlantilla, let p = pdf else { return false }
         return i.fecha.timeIntervalSince(p.fecha) > 600
     }
     var wordNuevo: Bool {
@@ -112,6 +117,7 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     }
 
     // InDesign
+    e.inddCompartido = p.seccion != nil && t.documento != nil
     if let rel = t.inddDe(p) {
         let completa = (base as NSString).appendingPathComponent(rel)
         e.indd = archivo(URL(fileURLWithPath: completa), base: base)

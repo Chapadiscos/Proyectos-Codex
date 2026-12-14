@@ -839,14 +839,16 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
             p.notas.append(Nota(fecha: hoy(), texto: "Enviado \(v) (\(d.pdf!.nombre))"))
         })
     }
-    if let f = d.faseSugerida, f != p.faseEnum {
+    // Ya aplicadas: las correcciones siguen siendo «nuevas» hasta el siguiente PDF, pero no hay que volver atrás
+    if let f = d.faseSugerida, f != p.faseEnum, !(f == .correccionesRecibidas && p.faseEnum == .correccionesAplicadas) {
         let motivo: String
         switch f {
         case .sinOriginal: motivo = "no hay Word y el .indd es la plantilla vacía"
         case .wordRecibido: motivo = "hay Word (\(d.word!.nombre)) y el .indd es la plantilla vacía"
         default:
+            let ref = d.inddCompartido ? "al último PDF de la sección" : "al .indd y al último PDF"
             motivo = d.correccionesNuevas.isEmpty ? "el Word es más nuevo que el .indd y el último PDF"
-                : "\(d.correccionesNuevas.count) archivo\(d.correccionesNuevas.count == 1 ? "" : "s") de correcciones posteriores al .indd y al último PDF"
+                : "\(d.correccionesNuevas.count) archivo\(d.correccionesNuevas.count == 1 ? "" : "s") de correcciones posteriores \(ref)"
         }
         r.append(Propuesta(id: "fase", titulo: "Pasar a «\(f.nombre)»: \(motivo)") { p in cambiarFase(&p, a: f) })
     }
