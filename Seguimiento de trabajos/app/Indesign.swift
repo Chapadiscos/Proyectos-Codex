@@ -31,7 +31,25 @@ struct EstadoIndd: Codable, Hashable {
 }
 
 func inDesignAbierto() -> Bool {
-    NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.path == rutaInDesign }
+    NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.path == rutaInDesign && $0.isFinishedLaunching }
+}
+
+/// Abre InDesign 2027 y espera a que termine de arrancar (con un margen para que cargue sus módulos).
+func abrirInDesign() async -> Bool {
+    let conf = NSWorkspace.OpenConfiguration()
+    conf.activates = false
+    guard let app = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: rutaInDesign), configuration: conf)
+    else { return false }
+    var espera = 0
+    while !app.isFinishedLaunching && espera < 180 { try? await Task.sleep(for: .seconds(1)); espera += 1 }
+    try? await Task.sleep(for: .seconds(8))
+    return app.isFinishedLaunching
+}
+
+/// Abre un .indd con InDesign 2027 (aunque haya otras versiones instaladas).
+func abrirDocumentoEnInDesign(_ ruta: String) {
+    NSWorkspace.shared.open([URL(fileURLWithPath: ruta)], withApplicationAt: URL(fileURLWithPath: rutaInDesign),
+                            configuration: NSWorkspace.OpenConfiguration())
 }
 
 private func archivoCache(_ docID: String) -> URL {

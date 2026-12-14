@@ -252,6 +252,10 @@ struct Documento: Identifiable {
     /// Lo leído con InDesign: [trabajo: [pieza: estado]] (persistente) y trabajos que se están leyendo
     var indesign: [String: [String: EstadoIndd]] = [:]
     var leyendoInDesign: Set<String> = []
+    /// Trabajo que se quería revisar con InDesign cerrado (la vista pregunta si abrirlo)
+    var pedirAbrirInDesign: String?
+    var pedirTodos = false
+    var abriendoInDesign = false
     /// Correo que se ve en la ventana «Correo»
     var correoAbierto: MensajeCorreo?
     /// Estado del correo: [trabajo: [pieza: estado]], hilos sin asignar y error (p. ej. sin permiso)
@@ -267,6 +271,21 @@ struct Documento: Identifiable {
     }
 
     func indd(_ doc: String, _ pieza: String) -> EstadoIndd? { indesign[doc]?[pieza] }
+
+    /// Abre InDesign 2027 y, cuando ha arrancado, hace la revisión que estaba pendiente.
+    func abrirInDesignYRevisar() {
+        guard let doc = pedirAbrirInDesign else { return }
+        let todos = pedirTodos
+        pedirAbrirInDesign = nil
+        abriendoInDesign = true
+        leyendoInDesign.insert(doc)
+        Task {
+            let ok = await abrirInDesign()
+            abriendoInDesign = false
+            leyendoInDesign.remove(doc)
+            if ok { revisarEnInDesign(doc, todos: todos) } else { aviso = "No he podido abrir InDesign 2027." }
+        }
+    }
 
     /// Añade contactos de un trabajo al archivo local (fuera de git).
     func guardarContactos(_ doc: String, _ correos: [String]) {
@@ -298,6 +317,7 @@ struct Documento: Identifiable {
             if todos || cambiado { rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta) }
         }
         if rutas.isEmpty { aviso = "InDesign: ningún .indd ha cambiado desde la última revisión."; return }
+        if !inDesignAbierto() { pedirAbrirInDesign = docID; pedirTodos = todos; return }
         leyendoInDesign.insert(docID)
         Task.detached {
             let r = Result { try leerConInDesign(rutas) }
@@ -599,6 +619,21 @@ struct VistaTrabajo: View {
                 TableColumn("Avisos") { p in CeldaAvisos(avisos: p.avisos, videos: almacen.disco(docID, p.id)?.videos.count ?? 0) }
                     .width(min: 140, ideal: 280)
             }
+            .contextMenu(forSelectionType: String.self) { ids in
+                if let id = ids.first, let p = t.piezas.first(where: { $0.id == id }), let i = p.carpetas.indd {
+                    Button("Abrir en InDesign") { abrirDocumentoEnInDesign((t.carpeta as NSString).appendingPathComponent(i)) }
+                    Button("Mostrar en el Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (t.carpeta as NSString).appendingPathComponent(i))])
+                    }
+                }
+            }
+            .alert("InDesign 2027 no está abierto", isPresented: Binding(
+                get: { almacen.pedirAbrirInDesign == docID }, set: { if !$0 && almacen.pedirAbrirInDesign == docID { almacen.pedirAbrirInDesign = nil } })) {
+                Button("Abrir InDesign y revisar") { almacen.abrirInDesignYRevisar() }
+                Button("Cancelar", role: .cancel) { almacen.pedirAbrirInDesign = nil }
+            } message: {
+                Text("Para revisar los .indd hay que abrir InDesign 2027. Cuando termine de arrancar, la revisión empezará sola.")
+            }
         }
         .navigationTitle(t.nombre)
         .inspector(isPresented: $verDetalle) {
@@ -627,7 +662,10 @@ struct VistaTrabajo: View {
             ToolbarItem {
                 Button { almacen.revisarEnInDesign(docID) } label: {
                     if almacen.leyendoInDesign.contains(docID) {
-                        HStack(spacing: 4) { ProgressView().controlSize(.small); Text("InDesign…") }
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.small)
+                            Text(almacen.abriendoInDesign ? "Abriendo InDesign…" : "InDesign…")
+                        }
                     } else {
                         Label("Revisar en InDesign", systemImage: "doc.text.magnifyingglass")
                     }
@@ -952,6 +990,12 @@ struct DetallePieza: View {
                               nota: [d.inddPlantilla ? "plantilla vacía" : nil, d.inddAbierto ? "abierto ahora" : nil,
                               d.cambiosSinEnviar ? "cambios sin enviar" : nil]
                                 .compactMap { $0 }.joined(separator: " · ").nilSiVacio)
+                    if let i = d.indd {
+                        Button {
+                            abrirDocumentoEnInDesign((carpetaBase as NSString).appendingPathComponent(i.ruta))
+                        } label: { Label("Abrir en InDesign", systemImage: "arrow.up.forward.app") }
+                        .buttonStyle(.borderless)
+                    }
                     FilaDisco(titulo: "Último PDF", archivo: d.pdf, base: carpetaBase, nota: d.pdfVersion)
                     if !d.correcciones.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
