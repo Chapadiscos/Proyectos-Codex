@@ -9,6 +9,7 @@
     { "numero": 2, "titulo": "Patología clínica" },
     { "numero": 3, "titulo": "Cirugía y gonioscopia" }
   ],
+  "hilos_ignorados": [17215],
   "piezas": [
     {
       "id": "01",
@@ -16,7 +17,7 @@
       "titulo": "Historia de la gonioscopia",
       "parte": 1,
       "autores": "",
-      "fase": "enviado",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
       "version_enviada": "V5",
       "carpetas": {
@@ -37,7 +38,8 @@
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
         { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" },
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
-        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" }
+        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
       ]
     },
     {
@@ -46,7 +48,7 @@
       "titulo": "Anatomía del ángulo",
       "parte": 1,
       "autores": "",
-      "fase": "enviado",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
       "version_enviada": "V5",
       "carpetas": {
@@ -64,7 +66,8 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V5 enviado el 22-09, sin novedades desde entonces." },
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → OK autor" },
-        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" }
+        { "fecha": "2026-12-14", "texto": "Fase: OK autor → Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
       ]
     },
     {
@@ -151,7 +154,7 @@
       "titulo": "Cierre angular",
       "parte": 2,
       "autores": "",
-      "fase": "enviado",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
       "version_enviada": "V4",
       "carpetas": {
@@ -168,7 +171,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." },
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
       ]
     },
     {
@@ -246,12 +250,11 @@
         "asuntos": ["Capitulo 9, tumores angulares", "capitulo 9 tumores de ángulo"],
         "hilos": [19841, 19918]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Mirar el correo suyo del 23-11 «capitulo 9 tumores de ángulo», que sigue sin contestar." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-11-12", "texto": "Capítulo dado por finalizado." },
-        { "fecha": "2026-12-14", "texto": "Fase: Terminado → OK Autores («Terminado» queda para cuando se compruebe el libro completo)." }
+        { "fecha": "2026-12-14", "texto": "Fase: Terminado → OK Autores («Terminado» queda para cuando se compruebe el libro completo)." },
+        { "fecha": "2026-12-14", "texto": "Resuelto (pendiente mío): Mirar el correo suyo del 23-11 «capitulo 9 tumores de ángulo», que sigue sin contestar." }
       ]
     },
     {
@@ -284,7 +287,7 @@
       "titulo": "Traumatismos oculares",
       "parte": 2,
       "autores": "",
-      "fase": "enviado",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
       "version_enviada": "V4",
       "carpetas": {
@@ -307,7 +310,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Los PDFs de septiembre se llamaron «12 Monografia SEG 2027 V1–V4» (numeración antigua). Fase propuesta: V4 enviado el 28-09, sin novedades en el correo." },
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
       ]
     },
     {
@@ -372,7 +376,7 @@
       "titulo": "Cirugía filtrante y dispositivos de drenaje",
       "parte": 3,
       "autores": "Sergio Pinar-Sueiro, Aitor Lanzagorta Aresti, José Vicente Piá Ludeña",
-      "fase": "enviado",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
       "version_enviada": "V2",
       "carpetas": {
@@ -389,7 +393,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Era el cap. 15 (el hilo de correo sigue con ese número). Fase propuesta: V2 enviado el 19-11, sin respuesta desde entonces." },
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
       ]
     },
     {
