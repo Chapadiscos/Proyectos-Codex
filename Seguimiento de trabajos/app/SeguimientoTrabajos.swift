@@ -142,7 +142,14 @@ struct Trabajo: Codable, Hashable {
 }
 
 struct Contacto: Codable, Hashable { var nombre: String; var correo: String; var papel: String? }
-struct Contactos: Codable { var misCorreos: [String] = []; var trabajos: [String: [Contacto]] = [:] }
+struct Contactos: Codable {
+    var misCorreos: [String] = []
+    /// Mi coordinador (Macline): vale para todos los trabajos salvo los del BdE (tipo «bde…»)
+    var miCoordinador: [String]?
+    var trabajos: [String: [Contacto]] = [:]
+
+    func coordinador(para tipo: String) -> [String] { tipo.hasPrefix("bde") ? [] : (miCoordinador ?? []) }
+}
 
 // Escritura propia: claves siempre en el mismo orden (git), objetos sencillos en una línea.
 indirect enum JV {
@@ -260,6 +267,23 @@ struct Documento: Identifiable {
     }
 
     func indd(_ doc: String, _ pieza: String) -> EstadoIndd? { indesign[doc]?[pieza] }
+
+    /// Añade contactos de un trabajo al archivo local (fuera de git).
+    func guardarContactos(_ doc: String, _ correos: [String]) {
+        var c = contactos
+        var lista = c.trabajos[doc] ?? []
+        for x in correos where !lista.contains(where: { $0.correo.caseInsensitiveCompare(x) == .orderedSame }) {
+            lista.append(Contacto(nombre: "", correo: x, papel: nil))
+        }
+        c.trabajos[doc] = lista
+        let e = JSONEncoder(); e.keyEncodingStrategy = .convertToSnakeCase
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        do {
+            try FileManager.default.createDirectory(at: carpetaLocal, withIntermediateDirectories: true)
+            try e.encode(c).write(to: archivoContactos, options: .atomic)
+            contactos = c
+        } catch { aviso = "No he podido guardar los contactos: \(error.localizedDescription)" }
+    }
 
     /// Lee con InDesign 2027 los .indd que han cambiado desde la última vez (o están abiertos).
     func revisarEnInDesign(_ docID: String, todos: Bool = false) {
@@ -471,6 +495,7 @@ struct SeguimientoApp: App {
 struct Principal: View {
     @Environment(Almacen.self) private var almacen
     @State private var trabajoElegido: String?
+    @State private var verAlta = false
 
     var body: some View {
         NavigationSplitView {
@@ -494,6 +519,10 @@ struct Principal: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { verAlta = true } label: { Label("Nuevo trabajo…", systemImage: "plus") }
+                    .help("Dar de alta un trabajo nuevo (libro o revista)")
+            }
             ToolbarItem {
                 Button { almacen.cargar() } label: { Label("Recargar", systemImage: "arrow.clockwise") }
                     .help("Vuelve a leer los archivos de trabajos/")
@@ -515,6 +544,9 @@ struct Principal: View {
             }
         }
         .onAppear { if trabajoElegido == nil { trabajoElegido = almacen.documentos.first?.id } }
+        .sheet(isPresented: $verAlta) {
+            HojaNuevoTrabajo { id in trabajoElegido = id }.environment(almacen)
+        }
     }
 
     func resumen(_ t: Trabajo) -> String {
@@ -1011,7 +1043,8 @@ struct DetallePieza: View {
             if let c = pieza.correo, !(c.asuntos.isEmpty && c.hilos.isEmpty) {
                 Section {
                     if let e = estadoCorreo { ResumenCorreo(estado: e) }
-                    ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos)
+                    ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos,
+                                 coordinador: almacen.contactos.miCoordinador ?? [])
                 } header: {
                     Text("Correo").help("Hilos: " + c.asuntos.joined(separator: " · "))
                 } footer: {
@@ -1152,7 +1185,7 @@ struct ListaSueltos: View {
 
     @ViewBuilder func fila(_ h: HiloSuelto) -> some View {
         let m = h.ultimo
-        let sugerido = capituloEnAsunto(m.asunto).flatMap { n in piezas.first { $0.numero == n } }
+        let sugerido = piezaSugerida(m.asunto, piezas)
         VStack(alignment: .leading, spacing: 4) {
             Button {
                 almacen.correoAbierto = m
@@ -1171,7 +1204,9 @@ struct ListaSueltos: View {
             .help("Ver el correo")
             HStack {
                 if let s = sugerido {
-                    Button("Asignar al cap. \(s.numero)") { almacen.asignar(h, a: s.id, en: docID) }
+                    Button(s.titulo.isEmpty || capituloEnAsunto(m.asunto) != nil ? "Asignar al cap. \(s.numero)" : "Asignar a «\(s.titulo)»") {
+                        almacen.asignar(h, a: s.id, en: docID)
+                    }
                         .help("Según el asunto. Ojo con la numeración antigua.")
                 }
                 Menu(sugerido == nil ? "Asignar a…" : "Otro…") {
@@ -1289,5 +1324,16 @@ struct ListaNombres: View {
                 if nombres.count > 15 { Text("… y \(nombres.count - 15) más").font(.caption).foregroundStyle(.secondary) }
             }
         }
+    }
+}
+
+/// Pieza que sugiere el asunto: por número de capítulo o por la palabra clave del título («Artículo original»).
+func piezaSugerida(_ asunto: String, _ piezas: [Pieza]) -> Pieza? {
+    if let n = capituloEnAsunto(asunto), let p = piezas.first(where: { $0.numero == n }) { return p }
+    let a = asunto.folding(options: .diacriticInsensitive, locale: Locale(identifier: "es_ES")).uppercased()
+    let palabras = Set(a.split(whereSeparator: { !$0.isLetter }).map(String.init))
+    return piezas.first { p in
+        let k = palabraClave(p.titulo)
+        return k.count >= 4 && (palabras.contains(k) || palabras.contains { $0.hasPrefix(String(k.prefix(6))) && k.count >= 6 })
     }
 }

@@ -243,6 +243,7 @@ struct ListaCorreos: View {
     @Environment(\.openWindow) private var openWindow
     let hilos: [Int]
     let misCorreos: [String]
+    var coordinador: [String] = []
     @State private var correos: [MensajeCorreo]?
     @State private var error: String?
     @State private var errorAbrir: String?
@@ -282,22 +283,25 @@ struct ListaCorreos: View {
     }
 
     func esMio(_ c: MensajeCorreo) -> Bool { misCorreos.contains { $0.caseInsensitiveCompare(c.de) == .orderedSame } }
+    func esCoordinador(_ c: MensajeCorreo) -> Bool { coordinador.contains { $0.caseInsensitiveCompare(c.de) == .orderedSame } }
 
     @ViewBuilder func fila(_ c: MensajeCorreo) -> some View {
         let mio = esMio(c)
+        let coord = !mio && esCoordinador(c)
         Button {
             almacen.correoAbierto = c
             openWindow(id: "correo")
         } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: mio ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                    .foregroundStyle(mio ? Color.purple : Color.orange)
-                    .help(mio ? "Enviado por ti" : "Recibido")
+                    .foregroundStyle(mio ? Color.purple : (coord ? Color.blue : Color.orange))
+                    .help(mio ? "Enviado por ti" : (coord ? "De tu coordinador" : "Recibido"))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(fechaHora(c.fecha))
                         Text("·")
                         Text(mio ? "Tú" : (c.nombre.isEmpty ? c.de : c.nombre)).lineLimit(1)
+                        if coord { Text("· Coordinador").foregroundStyle(.blue) }
                         if c.enPapelera { Text("· Papelera").foregroundStyle(.red.opacity(0.8)) }
                     }
                     .font(.caption).foregroundStyle(.secondary)

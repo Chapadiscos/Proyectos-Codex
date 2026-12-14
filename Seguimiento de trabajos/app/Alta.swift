@@ -1,0 +1,279 @@
+// Alta de un trabajo nuevo: la app detecta las piezas en la carpeta (un .indd por capítulo o sección,
+// con sus originales, correcciones y PDFs) y escribe trabajos/<nombre>.json. Los contactos van al
+// archivo local (fuera de git).
+import SwiftUI
+import AppKit
+
+/// «Acta Estrabológica 2026 N.2» → «acta-estrabologica-2026-n-2»
+func slug(_ s: String) -> String {
+    let sin = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
+    return sin.map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
+        .replacingOccurrences(of: #"-+"#, with: "-", options: .regularExpression)
+        .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+}
+
+/// «Artículo original» → «ARTICULO»
+func palabraClave(_ s: String) -> String {
+    let p = s.split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? s
+    return p.folding(options: .diacriticInsensitive, locale: Locale(identifier: "es_ES")).uppercased()
+}
+
+private let carpetasQueNo: Set<String> = ["revisados", "correcciones", "links", "enlaces", "antiguas", "originales",
+                                          "pdfs", "pdfs web", "web", "portadas jpg"]
+
+private func subcarpetas(_ dir: String) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { n in
+        var d: ObjCBool = false
+        return !n.hasPrefix(".") && FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &d) && d.boolValue
+    }.sorted()
+}
+
+/// Primera carpeta del trabajo cuyo nombre empieza por alguno de los prefijos («REVISADOS», «CORRECCIONES»…)
+private func carpetaTipo(_ base: String, _ prefijos: [String]) -> String? {
+    subcarpetas(base).first { n in prefijos.contains { n.lowercased().hasPrefix($0) } }
+}
+
+/// .indd del trabajo (hasta 3 niveles), sin maquetas, plantillas ni carpetas de material.
+private func inddsDe(_ base: String) -> [String] {
+    var r: [String] = []
+    func recorrer(_ rel: String, _ nivel: Int) {
+        let dir = rel.isEmpty ? base : (base as NSString).appendingPathComponent(rel)
+        for n in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !n.hasPrefix(".") && !n.hasPrefix("~") {
+            let r2 = rel.isEmpty ? n : (rel as NSString).appendingPathComponent(n)
+            var d: ObjCBool = false
+            FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &d)
+            if d.boolValue {
+                if nivel < 3, !carpetasQueNo.contains(n.lowercased()) { recorrer(r2, nivel + 1) }
+            } else if n.lowercased().hasSuffix(".indd") {
+                let l = n.lowercased()
+                if l.contains("maqueta") || l.contains("plantilla") || l == "blanca.indd" { continue }
+                r.append(r2)
+            }
+        }
+    }
+    recorrer("", 0)
+    return r
+}
+
+/// Maqueta vacía del trabajo («Maqueta base….indd», «… plantilla….indd»), mejor en la carpeta principal.
+func detectarPlantilla(_ base: String) -> String? {
+    var candidatas: [String] = []
+    func mirar(_ rel: String, _ nivel: Int) {
+        let dir = rel.isEmpty ? base : (base as NSString).appendingPathComponent(rel)
+        for n in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !n.hasPrefix(".") {
+            let r2 = rel.isEmpty ? n : (rel as NSString).appendingPathComponent(n)
+            let l = n.lowercased()
+            if l.hasSuffix(".indd"), l.contains("maqueta base") || l.contains("plantilla") { candidatas.append(r2) }
+            else if nivel < 1, !l.contains("."), !carpetasQueNo.contains(l) { mirar(r2, nivel + 1) }
+        }
+    }
+    mirar("", 0)
+    return candidatas.first
+}
+
+/// Carpeta de vídeos pendientes de subir («Videos SEG (Para subir)»)
+func detectarVideos(_ base: String) -> String? {
+    subcarpetas(base).first { $0.folding(options: .diacriticInsensitive, locale: nil).lowercased().hasPrefix("video") }
+}
+
+/// Número de capítulo de una carpeta: «Capitulo 15 - Ahora 14» → 14; «Capirulo 4» → 4
+func numeroDeCarpeta(_ n: String) -> Int? {
+    if let r = n.range(of: #"(?i)ahora\s+(\d+)"#, options: .regularExpression) { return Int(n[r].filter(\.isNumber)) }
+    guard let r = n.range(of: #"(?i)^cap[a-zíú]*\.?\s*0*(\d+)"#, options: .regularExpression) else { return nil }
+    return Int(n[r].filter(\.isNumber))
+}
+
+/// Piezas que se deducen de la carpeta. tipo «libro»: el número sale del nombre del .indd («03 SEG 2027»);
+/// «revista»: una sección por .indd, en orden alfabético.
+func detectarPiezas(carpeta base: String, tipo: String) -> [Pieza] {
+    let revisados = carpetaTipo(base, ["revisados", "originales"])
+    let correcciones = carpetaTipo(base, ["correcciones"])
+    let pdfs = carpetaTipo(base, ["pdfs", "pdf"])
+    var piezas: [Pieza] = []
+    for (k, rel) in inddsDe(base).enumerated() {
+        let nombre = ((rel as NSString).lastPathComponent as NSString).deletingPathExtension
+        var p = Pieza(id: "", numero: k + 1, titulo: "", fase: Fase.sinOriginal.rawValue, carpetas: Carpetas())
+        p.carpetas.indd = rel
+        p.faseConfirmada = false
+        if tipo == "libro", let r = nombre.range(of: #"^\d+"#, options: .regularExpression) {
+            let txt = String(nombre[r]), n = Int(txt) ?? (k + 1)
+            p.numero = n
+            p.id = String(format: "%02d", n)
+            if let rv = revisados {
+                p.carpetas.originales = subcarpetas((base as NSString).appendingPathComponent(rv))
+                    .filter { numeroDeCarpeta($0) == n }.map { "\(rv)/\($0)" }
+            }
+            if let co = correcciones {
+                p.carpetas.correcciones = subcarpetas((base as NSString).appendingPathComponent(co))
+                    .filter { numeroDeCarpeta($0) == n }.map { "\(co)/\($0)" }
+            }
+            if let pd = pdfs { p.carpetas.pdfs = ["\(pd)/\(txt) *.pdf"] }
+        } else {
+            p.id = slug(nombre)
+            p.titulo = nombre
+            if let rv = revisados, subcarpetas((base as NSString).appendingPathComponent(rv)).contains(nombre) {
+                p.carpetas.originales = ["\(rv)/\(nombre)"]
+            }
+            if let co = correcciones, subcarpetas((base as NSString).appendingPathComponent(co)).contains(nombre) {
+                p.carpetas.correcciones = ["\(co)/\(nombre)"]
+            }
+            if let pd = pdfs {
+                let clave = palabraClave(nombre)
+                let hay = ((try? FileManager.default.contentsOfDirectory(atPath: (base as NSString).appendingPathComponent(pd))) ?? [])
+                    .contains { palabraClave($0) == clave }
+                p.carpetas.pdfs = [hay ? "\(pd)/\(clave)*.pdf" : "\(pd)/*\(nombre)*.pdf"]
+            }
+        }
+        p.correo = Correo()
+        p.carpetas.excluirPdfs = []
+        piezas.append(p)
+    }
+    // ids únicos
+    var vistos: [String: Int] = [:]
+    for i in piezas.indices {
+        let n = (vistos[piezas[i].id] ?? 0) + 1
+        vistos[piezas[i].id] = n
+        if n > 1 { piezas[i].id += "-\(n)" }
+    }
+    // Fase de partida según el disco (sin confirmar)
+    let t = Trabajo(nombre: "", tipo: tipo, carpeta: base, plantilla: detectarPlantilla(base), videos: detectarVideos(base), piezas: [])
+    for i in piezas.indices {
+        let d = leerDisco(trabajo: t, pieza: piezas[i])
+        let f: Fase = d.faseSugerida ?? (d.pdf != nil ? .enviado : (d.word != nil ? .galerada : .enMaquetacion))
+        piezas[i].fase = f.rawValue
+        if f == .enviado { piezas[i].versionEnviada = d.pdfVersion }
+    }
+    return piezas.sorted { $0.numero < $1.numero }
+}
+
+// MARK: - Hoja «Nuevo trabajo»
+
+struct HojaNuevoTrabajo: View {
+    @Environment(Almacen.self) private var almacen
+    @Environment(\.dismiss) private var cerrar
+    var alCrear: (String) -> Void
+
+    @State private var nombre = ""
+    @State private var tipo = "libro"
+    @State private var carpeta = ""
+    @State private var contactos = ""
+    @State private var piezas: [Pieza] = []
+    @State private var incluidas: Set<String> = []
+    @State private var buscando = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Nuevo trabajo").font(.title2).bold()
+            Form {
+                TextField("Nombre", text: $nombre, prompt: Text("Monografía SEG 2028, Acta Estrabológica 2027 N.1…"))
+                Picker("Tipo", selection: $tipo) {
+                    Text("Libro por capítulos").tag("libro")
+                    Text("Revista por secciones").tag("revista")
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Carpeta") {
+                    HStack {
+                        Text(carpeta.isEmpty ? "Ninguna" : carpeta).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(carpeta.isEmpty ? .secondary : .primary)
+                        Spacer()
+                        Button("Elegir…") { elegirCarpeta() }
+                    }
+                }
+                TextField("Contactos", text: $contactos, prompt: Text("correos de autores/coordinación, separados por comas"))
+                    .help("Se guardan en el archivo local de contactos (fuera de git) y sirven para encontrar sus correos")
+            }
+            .formStyle(.grouped)
+
+            HStack {
+                Text(tipo == "libro" ? "Capítulos detectados" : "Secciones detectadas").font(.headline)
+                if buscando { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Volver a detectar") { detectar() }.disabled(carpeta.isEmpty || buscando)
+            }
+            List {
+                if piezas.isEmpty && !buscando {
+                    Text(carpeta.isEmpty ? "Elige la carpeta del trabajo." : "No encuentro ningún .indd en esa carpeta.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(piezas) { p in
+                    Toggle(isOn: Binding(get: { incluidas.contains(p.id) },
+                                         set: { if $0 { incluidas.insert(p.id) } else { incluidas.remove(p.id) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tipo == "libro" ? "\(p.numero). \((p.carpetas.indd.map { ($0 as NSString).lastPathComponent }) ?? "")"
+                                                 : p.titulo)
+                            Text(detalle(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                }
+            }
+            .frame(minHeight: 220)
+            if let e = error { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            HStack {
+                Text("Las fases salen sin confirmar; revísalas en la tabla.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancelar") { cerrar() }.keyboardShortcut(.cancelAction)
+                Button("Crear") { crear() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(nombre.trimmingCharacters(in: .whitespaces).isEmpty || carpeta.isEmpty || incluidas.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 640, height: 680)
+        .onChange(of: tipo) { if !carpeta.isEmpty { detectar() } }
+    }
+
+    func detalle(_ p: Pieza) -> String {
+        var l: [String] = []
+        if let i = p.carpetas.indd { l.append(i) }
+        if !p.carpetas.originales.isEmpty { l.append("originales: " + p.carpetas.originales.joined(separator: ", ")) }
+        if !p.carpetas.correcciones.isEmpty { l.append("correcciones: " + p.carpetas.correcciones.joined(separator: ", ")) }
+        l.append("fase: " + p.faseEnum.nombre)
+        return l.joined(separator: " · ")
+    }
+
+    func elegirCarpeta() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false
+        p.message = "Carpeta del trabajo (la que contiene los .indd y las carpetas de originales)"
+        if p.runModal() == .OK, let u = p.url {
+            carpeta = u.path
+            if nombre.isEmpty { nombre = u.lastPathComponent.capitalized }
+            if subcarpetas(u.path).contains(where: { $0.lowercased().hasPrefix("partes") }) { tipo = "libro" }
+            detectar()
+        }
+    }
+
+    func detectar() {
+        buscando = true; error = nil
+        let c = carpeta, t = tipo
+        Task.detached {
+            let r = detectarPiezas(carpeta: c, tipo: t)
+            await MainActor.run { piezas = r; incluidas = Set(r.map(\.id)); buscando = false }
+        }
+    }
+
+    func crear() {
+        let id = slug(nombre)
+        let url = carpetaTrabajos.appendingPathComponent(id + ".json")
+        if FileManager.default.fileExists(atPath: url.path) { error = "Ya existe un trabajo «\(id)»."; return }
+        var ps = piezas.filter { incluidas.contains($0.id) }
+        for i in ps.indices {
+            ps[i].notas = [Nota(fecha: hoy(), texto: "Alta del trabajo; fase propuesta por el disco: \(ps[i].faseEnum.nombre).")]
+        }
+        let t = Trabajo(nombre: nombre.trimmingCharacters(in: .whitespaces), tipo: tipo, carpeta: carpeta,
+                        plantilla: detectarPlantilla(carpeta), videos: detectarVideos(carpeta), piezas: ps)
+        do {
+            try FileManager.default.createDirectory(at: carpetaTrabajos, withIntermediateDirectories: true)
+            try datosJSON(t).write(to: url, options: .atomic)
+        } catch { self.error = "No he podido crear el trabajo: \(error.localizedDescription)"; return }
+        let correos = contactos.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("@") }
+        if !correos.isEmpty { almacen.guardarContactos(id, correos) }
+        almacen.cargar()
+        almacen.indesign[id] = leerCacheInDesign(id)
+        almacen.revisar(id)
+        alCrear(id)
+        cerrar()
+    }
+}
