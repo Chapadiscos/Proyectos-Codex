@@ -147,6 +147,14 @@ function importar(m) {
         // Solo se pone el número (marcador de sección) para que la cornisa diga «Capítulo N».
         // Las páginas no se numeran aquí: numeración automática, la pone el libro.
         if (m.capitulo.numero) d.sections[0].marker = m.capitulo.numero;
+        // Número de capítulo del documento (ladillos «12.1»): la maqueta base trae el de su
+        // capítulo de muestra (SEG: 9). Solo con renumerar_figuras.
+        if (m.capitulo.numero_documento) {
+            try {
+                d.chapterNumberPreferences.chapterNumberSource = ChapterNumberSources.USER_DEFINED;
+                d.chapterNumberPreferences.chapterNumber = parseInt(m.capitulo.numero_documento, 10);
+            } catch (e) {}
+        }
         // Sección de la publicación (Acta Estrabológica): la lee «Llevar al número»
         if (m.seccion) d.insertLabel("seccion", m.seccion);
         d.sections[0].continueNumbering = true;

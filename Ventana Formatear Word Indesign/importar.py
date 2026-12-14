@@ -480,6 +480,9 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             'numero': cap.datos['numero'] if cap else '',
             'titulo': cap.datos['titulo'] if cap else '',
             'autores': autores.texto.strip() if autores else '',
+            # Número de capítulo del documento (lo usan los ladillos «^H.^#»: la maqueta base
+            # trae el de su capítulo de muestra). Solo si se renumera con el de la carpeta (SEG).
+            'numero_documento': nuevo or '',
         },
         'figura': conf['figuras'],
         'tabla': {k: conf['tabla'].get(k, '') for k in ('ancho', 'estilo', 'celda_titulo', 'celda_cabecera', 'celda', 'celda_pie')},
