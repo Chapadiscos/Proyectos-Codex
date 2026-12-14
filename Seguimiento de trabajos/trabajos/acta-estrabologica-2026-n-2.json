@@ -16,7 +16,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Monografia breve oblicuo superior"],
         "correcciones": ["CORRECCIONES/Monografia breve oblicuo superior"],
-        "indd": "Monografia breve oblicuo superior.indd",
+        "indd": "GALERADAS/Monografia breve oblicuo superior.indd",
         "pdfs": ["PDFs/MONOGRAFIA*.pdf"],
         "excluir_pdfs": []
       },
@@ -41,7 +41,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Artículo original"],
         "correcciones": ["CORRECCIONES/Artículo original"],
-        "indd": "Artículo original.indd",
+        "indd": "GALERADAS/Artículo original.indd",
         "pdfs": ["PDFs/ARTICULO*.pdf"],
         "excluir_pdfs": []
       },
@@ -65,7 +65,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Caso clínico apoplejia"],
         "correcciones": ["CORRECCIONES/Caso clínico apoplejia"],
-        "indd": "Caso clínico apoplejia.indd",
+        "indd": "GALERADAS/Caso clínico apoplejia.indd",
         "pdfs": ["PDFs/*Caso clínico apoplejia*.pdf"],
         "excluir_pdfs": []
       },
@@ -88,7 +88,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Caso clínico autoinjerto"],
         "correcciones": ["CORRECCIONES/Caso clínico autoinjerto"],
-        "indd": "Caso clínico autoinjerto.indd",
+        "indd": "GALERADAS/Caso clínico autoinjerto.indd",
         "pdfs": ["PDFs/*Caso clínico autoinjerto*.pdf"],
         "excluir_pdfs": []
       },
@@ -111,7 +111,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Videoartículo"],
         "correcciones": ["CORRECCIONES/Videoartículo"],
-        "indd": "Videoartículo.indd",
+        "indd": "GALERADAS/Videoartículo.indd",
         "pdfs": ["PDFs/*Videoartículo*.pdf"],
         "excluir_pdfs": []
       },
@@ -134,7 +134,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Foros de casos clínicos"],
         "correcciones": ["CORRECCIONES/Foros de casos clínicos"],
-        "indd": "Foros de casos clínicos.indd",
+        "indd": "GALERADAS/Foros de casos clínicos.indd",
         "pdfs": ["PDFs/*Foros de casos clínicos*.pdf"],
         "excluir_pdfs": []
       },
@@ -158,7 +158,7 @@
       "carpetas": {
         "originales": ["REVISADOS/Comentarios Literatura"],
         "correcciones": ["CORRECCIONES/Comentarios Literatura"],
-        "indd": "Comentarios Literatura.indd",
+        "indd": "GALERADAS/Comentarios Literatura.indd",
         "pdfs": ["PDFs/COMENTARIOS*.pdf"],
         "excluir_pdfs": []
       },
