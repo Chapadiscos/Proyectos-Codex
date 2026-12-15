@@ -1976,17 +1976,18 @@ def _ortotipografia_autor(elementos, sustituciones):
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 
-# Llamadas a figura, tabla, vídeo y algoritmo en español, inglés, portugués, francés e italiano,
+# Llamadas a figura, tabla, vídeo, algoritmo y capítulo en español, inglés, portugués, francés e italiano,
 # en singular y plural, seguidas de su número («3», «12.1», «A1»).
 RE_CITA_MINUSCULA = re.compile(
     r'(?<!\w)(figuras?|figures?|figur[ae]|tablas?|tables?|tabelas?|tableaux?|tabell[ae]'
-    r'|v[ií]d[eé]os?|algoritmos?|algorithms?|algorithmes?|algoritm[oi])'
+    r'|v[ií]d[eé]os?|algoritmos?|algorithms?|algorithmes?|algoritm[oi]'
+    r'|cap[ií]tulos?|chapters?|chapitres?|capitol[oi])'
     r'(?=[\s\u00a0\u2009\u202f]+[A-Z]?\d)')
 
 
 def _citas_entre_parentesis(elementos):
-    """Entre paréntesis, «figura», «tabla», «vídeo» y «algoritmo» (plurales, con tilde o sin ella,
-    y en otros idiomas) van con mayúscula: «(ver figura 3)» → «(ver Figura 3)», «(video 1)» →
+    """Entre paréntesis, «figura», «tabla», «vídeo», «algoritmo» y «capítulo» (plurales, con tilde
+    o sin ella, y en otros idiomas) van con mayúscula: «(ver figura 3)» → «(ver Figura 3)», «(video 1)» →
     «(Video 1)», «(tablas A1 y A2)» → «(Tablas A1 y A2)». Solo seguidas de su número (una
     llamada; «(algoritmo de tratamiento)» no). La tilde se deja como venga. Fuera de paréntesis
     no se tocan. No en la bibliografía. Usuario, 2026-12-15: para todas las publicaciones, con aviso."""
