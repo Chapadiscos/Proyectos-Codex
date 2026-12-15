@@ -655,7 +655,8 @@ struct VistaTrabajo: View {
         let filas = periodico ? ordenIndice(t.piezas) : t.piezas
         VStack(alignment: .leading, spacing: 0) {
             Cabecera(doc: doc, contactos: almacen.contactos.trabajos[doc.id] ?? [],
-                     sueltos: almacen.sinAsignar[doc.id] ?? [], errorCorreo: almacen.errorCorreo)
+                     sueltos: almacen.sinAsignar[doc.id] ?? [], errorCorreo: almacen.errorCorreo,
+                     alAnadir: { if periodico { verAnadir = true } else { verNuevaPieza = true } })
                 .padding(.horizontal, 16).padding(.vertical, 12)
             if periodico {
                 Planillo(trabajo: t, elegida: $elegida).padding(.horizontal, 16).padding(.bottom, 10)
@@ -700,6 +701,8 @@ struct VistaTrabajo: View {
                     .width(min: 140, ideal: 280)
             }
             .contextMenu(forSelectionType: String.self) { ids in
+                Button(periodico ? "Añadir al índice…" : "Añadir pieza…") { if periodico { verAnadir = true } else { verNuevaPieza = true } }
+                Divider()
                 if let id = ids.first, let i = almacen.disco(docID, id)?.indd?.ruta {
                     Button("Abrir en InDesign") { abrirDocumentoEnInDesign((t.carpeta as NSString).appendingPathComponent(i)) }
                     Button("Mostrar en el Finder") {
@@ -785,6 +788,7 @@ struct Cabecera: View {
     let contactos: [Contacto]
     let sueltos: [HiloSuelto]
     let errorCorreo: String?
+    var alAnadir: (() -> Void)?
     @State private var verSueltos = false
     var body: some View {
         let t = doc.trabajo
@@ -800,6 +804,14 @@ struct Cabecera: View {
                 .buttonStyle(.link)
                 .disabled(!montada)
                 .help(montada ? "Abrir en el Finder" : "El servidor no está montado")
+                if let alAnadir {
+                    Button(action: alAnadir) {
+                        Label(t.tipo == "periodico" ? "Añadir al índice…" : "Añadir pieza…", systemImage: "plus.circle")
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help(t.tipo == "periodico" ? "Nueva entrada del índice" : "Nuevo capítulo, apartado o sección")
+                }
                 Spacer()
                 if let e = errorCorreo {
                     Label("Sin correo", systemImage: "lock.fill").foregroundStyle(.orange).help(e)
