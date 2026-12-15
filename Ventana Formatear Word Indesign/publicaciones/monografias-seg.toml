@@ -131,6 +131,14 @@ cambiar  = 'Tabla$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(tabla 2) → (Tabla 2)   ·   (tablas 1 y 2) → (Tablas 1 y 2)"
 
+[[regla]]
+nombre   = "(vídeo) → (Vídeo)"
+descripcion = "Llamadas a vídeo entre paréntesis, con mayúscula (con tilde o sin ella, como esté escrito)"
+buscar   = '\bv([íi]deos?)\b(?=[^()\r]*\))'
+cambiar  = 'V$1'
+excluir  = ["@bibliografia"]
+ejemplo  = "(vídeo 2) → (Vídeo 2)   ·   (video 1) → (Video 1)   ·   (vídeos 1 y 2) → (Vídeos 1 y 2)"
+
 [reglas]
 # Autores: solo nombre y apellidos; las filiaciones (llamadas voladas, centro de trabajo,
 # párrafos de filiación de debajo) se quitan. Es la norma para todas las publicaciones.
