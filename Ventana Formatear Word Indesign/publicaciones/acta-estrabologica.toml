@@ -123,25 +123,8 @@ rango_minimo = 3
 guion        = "–"
 corchetes    = true      # «[4, 5, 6]» (Foro 2026 N.2) → «(4–6)», como las de paréntesis
 
-# Llamadas entre paréntesis con mayúscula (todas las secciones): figura y tabla (vídeo, en ortotipografia.toml), en
-# plural y en inglés, seguidos de su número («(figura 3)», «(ver tablas 1 y 2)»). «Entre
-# paréntesis» = detrás, en el mismo párrafo, hay un «)» sin otro paréntesis por medio. El GREP de InDesign no cambia mayúsculas: una regla por palabra.
-[[regla]]
-nombre   = "(figura) → (Figura)"
-descripcion = "Llamadas a figura entre paréntesis y seguidas del número, con mayúscula (también plural e inglés)"
-buscar   = '\bfigur(as?|es?)(?=\s+\d)(?=[^()\r]*\))'
-cambiar  = 'Figur$1'
-excluir  = ["@bibliografia"]
-ejemplo  = "(figura 3) → (Figura 3)   ·   (ver figuras 2 y 3) → (ver Figuras 2 y 3)   ·   (figure 1) → (Figure 1)"
-
-[[regla]]
-nombre   = "(tabla) → (Tabla)"
-descripcion = "Llamadas a tabla entre paréntesis y seguidas del número, con mayúscula (también plural e inglés)"
-buscar   = '\btabl(as?|es?)(?=\s+\d)(?=[^()\r]*\))'
-cambiar  = 'Tabl$1'
-excluir  = ["@bibliografia"]
-ejemplo  = "(tabla 2) → (Tabla 2)   ·   (tablas 1 y 2) → (Tablas 1 y 2)   ·   (table 1) → (Table 1)"
-
+# Las llamadas entre paréntesis con mayúscula («(figura 3)» → «(Figura 3)») las hace la importación
+# en todas las publicaciones (clasificar._citas_entre_parentesis, 2026-12-15).
 # Y al revés (2026-12-11, usuario): en el texto base (y el de Comentarios), fuera de paréntesis, en minúscula
 # («como muestra la Tabla 3» → «la tabla 3»). Al principio de frase se queda la mayúscula: solo
 # cambia si delante hay una letra, cifra, coma, punto y coma, «)» o «»» y un espacio.

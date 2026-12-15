@@ -295,6 +295,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     _huecos_bibliografia(elementos)
     _fig_abreviada(elementos)
     _citas_en_mayusculas(elementos)
+    _citas_entre_parentesis(elementos)
     _ortotipografia_autor(elementos, sustituciones or {})
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
@@ -1964,6 +1965,44 @@ def _ortotipografia_autor(elementos, sustituciones):
     if primero:
         primero.datos.setdefault('avisos', []).append(
             'correcciones de estilo (pedidas por autores en galeradas): %s'
+            % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
+
+
+# Llamadas a figura, tabla, vídeo y algoritmo en español, inglés, portugués, francés e italiano,
+# en singular y plural, seguidas de su número («3», «12.1», «A1»).
+RE_CITA_MINUSCULA = re.compile(
+    r'(?<!\w)(figuras?|figures?|figur[ae]|tablas?|tables?|tabelas?|tableaux?|tabell[ae]'
+    r'|v[ií]d[eé]os?|algoritmos?|algorithms?|algorithmes?|algoritm[oi])'
+    r'(?=[\s\u00a0\u2009\u202f]+[A-Z]?\d)')
+
+
+def _citas_entre_parentesis(elementos):
+    """Entre paréntesis, «figura», «tabla», «vídeo» y «algoritmo» (plurales, con tilde o sin ella,
+    y en otros idiomas) van con mayúscula: «(ver figura 3)» → «(ver Figura 3)», «(video 1)» →
+    «(Video 1)», «(tablas A1 y A2)» → «(Tablas A1 y A2)». Solo seguidas de su número (una
+    llamada; «(algoritmo de tratamiento)» no). La tilde se deja como venga. Fuera de paréntesis
+    no se tocan. No en la bibliografía. Usuario, 2026-12-15: para todas las publicaciones, con aviso."""
+    cuenta, primero = {}, None
+    for e in elementos:
+        if e.papel in ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla') or not e.trozos:
+            continue
+        texto = e.texto
+        cambios = []
+        for m in RE_CITA_MINUSCULA.finditer(texto):
+            antes = texto[:m.start()]
+            if antes.count('(') <= antes.count(')'):
+                continue
+            palabra = m.group()[0].upper() + m.group()[1:]
+            cambios.append((m.start(), m.start() + 1, palabra[0]))
+            clave = '«%s» → «%s»' % (m.group(), palabra)
+            cuenta[clave] = cuenta.get(clave, 0) + 1
+        if cambios:
+            e.trozos = _sustituir(e.trozos, cambios)
+            e.notas.append('llamada entre paréntesis con mayúscula')
+            primero = primero or e
+    if primero:
+        primero.datos.setdefault('avisos', []).append(
+            'llamadas entre paréntesis con mayúscula: %s'
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 

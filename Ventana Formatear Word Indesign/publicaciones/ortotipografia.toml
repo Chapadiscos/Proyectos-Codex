@@ -251,15 +251,3 @@ descripcion = "Dos ladillos seguidos: el de arriba sin espacio después y el de 
 tipo     = "ladillos_seguidos"
 solo     = ["Ladillos"]
 ejemplo  = "MANEJO ⟂ Tratamiento inicial"
-
-# Llamadas a vídeo entre paréntesis con mayúscula, en todas las publicaciones (2026-12-15,
-# usuario): español con tilde o sin ella, inglés, portugués, francés («vidéo»)… La tilde se
-# deja como está. «Entre paréntesis» = detrás, en el mismo párrafo, hay un «)» sin otro
-# paréntesis por medio. «videoartículo», «videojuego» no (no acaban en vídeo/vídeos).
-[[regla]]
-nombre   = "(vídeo) → (Vídeo)"
-descripcion = "Vídeo entre paréntesis, con mayúscula (también video, vidéo y plurales; la tilde se deja como está)"
-buscar   = '\bv([íi]d[eé]os?)\b(?=[^()\r]*\))'
-cambiar  = 'V$1'
-excluir  = ["@bibliografia"]
-ejemplo  = "(vídeo 2) → (Vídeo 2)   ·   (video 1) → (Video 1)   ·   (ver vídeos 1 y 2) → (ver Vídeos 1 y 2)"
