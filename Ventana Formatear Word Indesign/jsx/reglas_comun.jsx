@@ -39,37 +39,78 @@ function opcionesGrep() {
 // Lo que encuentra una regla GREP y le toca cambiar: [{t: Text, ec: estilo de carácter (reglas
 // con «estilo»)}], con los filtros solo / excluir / excluir_texto aplicados.
 // ambito: dónde buscar (por defecto, todo el documento; un párrafo tras una corrección)
+var RAIZ_REGLAS = File($.fileName).parent.parent;     // carpeta del proyecto (este .jsx está en jsx/)
+
+// Texto en JSON (ExtendScript no trae JSON.stringify).
+function enJSON(v) {
+    if (v instanceof Array) { var a = []; for (var i = 0; i < v.length; i++) a.push(enJSON(v[i])); return "[" + a.join(",") + "]"; }
+    if (v && typeof v == "object") { var a = []; for (var k in v) a.push(enJSON(String(k)) + ":" + enJSON(v[k])); return "{" + a.join(",") + "}"; }
+    var s = String(v), o = '"';
+    for (var i = 0; i < s.length; i++) {
+        var c = s.charCodeAt(i);
+        if (c == 34 || c == 92) o += "\\" + s.charAt(i);
+        else if (c < 32 || c > 126) { var h = c.toString(16); while (h.length < 4) h = "0" + h; o += "\\u" + h; }
+        else o += s.charAt(i);
+    }
+    return o + '"';
+}
+
+// Las excepciones de una regla (excluir_texto, excluir_antes, excluir_antes_nombre) para todos
+// los casos de una vez, con Python (excepciones.py): en ExtendScript esas expresiones tardaban
+// unos 90 ms cada una y alguna se quedaba horas con ciertos textos («(tabla 12.2 y figura…»
+// con «Coma decimal») e InDesign se colgaba. casos: [{t: párrafo} y/o {a: lo de delante}].
+// Devuelve [true si queda fuera, ...].
+function excepcionesPython(rg, casos) {
+    var tmp = Folder.temp.fsName, ent = File(tmp + "/formatear_word_excepciones.json"), sal = File(tmp + "/formatear_word_excepciones_res.json");
+    ent.encoding = "UTF-8"; ent.open("w");
+    ent.write(enJSON({ excluir_texto: rg.excluir_texto || [], excluir_antes: rg.excluir_antes || "",
+                       excluir_antes_nombre: rg.excluir_antes_nombre || "", casos: casos }));
+    ent.close();
+    if (sal.exists) sal.remove();
+    function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+    var orden = q("/Library/Frameworks/Python.framework/Versions/3.14/bin/python3") + " -I " + q(RAIZ_REGLAS.fsName + "/excepciones.py") +
+                " " + q(ent.fsName) + " " + q(sal.fsName) + " 2>&1";
+    app.doScript('do shell script "' + orden.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"', ScriptLanguage.APPLESCRIPT_LANGUAGE);
+    sal.encoding = "UTF-8";
+    if (!sal.open("r")) throw new Error("excepciones.py no ha dado resultado");
+    var r = eval("(" + sal.read() + ")");
+    sal.close();
+    return r;
+}
+
 function hallazgos(d, rg, estilos, ambito) {
     var excl = rg.excluir || [], solo = rg.solo || [];
-    // Lista de patrones, no uno con «|»: en ExtendScript, «A$|^B$|C$» encaja con cualquier texto.
-    var excl_texto = [], et = rg.excluir_texto || [];
+    // «excluir_texto»: expresiones sobre el párrafo; «excluir_antes» (sin distinguir mayúsculas)
+    // y «excluir_antes_nombre»: sobre lo que va justo delante («Figura 4.1»: no es un decimal)
+    var et = rg.excluir_texto || [];
     if (typeof et == "string") et = [et];
-    for (var k = 0; k < et.length; k++) excl_texto.push(new RegExp(et[k]));
-    // «excluir_antes»: lo que va justo delante del hallazgo en su párrafo («Figura 4.1»: no es un decimal)
-    var excl_antes = rg.excluir_antes ? new RegExp("(?:" + rg.excluir_antes + ")$", "i") : null;
-    // «excluir_antes_nombre»: igual, pero distingue mayúsculas (nombre propio delante: «Orbit 1.8»)
-    var excl_nombre = rg.excluir_antes_nombre ? new RegExp("(?:" + rg.excluir_antes_nombre + ")$") : null;
+    var conTexto = et.length > 0, conAntes = !!(rg.excluir_antes || rg.excluir_antes_nombre);
     opcionesGrep();
     app.findGrepPreferences = NothingEnum.NOTHING;
     app.findGrepPreferences.findWhat = rg.buscar;
     var hallados = (ambito || d).findGrep(), res = [];
     app.findGrepPreferences = NothingEnum.NOTHING;
+    var ests = [], fueras = [], casos = [], deCaso = [];
     for (var i = 0; i < hallados.length; i++) {
-        var est = "", ec = null;
+        var est = "";
         try { est = rutaEstilo(hallados[i].paragraphs[0].appliedParagraphStyle); } catch (e) {}
         var fuera = enLista(est, excl) || (solo.length && !enLista(est, solo));
-        if (!fuera && excl_texto.length) {
-            var txt = "";
-            try { txt = hallados[i].paragraphs[0].contents.replace(/\r$/, ""); } catch (e) {}
-            for (var k = 0; k < excl_texto.length; k++) if (excl_texto[k].test(txt)) fuera = true;
-        }
-        if (!fuera && (excl_antes || excl_nombre)) {
-            try {
-                var par = hallados[i].paragraphs[0], o = hallados[i].index - par.index;
-                var antes = String(par.contents).substring(Math.max(0, o - 80), o);
-                if ((excl_antes && excl_antes.test(antes)) || (excl_nombre && excl_nombre.test(antes))) fuera = true;
-            } catch (e) {}
-        }
+        ests.push(est); fueras.push(fuera);
+        if (fuera || !(conTexto || conAntes)) continue;
+        var caso = {};
+        try {
+            var par = hallados[i].paragraphs[0], pc = String(par.contents);
+            if (conTexto) caso.t = pc.replace(/\r$/, "");
+            if (conAntes) { var o = hallados[i].index - par.index; caso.a = pc.substring(Math.max(0, o - 80), o); }
+        } catch (e) {}
+        casos.push(caso); deCaso.push(i);
+    }
+    if (casos.length) {
+        var fr = excepcionesPython(rg, casos);
+        for (var k = 0; k < deCaso.length; k++) if (fr[k]) fueras[deCaso[k]] = true;
+    }
+    for (var i = 0; i < hallados.length; i++) {
+        var est = ests[i], ec = null, fuera = fueras[i];
         if (!fuera && rg.estilo) {
             // Regla de estilo de carácter: solo cuenta lo que aún no lo tiene.
             ec = estiloCaracter(d, estilos, est, rg.estilo);
