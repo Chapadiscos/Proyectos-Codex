@@ -136,6 +136,8 @@ struct Pieza: Codable, Hashable, Identifiable {
     var id: String
     var numero: Int
     var titulo: String
+    /// Apartado sin número («Bibliografía recomendada»): se muestra por su título; numero solo ordena
+    var sinNumero: Bool?
     /// Periódico: páginas que ocupa («3-4», «31»); nil hasta paginar
     var paginas: String?
     /// Periódico: anuncio (fases abreviadas)
@@ -234,6 +236,7 @@ func jsonDe(_ t: Trabajo) -> JV {
     func ss(_ a: [String]) -> JV { .arr(a.map { .str($0) }) }
     func pieza(_ p: Pieza) -> JV {
         var c: [(String, JV)] = [("id", .str(p.id)), ("numero", .num(p.numero)), ("titulo", .str(p.titulo))]
+        if let x = p.sinNumero { c.append(("sin_numero", .bool(x))) }
         if let x = p.paginas { c.append(("paginas", .str(x))) }
         if let x = p.publicidad { c.append(("publicidad", .bool(x))) }
         if let x = p.parte { c.append(("parte", .num(x))) }
@@ -665,7 +668,7 @@ struct VistaTrabajo: View {
             Divider()
             Table(filas, selection: $elegida) {
                 TableColumn(periodico ? "Pág." : "Nº") { p in
-                    Text(periodico ? (p.paginas ?? "—") : "\(p.numero)").monospacedDigit().foregroundStyle(.secondary)
+                    Text(periodico ? (p.paginas ?? "—") : p.sinNumero == true ? "" : "\(p.numero)").monospacedDigit().foregroundStyle(.secondary)
                 }
                 .width(periodico ? 40 : 24)
                 TableColumn(periodico ? "Contenido" : "Capítulo") { p in
@@ -1073,7 +1076,7 @@ struct DetallePieza: View {
                 TextField("Autores", text: Binding(get: { pieza.autores ?? "" },
                                                    set: { pieza.autores = $0 }), prompt: Text("Sin autores"), axis: .vertical)
                     .lineLimit(1...4)
-            } header: { Text("Capítulo \(pieza.numero)").font(.headline) }
+            } header: { Text(pieza.sinNumero == true ? pieza.titulo : "Capítulo \(pieza.numero)").font(.headline) }
             }
 
             Section("Fase") {
@@ -1390,14 +1393,14 @@ struct ListaSueltos: View {
             .help("Ver el correo")
             HStack {
                 if let s = sugerido {
-                    Button(s.titulo.isEmpty || capituloEnAsunto(m.asunto) != nil ? "Asignar al cap. \(s.numero)" : "Asignar a «\(s.titulo)»") {
+                    Button(s.sinNumero != true && (s.titulo.isEmpty || capituloEnAsunto(m.asunto) != nil) ? "Asignar al cap. \(s.numero)" : "Asignar a «\(s.titulo)»") {
                         almacen.asignar(h, a: s.id, en: docID)
                     }
                         .help("Según el asunto. Ojo con la numeración antigua.")
                 }
                 Menu(sugerido == nil ? "Asignar a…" : "Otro…") {
                     ForEach(piezas) { p in
-                        Button("\(p.numero). \(p.titulo.isEmpty ? "—" : p.titulo)") { almacen.asignar(h, a: p.id, en: docID) }
+                        Button(p.sinNumero == true ? p.titulo : "\(p.numero). \(p.titulo.isEmpty ? "—" : p.titulo)") { almacen.asignar(h, a: p.id, en: docID) }
                     }
                 }
                 .fixedSize()

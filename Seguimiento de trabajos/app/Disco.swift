@@ -101,7 +101,9 @@ private func patron(_ rel: String, base: String) -> [ArchivoDisco] {
     let dir = (base as NSString).appendingPathComponent((rel as NSString).deletingLastPathComponent)
     let pat = (rel as NSString).lastPathComponent
     let nombres = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-    return nombres.filter { !esBasura($0) && fnmatch(pat, $0, 0) == 0 }
+    // En forma compuesta los dos: el servidor puede guardar «í» descompuesta
+    let patC = pat.precomposedStringWithCanonicalMapping
+    return nombres.filter { !esBasura($0) && fnmatch(patC, $0.precomposedStringWithCanonicalMapping, 0) == 0 }
         .compactMap { archivo(URL(fileURLWithPath: (dir as NSString).appendingPathComponent($0)), base: base) }
 }
 
@@ -164,7 +166,7 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     }
 
     // Vídeos pendientes de subir: «CAP 4. VIDEO…», «CAP11. VIDEO…» o una subcarpeta «Capitulo 3»
-    if let v = t.videos {
+    if let v = t.videos, p.sinNumero != true {
         let dir = (base as NSString).appendingPathComponent(v)
         let marca = p.videosEnviados.flatMap { formatoAtendido.date(from: $0) }
         // Un vídeo cuenta si es posterior a la marca «dados por subidos»

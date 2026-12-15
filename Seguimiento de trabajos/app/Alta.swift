@@ -399,14 +399,18 @@ struct HojaNuevaPieza: View {
     @State private var correcciones = ""
     @State private var indd = ""
     @State private var pdfs = ""
+    @State private var sinNumero = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(trabajo.tipo == "libro" ? "Añadir capítulo o apartado" : "Añadir sección").font(.title2).bold()
             Form {
                 TextField("Título", text: $titulo, prompt: Text("Bibliografía recomendada, Índice…"))
-                Stepper("Número: \(numero)", value: $numero, in: 1...999)
-                    .help("Orden en la tabla y en los nombres de archivo («16 SEG 2027.indd»)")
+                Toggle("Apartado sin número (se muestra y se nombra por el título)", isOn: $sinNumero)
+                if !sinNumero {
+                    Stepper("Número: \(numero)", value: $numero, in: 1...999)
+                        .help("Orden en la tabla y en los nombres de archivo («16 SEG 2027.indd»)")
+                }
                 if let ps = trabajo.partes, !ps.isEmpty {
                     Picker("Parte", selection: $parte) {
                         Text("Ninguna").tag(0)
@@ -440,11 +444,23 @@ struct HojaNuevaPieza: View {
             rellenar()
         }
         .onChange(of: numero) { rellenar() }
+        .onChange(of: sinNumero) { if sinNumero { parte = 0 }; rellenar() }
+        .onChange(of: titulo) { if sinNumero { rellenar() } }
         .onChange(of: parte) { rellenar() }
     }
 
     func rellenar() {
-        let c = rutasSegun(trabajo, numero: numero, parte: parte == 0 ? nil : parte)
+        var c = rutasSegun(trabajo, numero: numero, parte: parte == 0 ? nil : parte)
+        if sinNumero {
+            // Por el título: «REVISADOS/Bibliografía recomendada», «Partes - Capitulos/Bibliografía recomendada.indd»…
+            let n = titulo.trimmingCharacters(in: .whitespaces).isEmpty ? "Título" : titulo.trimmingCharacters(in: .whitespaces)
+            func dir(_ r: String?) -> String? { r.map { ($0 as NSString).deletingLastPathComponent } }
+            c.originales = c.originales.map { "\(($0 as NSString).deletingLastPathComponent)/\(n)" }
+            c.correcciones = c.correcciones.map { "\(($0 as NSString).deletingLastPathComponent)/\(n)" }
+            if c.correcciones.isEmpty, let o = c.originales.first, o.hasPrefix("REVISADOS/") { c.correcciones = ["CORRECCIONES/\(n)"] }
+            c.indd = dir(c.indd).map { $0.isEmpty ? "\(n).indd" : "\($0)/\(n).indd" }
+            c.pdfs = c.pdfs.map { d in let x = (d as NSString).deletingLastPathComponent; return x.isEmpty ? "\(n)*.pdf" : "\(x)/\(n)*.pdf" }
+        }
         originales = c.originales.joined(separator: "; ")
         correcciones = c.correcciones.joined(separator: "; ")
         indd = c.indd ?? ""
@@ -456,8 +472,10 @@ struct HojaNuevaPieza: View {
             s.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         let t = titulo.trimmingCharacters(in: .whitespaces)
-        var p = Pieza(id: trabajo.tipo == "libro" ? String(format: "%02d", numero) : slug(t), numero: numero, titulo: t,
+        let n = sinNumero ? (trabajo.piezas.map(\.numero).max() ?? 0) + 1 : numero
+        var p = Pieza(id: trabajo.tipo == "libro" && !sinNumero ? String(format: "%02d", n) : slug(t), numero: n, titulo: t,
                       fase: Fase.sinOriginal.rawValue, carpetas: Carpetas())
+        if sinNumero { p.sinNumero = true }
         p.parte = parte == 0 ? nil : parte
         p.carpetas.originales = lista(originales)
         p.carpetas.correcciones = lista(correcciones)
