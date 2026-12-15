@@ -340,3 +340,132 @@ struct HojaNuevoTrabajo: View {
         cerrar()
     }
 }
+
+// MARK: - Hoja «Añadir pieza» (libro o revista)
+
+/// Rutas de una pieza nueva copiadas de la última pieza del trabajo, cambiando su número y su parte
+/// («REVISADOS/Capitulo 15» → «REVISADOS/Capitulo 16», «Parte 3/15 SEG 2027.indd» → «Parte 3/16 SEG 2027.indd»).
+func rutasSegun(_ t: Trabajo, numero n: Int, parte: Int?) -> Carpetas {
+    guard let m = t.piezas.filter({ $0.carpetas.indd != nil }).max(by: { $0.numero < $1.numero }) else { return Carpetas() }
+    func cambia(_ s: String) -> String {
+        var r = s
+        if let rg = try? NSRegularExpression(pattern: "(?<![0-9])0?\(m.numero)(?![0-9])") {
+            let ns = r as NSString
+            for x in rg.matches(in: r, range: NSRange(location: 0, length: ns.length)).reversed() {
+                let largo = x.range.length
+                r = (r as NSString).replacingCharacters(in: x.range, with: largo == 2 ? String(format: "%02d", n) : "\(n)")
+            }
+        }
+        if let a = m.parte, let b = parte, a != b { r = r.replacingOccurrences(of: "Parte \(a)", with: "Parte \(b)") }
+        // Sin parte (un apartado independiente): fuera la carpeta «Parte N/»
+        if let a = m.parte, parte == nil { r = r.replacingOccurrences(of: "Parte \(a)/", with: "") }
+        return r
+    }
+    var c = Carpetas()
+    c.originales = m.carpetas.originales.map(cambia)
+    c.correcciones = m.carpetas.correcciones.map(cambia)
+    c.indd = m.carpetas.indd.map(cambia)
+    c.pdfs = m.carpetas.pdfs.map(cambia)
+    c.excluirPdfs = []
+    return c
+}
+
+extension Almacen {
+    func anadirPieza(_ doc: String, _ nueva: Pieza) {
+        guard let i = indice(doc) else { return }
+        let t = documentos[i].trabajo
+        var p = nueva
+        var id = p.id, k = 1
+        while t.piezas.contains(where: { $0.id == id }) { k += 1; id = "\(p.id)-\(k)" }
+        p.id = id
+        let d = leerDisco(trabajo: t, pieza: p)
+        p.fase = (d.faseSugerida ?? .sinOriginal).rawValue
+        p.faseConfirmada = false
+        p.notas = [Nota(fecha: hoy(), texto: "Añadida desde la app; fase propuesta por el disco: \(p.faseEnum.nombre).")]
+        modificar(doc) { $0.piezas.append(p); $0.piezas.sort { $0.numero < $1.numero } }
+        revisar(doc)
+    }
+}
+
+struct HojaNuevaPieza: View {
+    @Environment(Almacen.self) private var almacen
+    @Environment(\.dismiss) private var cerrar
+    let docID: String
+    let trabajo: Trabajo
+    @State private var titulo = ""
+    @State private var numero = 1
+    @State private var parte = 0
+    @State private var originales = ""
+    @State private var correcciones = ""
+    @State private var indd = ""
+    @State private var pdfs = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(trabajo.tipo == "libro" ? "Añadir capítulo o apartado" : "Añadir sección").font(.title2).bold()
+            Form {
+                TextField("Título", text: $titulo, prompt: Text("Bibliografía recomendada, Índice…"))
+                Stepper("Número: \(numero)", value: $numero, in: 1...999)
+                    .help("Orden en la tabla y en los nombres de archivo («16 SEG 2027.indd»)")
+                if let ps = trabajo.partes, !ps.isEmpty {
+                    Picker("Parte", selection: $parte) {
+                        Text("Ninguna").tag(0)
+                        ForEach(ps, id: \.numero) { Text("\($0.numero). \($0.titulo)").tag($0.numero) }
+                    }
+                }
+                Section {
+                    TextField("Originales", text: $originales, prompt: Text("carpeta o archivo; varias, separadas por «;»"))
+                    TextField("Correcciones", text: $correcciones)
+                    TextField("InDesign", text: $indd)
+                    TextField("PDFs", text: $pdfs, prompt: Text("con comodín: «PDFs/16 Monografia SEG 2027*.pdf»"))
+                } header: {
+                    Text("Rutas dentro de la carpeta del trabajo (copiadas de la última pieza con el número cambiado; no hace falta que existan todavía)")
+                        .font(.caption)
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Spacer()
+                Button("Cancelar") { cerrar() }.keyboardShortcut(.cancelAction)
+                Button("Añadir") { anadir(); cerrar() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(titulo.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 600)
+        .onAppear {
+            numero = (trabajo.piezas.map(\.numero).max() ?? 0) + 1
+            parte = trabajo.piezas.max(by: { $0.numero < $1.numero })?.parte ?? 0
+            rellenar()
+        }
+        .onChange(of: numero) { rellenar() }
+        .onChange(of: parte) { rellenar() }
+    }
+
+    func rellenar() {
+        let c = rutasSegun(trabajo, numero: numero, parte: parte == 0 ? nil : parte)
+        originales = c.originales.joined(separator: "; ")
+        correcciones = c.correcciones.joined(separator: "; ")
+        indd = c.indd ?? ""
+        pdfs = c.pdfs.joined(separator: "; ")
+    }
+
+    func anadir() {
+        func lista(_ s: String) -> [String] {
+            s.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        let t = titulo.trimmingCharacters(in: .whitespaces)
+        var p = Pieza(id: trabajo.tipo == "libro" ? String(format: "%02d", numero) : slug(t), numero: numero, titulo: t,
+                      fase: Fase.sinOriginal.rawValue, carpetas: Carpetas())
+        p.parte = parte == 0 ? nil : parte
+        p.carpetas.originales = lista(originales)
+        p.carpetas.correcciones = lista(correcciones)
+        let i = indd.trimmingCharacters(in: .whitespaces)
+        p.carpetas.indd = i.isEmpty ? nil : i
+        p.carpetas.pdfs = lista(pdfs)
+        p.carpetas.excluirPdfs = []
+        p.correo = Correo()
+        almacen.anadirPieza(docID, p)
+    }
+}

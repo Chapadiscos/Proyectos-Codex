@@ -123,7 +123,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V3 enviado el 2-12; contestaron el 5-12 y abrieron hilo nuevo el 13-12, aún sin contestar." },
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Correcciones recibidas" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Correcciones recibidas" },
+        { "fecha": "2026-12-15", "texto": "Hay que sustiuir el vídeo actual por otro nuevo (Esperando enlace)" }
       ]
     },
     {
@@ -183,8 +184,9 @@
       "titulo": "Pseudoexfoliación",
       "parte": 2,
       "autores": "",
-      "fase": "correcciones_aplicadas",
+      "fase": "enviado",
       "fase_confirmada": true,
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 7"],
         "correcciones": ["CORRECCIONES/Capitulo 7"],
@@ -199,7 +201,9 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta: hilo suyo del 13-12 (3 correos) sin contestar y «CAPÍTULO 7 V12.docx» en CORRECCIONES (en REVISADOS está el V11). No hay PDF enviado en la carpeta PDFs." },
-        { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
+        { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" },
+        { "fecha": "2026-12-15", "texto": "Fase: Correcciones aplicadas → Enviado al autor" },
+        { "fecha": "2026-12-15", "texto": "Enviado V1 (07 Monografia SEG 2027.pdf)" }
       ]
     },
     {

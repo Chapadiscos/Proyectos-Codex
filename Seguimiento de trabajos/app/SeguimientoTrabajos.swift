@@ -643,6 +643,7 @@ struct VistaTrabajo: View {
     @State private var elegida: String?
     @State private var verDetalle = true
     @State private var verAnadir = false
+    @State private var verNuevaPieza = false
 
     var body: some View {
         let doc = almacen.documentos[almacen.indice(docID)!]
@@ -757,10 +758,18 @@ struct VistaTrabajo: View {
                     Button { verAnadir = true } label: { Label("Añadir al índice…", systemImage: "text.badge.plus") }
                         .help("Nueva entrada del índice: un artículo o anuncio del número, con o sin .indd todavía")
                 }
+            } else {
+                ToolbarItem {
+                    Button { verNuevaPieza = true } label: { Label("Añadir pieza…", systemImage: "text.badge.plus") }
+                        .help("Nuevo capítulo, apartado o sección (p. ej. una bibliografía), con sus rutas en el disco")
+                }
             }
             ToolbarItem {
                 Button { verDetalle.toggle() } label: { Label("Detalle", systemImage: "sidebar.right") }
             }
+        }
+        .sheet(isPresented: $verNuevaPieza) {
+            HojaNuevaPieza(docID: docID, trabajo: t).environment(almacen)
         }
         .sheet(isPresented: $verAnadir) {
             HojaEntradaIndice(docID: docID, archivos: almacen.sinIndice[docID] ?? []).environment(almacen)
