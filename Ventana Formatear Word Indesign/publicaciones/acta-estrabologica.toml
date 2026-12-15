@@ -123,7 +123,7 @@ rango_minimo = 3
 guion        = "–"
 corchetes    = true      # «[4, 5, 6]» (Foro 2026 N.2) → «(4–6)», como las de paréntesis
 
-# Llamadas entre paréntesis con mayúscula (todas las secciones): figura, tabla y vídeo, en
+# Llamadas entre paréntesis con mayúscula (todas las secciones): figura y tabla (vídeo, en ortotipografia.toml), en
 # plural y en inglés, seguidos de su número («(figura 3)», «(ver tablas 1 y 2)»). «Entre
 # paréntesis» = detrás, en el mismo párrafo, hay un «)» sin otro paréntesis por medio. El GREP de InDesign no cambia mayúsculas: una regla por palabra.
 [[regla]]
@@ -141,14 +141,6 @@ buscar   = '\btabl(as?|es?)(?=\s+\d)(?=[^()\r]*\))'
 cambiar  = 'Tabl$1'
 excluir  = ["@bibliografia"]
 ejemplo  = "(tabla 2) → (Tabla 2)   ·   (tablas 1 y 2) → (Tablas 1 y 2)   ·   (table 1) → (Table 1)"
-
-[[regla]]
-nombre   = "(vídeo) → (Vídeo)"
-descripcion = "Llamadas a vídeo entre paréntesis y seguidas del número, con mayúscula (también plural e inglés; la tilde se deja como está)"
-buscar   = '\bv([íi]deos?)(?=\s+\d)(?=[^()\r]*\))'
-cambiar  = 'V$1'
-excluir  = ["@bibliografia"]
-ejemplo  = "(vídeo 1) → (Vídeo 1)   ·   (vídeos 1 y 2) → (Vídeos 1 y 2)   ·   (video 2) → (Video 2)"
 
 # Y al revés (2026-12-11, usuario): en el texto base (y el de Comentarios), fuera de paréntesis, en minúscula
 # («como muestra la Tabla 3» → «la tabla 3»). Al principio de frase se queda la mayúscula: solo
