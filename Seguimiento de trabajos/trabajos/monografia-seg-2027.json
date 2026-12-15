@@ -76,9 +76,9 @@
       "titulo": "Técnica gonioscópica",
       "parte": 1,
       "autores": "",
-      "fase": "correcciones_aplicadas",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
-      "version_enviada": "V2",
+      "version_enviada": "V3",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 3"],
         "correcciones": ["CORRECCIONES/Capitulo 3"],
@@ -90,12 +90,13 @@
         "asuntos": ["Capítulo 3 - Técnica gonioscópica", "CAPÍTULO 3 - Técnica", "CAPÍTULO 3 - Cambios"],
         "hilos": [18271, 20379, 20386]
       },
-      "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-14", "texto": "La cita «Swan-Jacob (Figura 3.1F)» sigue en el texto, pero esa lente ya no está en la Figura 3.1 V2. ¿Se quita?" },
-        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Rehacer la Figura 3.1 con 4 lentes (A Goldmann, B Sussman, C Koeppe, D DVX de Ahmed)." }
-      ],
+      "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Aplicadas las correcciones V5 (5 cambios de texto, págs. 12–13). El texto desborda 187 caracteres al final de la pág. 17." }
+        { "fecha": "2026-12-14", "texto": "Aplicadas las correcciones V5 (5 cambios de texto, págs. 12–13). El texto desborda 187 caracteres al final de la pág. 17." },
+        { "fecha": "2026-12-15", "texto": "Resuelto (esperando respuesta del autor): La cita «Swan-Jacob (Figura 3.1F)» sigue en el texto, pero esa lente ya no está en la Figura 3.1 V2. ¿Se quita?" },
+        { "fecha": "2026-12-15", "texto": "Resuelto (pendiente mío): Rehacer la Figura 3.1 con 4 lentes (A Goldmann, B Sussman, C Koeppe, D DVX de Ahmed)." },
+        { "fecha": "2026-12-15", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
+        { "fecha": "2026-12-15", "texto": "Enviado V3 (03 Monografia SEG 2027 V3.pdf)" }
       ]
     },
     {
@@ -116,7 +117,8 @@
       },
       "correo": {
         "asuntos": ["Capítulo 4 - Clasificación", "CAPITULO 4 - Clasificación"],
-        "hilos": [19763, 20378]
+        "hilos": [19763, 20378],
+        "atendido_hasta": "2026-12-13 22:13:48"
       },
       "avisos": [],
       "notas": [

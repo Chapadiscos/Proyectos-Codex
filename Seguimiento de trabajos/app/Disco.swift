@@ -20,6 +20,8 @@ struct EstadoDisco: Hashable {
     var pdf: ArchivoDisco?
     var pdfVersion: String?
     var videos: [String] = []
+    /// Fecha del vídeo pendiente más nuevo (para ver si un correo mío posterior ya mandó sus enlaces)
+    var videoMasNuevo: Date?
     /// Pasos de Crear Publicación hechos: [paso: fecha]
     var pasos: [String: Date] = [:]
     /// Sección del número de una revista: el .indd es el del número, compartido con las demás secciones,
@@ -164,6 +166,14 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     // Vídeos pendientes de subir: «CAP 4. VIDEO…», «CAP11. VIDEO…» o una subcarpeta «Capitulo 3»
     if let v = t.videos {
         let dir = (base as NSString).appendingPathComponent(v)
+        let marca = p.videosEnviados.flatMap { formatoAtendido.date(from: $0) }
+        // Un vídeo cuenta si es posterior a la marca «dados por subidos»
+        func cuenta(_ ruta: String) -> Bool {
+            let f = (try? FileManager.default.attributesOfItem(atPath: ruta))?[.modificationDate] as? Date ?? .distantPast
+            guard f > (marca ?? .distantPast) else { return false }
+            e.videoMasNuevo = max(e.videoMasNuevo ?? .distantPast, f)
+            return true
+        }
         let n = p.numero
         let archivoCap = #"(?i)^CAP\.?\s*0*\#(n)(?!\d)"#
         let carpetaCap = #"(?i)^Cap[ií]tulo\s*0*\#(n)(?!\d)"#
@@ -174,9 +184,10 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
             if esDir.boolValue {
                 if nombre.range(of: carpetaCap, options: .regularExpression) != nil {
                     let dentro = (try? FileManager.default.contentsOfDirectory(atPath: ruta)) ?? []
-                    e.videos += dentro.filter { !esBasura($0) }.sorted().map { "\(nombre)/\($0)" }
+                    e.videos += dentro.filter { !esBasura($0) && cuenta((ruta as NSString).appendingPathComponent($0)) }
+                        .sorted().map { "\(nombre)/\($0)" }
                 }
-            } else if nombre.range(of: archivoCap, options: .regularExpression) != nil {
+            } else if nombre.range(of: archivoCap, options: .regularExpression) != nil, cuenta(ruta) {
                 e.videos.append(nombre)
             }
         }

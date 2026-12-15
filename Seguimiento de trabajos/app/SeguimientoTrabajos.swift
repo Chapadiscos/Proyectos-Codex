@@ -148,6 +148,8 @@ struct Pieza: Codable, Hashable, Identifiable {
     var fase: String
     var faseConfirmada: Bool?
     var versionEnviada: String?
+    /// Vídeos dados por subidos a mano («2026-12-15 13:43:32»): los de la carpeta «para subir» hasta esa fecha ya no cuentan
+    var videosEnviados: String?
     var carpetas: Carpetas
     var correo: Correo?
     var avisos: [Aviso] = []
@@ -240,6 +242,7 @@ func jsonDe(_ t: Trabajo) -> JV {
         c.append(("fase", .str(p.fase)))
         c.append(("fase_confirmada", .bool(p.confirmada)))
         if let x = p.versionEnviada { c.append(("version_enviada", .str(x))) }
+        if let x = p.videosEnviados { c.append(("videos_enviados", .str(x))) }
         var k: [(String, JV)] = [("originales", ss(p.carpetas.originales)), ("correcciones", ss(p.carpetas.correcciones))]
         if let x = p.carpetas.indd { k.append(("indd", .str(x))) }
         k.append(("pdfs", ss(p.carpetas.pdfs)))
@@ -408,7 +411,12 @@ struct Documento: Identifiable {
             do {
                 for p in t.piezas {
                     let at = p.correo?.atendidoHasta.flatMap { formatoAtendido.date(from: $0) }
-                    rc[p.id] = try estadoCorreo(hilos: p.correo?.hilos ?? [], misCorreos: mios, atendido: at)
+                    var ec = try estadoCorreo(hilos: p.correo?.hilos ?? [], misCorreos: mios, atendido: at)
+                    // Vídeos pendientes y un correo mío posterior que manda sus enlaces: ya no están pendientes
+                    if let d = r[p.id], let v = d.videoMasNuevo, let m = ec.ultimoMio, m.fecha > v, hablaDeEnlacesDeVideos(m) {
+                        ec.enlacesVideos = m.fecha
+                    }
+                    rc[p.id] = ec
                 }
                 let asignados = Set(t.piezas.flatMap { $0.correo?.hilos ?? [] } + (t.hilosIgnorados ?? []))
                 sueltos = try hilosSinAsignar(contactos: suyos, excluir: asignados)
@@ -681,7 +689,10 @@ struct VistaTrabajo: View {
                     .width(min: 80, ideal: 100)
                 TableColumn("InDesign") { p in CeldaInDesign(disco: almacen.disco(docID, p.id), indd: almacen.indd(docID, p.id)) }
                     .width(min: 100, ideal: 150)
-                TableColumn("Avisos") { p in CeldaAvisos(avisos: p.avisos, videos: almacen.disco(docID, p.id)?.videos.count ?? 0) }
+                TableColumn("Avisos") { p in
+                    CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
+                                                          : almacen.disco(docID, p.id)?.videos.count ?? 0)
+                }
                     .width(min: 140, ideal: 280)
             }
             .contextMenu(forSelectionType: String.self) { ids in
@@ -1109,9 +1120,22 @@ struct DetallePieza: View {
                             }
                         }
                     }
-                    if !d.videos.isEmpty {
+                    if let f = estadoCorreo?.enlacesVideos, !d.videos.isEmpty {
+                        Label("Enlaces de los \(d.videos.count) vídeos enviados el \(diaMes(f)) (según tu correo)", systemImage: "film")
+                            .font(.callout).foregroundStyle(.green)
+                            .help(d.videos.joined(separator: "\n"))
+                    } else if !d.videos.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Vídeos pendientes de subir (\(d.videos.count))").font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Text("Vídeos pendientes de subir (\(d.videos.count))").font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Dar por subidos") {
+                                    pieza.videosEnviados = formatoAtendido.string(from: Date())
+                                    pieza.notas.append(Nota(fecha: hoy(), texto: "Vídeos dados por subidos (\(d.videos.count))"))
+                                }
+                                .controlSize(.small)
+                                .help("Si los enlaces no fueron por correo. Un vídeo nuevo en la carpeta volverá a salir como pendiente")
+                            }
                             ForEach(d.videos, id: \.self) { v in
                                 Label(v, systemImage: "film").lineLimit(1).truncationMode(.middle).font(.callout)
                             }

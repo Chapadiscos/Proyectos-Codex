@@ -237,11 +237,23 @@ struct VisorCorreo: View {
 
     func cargar(_ m: MensajeCorreo) async {
         cargando = true; error = nil; correo = nil
-        let r = await Task.detached { () -> CorreoCompleto? in
-            guard let f = archivoEmlx(m) else { return nil }
-            return leerEmlx(f)
-        }.value
-        if let r { correo = r } else { error = "No encuentro el archivo de este correo (puede que no esté descargado en Mail)" }
+        // Un correo recién enviado o recibido puede estar en el índice de Mail antes que su archivo:
+        // se reintenta durante medio minuto mientras siga elegido
+        var r: CorreoCompleto?
+        for intento in 0..<10 {
+            r = await Task.detached { () -> CorreoCompleto? in
+                guard let f = archivoEmlx(m) else { return nil }
+                return leerEmlx(f)
+            }.value
+            if r != nil || almacen.correoAbierto != m { break }
+            if intento == 0 { error = "Mail aún no ha descargado este correo; lo vuelvo a intentar…" }
+            try? await Task.sleep(for: .seconds(3))
+        }
+        guard almacen.correoAbierto == m else { return }
+        if let r { correo = r; error = nil } else {
+            error = "Mail todavía no ha descargado este correo. Vuelve a abrirlo en un momento o pulsa «Abrir en Mail»."
+                + (m.resumen.isEmpty ? "" : "\n\n\(m.resumen)")
+        }
         cargando = false
     }
 

@@ -159,6 +159,8 @@ struct EstadoCorreo: Hashable {
     var ultimoSuyo: MensajeCorreo?
     var total = 0
     var atendido: Date?
+    /// Fecha de mi correo que manda los enlaces de los vídeos pendientes (posterior a todos ellos)
+    var enlacesVideos: Date?
     /// Su último correo es posterior al mío (y no lo he marcado como atendido): falta contestar.
     var sinContestar: Bool {
         guard let s = ultimoSuyo else { return false }
@@ -182,6 +184,20 @@ func estadoCorreo(hilos: [Int], misCorreos: [String], atendido: Date? = nil) thr
     e.ultimoMio = cs.first { mios.contains($0.de.lowercased()) }
     e.ultimoSuyo = cs.first { !mios.contains($0.de.lowercased()) }
     return e
+}
+
+/// Mi correo habla de los enlaces de los vídeos o de sus QR (solo lo que escribí, sin lo citado)
+func hablaDeEnlacesDeVideos(_ m: MensajeCorreo) -> Bool {
+    var t = m.asunto + "\n" + m.resumen
+    if let f = archivoEmlx(m), let c = leerEmlx(f) {
+        t += "\n" + (c.texto ?? (c.html ?? "").replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression))
+    }
+    // Fuera lo citado: desde la primera línea «> …» o «El … escribió:» / «On … wrote:»
+    if let r = t.range(of: #"(?m)^(>|El .{0,120}escribió:|On .{0,120}wrote:)"#, options: .regularExpression) {
+        t = String(t[..<r.lowerBound])
+    }
+    let f = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
+    return f.contains("video") && (f.contains("enlace") || f.contains("qr") || f.contains("link") || f.contains("url"))
 }
 
 /// Hilos recientes con los contactos del trabajo que no están en ninguna pieza ni ignorados.
