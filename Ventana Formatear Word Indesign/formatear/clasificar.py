@@ -1789,11 +1789,12 @@ def _claves_en_minuscula(e, propios):
             % ', '.join('«⟪%s⟫»' % w for w in dict.fromkeys(guardadas)))
 
 
-RE_FIG_ABREVIADA = re.compile(r'\b[Ff][Ii][Gg](s?)\.\s*(?=\d)')
+# «fig. 4», «Fig.4», «figs. 4 y 5» y también sin punto («fig 4», usuario 2026-12-15)
+RE_FIG_ABREVIADA = re.compile(r'\b[Ff][Ii][Gg](s?)(?:\.[\s\u00a0\u2009\u202f]*|[\s\u00a0\u2009\u202f]+)(?=\d)')
 
 
 def _fig_abreviada(elementos):
-    """«Fig. 3» / «figs. 4 y 5» → «Figura 3» / «Figuras 4 y 5» entre paréntesis, y «figura 3» /
+    """«Fig. 3» / «fig 3» / «figs. 4 y 5» → «Figura 3» / «Figuras 4 y 5» entre paréntesis, y «figura 3» /
     «figuras 4 y 5» en el texto (con mayúscula al empezar frase). No en la bibliografía.
     Usuario, 2026-12-11; con aviso."""
     cuenta, primero = {}, None
