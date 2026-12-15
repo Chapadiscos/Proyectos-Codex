@@ -1790,14 +1790,17 @@ def _claves_en_minuscula(e, propios):
 
 
 # «fig. 4», «Fig.4», «figs. 4 y 5» y también sin punto («fig 4», usuario 2026-12-15); igual «tab. 2»
-# → «Tabla 2» (usuario 2026-12-15)
-RE_FIG_ABREVIADA = re.compile(r'\b([Ff][Ii][Gg]|[Tt][Aa][Bb])(s?)(?:\.[\s\u00a0\u2009\u202f]*|[\s\u00a0\u2009\u202f]+)(?=\d)')
+# → «Tabla 2» y «vid. 1» → «Vídeo 1» (usuario 2026-12-15). «vid» solo con punto: sin él es una palabra
+# («la vid»).
+_ESP = r'[\s\u00a0\u2009\u202f]'
+RE_FIG_ABREVIADA = re.compile(r'\b(?:([Ff][Ii][Gg]|[Tt][Aa][Bb])(s?)(?:\.%s*|%s+)|([Vv][Ii][Dd])(s?)\.%s*)(?=\d)'
+                              % (_ESP, _ESP, _ESP))
 
 
 def _fig_abreviada(elementos):
     """«Fig. 3» / «fig 3» / «figs. 4 y 5» → «Figura 3» / «Figuras 4 y 5» entre paréntesis, y
     «figura 3» / «figuras 4 y 5» en el texto (con mayúscula al empezar frase); igual «tab. 2» →
-    «Tabla 2» / «tabla 2». No en la bibliografía. Usuario, 2026-12-11 y 2026-12-15; con aviso."""
+    «Tabla 2» / «tabla 2» y «vid. 1» → «Vídeo 1» / «vídeo 1». No en la bibliografía. Usuario, 2026-12-11 y 2026-12-15; con aviso."""
     cuenta, primero = {}, None
     for e in elementos:
         if e.papel in ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla') or not e.trozos:
@@ -1808,20 +1811,20 @@ def _fig_abreviada(elementos):
             antes = texto[:m.start()]
             entre_parentesis = antes.count('(') > antes.count(')')
             inicio_frase = not antes.strip() or re.search(r'[.!?:]\s*$', antes) is not None
-            palabra = {'fig': 'figura', 'tab': 'tabla'}[m.group(1).lower()]
+            palabra = {'fig': 'figura', 'tab': 'tabla', 'vid': 'vídeo'}[(m.group(1) or m.group(3)).lower()]
             if entre_parentesis or inicio_frase:
                 palabra = palabra[0].upper() + palabra[1:]
-            nuevo = palabra + ('s' if m.group(2) else '') + ' '
+            nuevo = palabra + ('s' if (m.group(2) or m.group(4)) else '') + ' '
             cambios.append((m.start(), m.end(), nuevo))
             clave = '«%s» → «%s»' % (m.group().strip(), nuevo.strip())
             cuenta[clave] = cuenta.get(clave, 0) + 1
         if cambios:
             e.trozos = _sustituir(e.trozos, cambios)
-            e.notas.append('abreviatura de figura o tabla desarrollada')
+            e.notas.append('abreviatura de figura, tabla o vídeo desarrollada')
             primero = primero or e
     if primero:
         primero.datos.setdefault('avisos', []).append(
-            'abreviatura de figura o tabla desarrollada (entre paréntesis con mayúscula, «Figura», «Tabla»; en el texto, en minúscula): %s'
+            'abreviatura de figura, tabla o vídeo desarrollada (entre paréntesis con mayúscula, «Figura», «Tabla», «Vídeo»; en el texto, en minúscula): %s'
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
 
 
