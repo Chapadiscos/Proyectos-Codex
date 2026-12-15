@@ -133,7 +133,11 @@
         try {
             var t = rango(c), p = t.paragraphs[0], pc = String(p.contents).replace(/\r$/, ""), o = t.index - p.index;
             var delante = pc.substring(0, o), detras = pc.substring(o + c.len);
-            var a = delante.match(/(?:\S+\s+){0,2}\S*$/)[0], b = detras.match(/^\S*(?:\s+\S+){0,3}/)[0];
+            // Solo un trozo a cada lado: con todo el párrafo (miles de caracteres, p. ej. junto a
+            // una tabla) la expresión regular tardaba horas e InDesign se quedaba colgado
+            var dl = delante.length > 200 ? delante.substring(delante.length - 200) : delante;
+            var dt = detras.length > 200 ? detras.substring(0, 200) : detras;
+            var a = dl.match(/(?:\S+\s+){0,2}\S*$/)[0], b = dt.match(/^\S*(?:\s+\S+){0,3}/)[0];
             return visible((a.length < delante.length ? "…" : "") + a) + "[" + visible(c.texto) + "]" +
                    visible(b + (b.length < detras.length ? "…" : ""));
         } catch (e) { return "[" + visible(c.texto) + "]"; }
