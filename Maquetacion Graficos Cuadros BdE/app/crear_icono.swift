@@ -1,4 +1,4 @@
-// Dibuja el icono de Maquetacion Excels BdE (fondo azul oscuro y un documento con gráfico y tabla, en blanco)
+// Dibuja el icono de Maquetacion Excels BdE (fondo azul oscuro y un gráfico de líneas en blanco y naranja)
 // en la carpeta .iconset que se le pasa; compilar_app.sh lo convierte en icono.icns con iconutil.
 import AppKit
 
@@ -18,17 +18,35 @@ func dibujar(_ lado: Int) -> Data {
                              xRadius: s * 0.18, yRadius: s * 0.18)
     verdeExcel.setFill()
     forma.fill()
-    let conf = NSImage.SymbolConfiguration(pointSize: s * 0.36, weight: .semibold)
-    if let simbolo = NSImage(systemSymbolName: "chart.bar.doc.horizontal", accessibilityDescription: nil)?.withSymbolConfiguration(conf) {
-        let blanco = NSImage(size: simbolo.size, flipped: false) { r in
-            simbolo.draw(in: r)
-            NSColor.white.set()
-            r.fill(using: .sourceAtop)
-            return true
-        }
-        let t = blanco.size
-        blanco.draw(in: NSRect(x: (s - t.width) / 2, y: (s - t.height) / 2, width: t.width, height: t.height))
+    // Un gráfico de líneas: rejilla fina, ejes y dos series con sus puntos
+    let x0 = s * 0.24, x1 = s * 0.78, y0 = s * 0.25, y1 = s * 0.75
+    let fino = max(1, s * 0.008)
+    NSColor.white.withAlphaComponent(0.25).setStroke()
+    for i in 1...3 {
+        let y = y0 + (y1 - y0) * CGFloat(i) / 3
+        let g = NSBezierPath(); g.move(to: NSPoint(x: x0, y: y)); g.line(to: NSPoint(x: x1, y: y))
+        g.lineWidth = fino; g.stroke()
     }
+    NSColor.white.setStroke()
+    let ejes = NSBezierPath()
+    ejes.move(to: NSPoint(x: x0, y: y1)); ejes.line(to: NSPoint(x: x0, y: y0)); ejes.line(to: NSPoint(x: x1, y: y0))
+    ejes.lineWidth = max(1, s * 0.018); ejes.lineCapStyle = .round; ejes.stroke()
+    func serie(_ v: [CGFloat], _ color: NSColor, _ grosor: CGFloat, puntos: Bool) {
+        let pts = v.enumerated().map { i, f in
+            NSPoint(x: x0 + s * 0.05 + (x1 - x0 - s * 0.08) * CGFloat(i) / CGFloat(v.count - 1), y: y0 + (y1 - y0) * f)
+        }
+        let l = NSBezierPath(); l.move(to: pts[0]); pts.dropFirst().forEach { l.line(to: $0) }
+        l.lineWidth = max(1, s * grosor); l.lineJoinStyle = .round; l.lineCapStyle = .round
+        color.setStroke(); l.stroke()
+        if puntos && s >= 64 {
+            color.setFill()
+            let r = s * 0.025
+            pts.forEach { NSBezierPath(ovalIn: NSRect(x: $0.x - r, y: $0.y - r, width: 2 * r, height: 2 * r)).fill() }
+        }
+    }
+    // Naranja BdE suave para la segunda serie
+    serie([0.30, 0.45, 0.38, 0.62, 0.55, 0.80], NSColor(red: 1, green: 0.72, blue: 0.45, alpha: 1), 0.022, puntos: false)
+    serie([0.12, 0.28, 0.22, 0.40, 0.58, 0.68], .white, 0.026, puntos: true)
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
