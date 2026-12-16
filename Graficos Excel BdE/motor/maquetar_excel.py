@@ -4819,6 +4819,11 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 if con_leyenda:
                     xml = leyenda_a_horizontal(xml)
                 anchas = None if motivo and not con_leyenda else muestras_anchas(xml)
+                if anchas and niveles_filtrados(xml):
+                    anchas = None
+                    detalle.append(f"Aviso: panel {n}: sin muestras anchas en la leyenda: las categorías van en dos "
+                                   "niveles con filas quitadas por el filtro del gráfico, y con una serie más Excel "
+                                   "pierde el nivel de abajo")
                 if anchas:
                     xml = anchas
                     detalle.append(f"Panel {n}: muestras de la leyenda anchas, como las de las líneas, para que se "
@@ -8188,6 +8193,14 @@ def muestra_del_autor(xml):
             nueva = "<c:ser>" + "".join(t for _, t in h) + "</c:ser>"
             return xml.replace(ser, nueva, 1), nombre
     return xml, None
+
+
+def niveles_filtrados(xml):
+    """¿Categorías en varios niveles sacadas de un rango con filas quitadas por el filtro del gráfico (c15:fullRef)?
+    Con cualquier serie de más (la de las muestras anchas), Excel deja de enseñar el nivel de abajo: G_DO2624_01
+    panel b perdía «PYMEs» y «Grandes empresas» (probado en Excel: ni con sus categorías, ni en ejes aparte, ni con
+    la caché escrita)."""
+    return any("<c:multiLvlStrRef>" in c and "c15:fullRef" in c for c in re.findall(r'<c:cat>.*?</c:cat>', xml, re.S))
 
 
 def muestras_anchas(xml):
