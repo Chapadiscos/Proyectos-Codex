@@ -133,7 +133,6 @@ enum PasoCapitulo: String, CaseIterable, Identifiable {
     var accionesAvisos: [String] {
         switch self {
         case .galerada: return ["Galerada montada"]
-        case .correcciones: return ["Correcciones contadas"]
         case .dudas: return ["Dudas marcadas"]
         case .cierre: return Taller.accionesCierre
         default: return []
@@ -1246,12 +1245,6 @@ final class Taller: ObservableObject {
 
     // MARK: Tipografía
 
-    func contarCorrecciones() {
-        guard let a = argsDocumento(admiteTodos: true) else { return }
-        ejecutar(.tipografia, "Contando correcciones en \(textoDestino)", accion: "Correcciones contadas", documento: nombreDestino,
-                 programa: "ortotipografia.py", args: a + ["--maqueta", publicacion])
-    }
-
     func buscarDudas() {
         guard let a = argsDocumento(admiteTodos: true) else { return }
         let docs = docsDestino, faltan = pendientesAntes(.dudas)
@@ -1810,9 +1803,6 @@ struct TarjetaSeccion: View {
                 Rotulo("Correcciones seguras")
                 Accion(icono: "eye", titulo: "Revisar una a una…", detalle: "Antes y después de cada corrección, para aceptarla u omitirla",
                        color: color, principal: true, enInDesign: true, hecho: taller.hecho(.correcciones, taller.nombreDestino)) { taller.lanzar(.correcciones) }
-                Accion(icono: "number", titulo: "Contar cambios", detalle: "Lo que cambiaría cada regla, sin tocar nada",
-                       color: color, avisos: taller.numeroAvisos(taller.nombreDestino, ["Correcciones contadas"]),
-                       verAvisos: { taller.verAvisos(taller.nombreDestino, ["Correcciones contadas"], "Avisos de las correcciones") }) { taller.contarCorrecciones() }
                 Rotulo("Dudas").padding(.top, 8)
                 Accion(icono: "questionmark.bubble", titulo: "Buscar dudas", detalle: "Tildes, palabras desconocidas, extranjerismos, cursivas…",
                        color: color, hecho: taller.hecho(.dudas, taller.nombreDestino),
