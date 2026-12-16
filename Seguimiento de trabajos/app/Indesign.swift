@@ -14,6 +14,25 @@ struct Desborde: Codable, Hashable {
     var fueraDePagina: Bool { pagina == "mesa" || pagina.hasPrefix("maestra") }
 }
 
+/// Pie «Vídeo N.M» de las páginas y el enlace de su QR
+struct VideoIndd: Codable, Hashable {
+    var video: String
+    var pagina: String
+    var url: String
+    /// ok, sin_enlace, pendiente (la URL dice «PENDIENTE») o repetido (el mismo enlace que un vídeo anterior)
+    var estado: String
+    var repite: String?
+    var pendiente: Bool { estado != "ok" }
+    var motivo: String {
+        switch estado {
+        case "sin_enlace": "sin hipervínculo"
+        case "pendiente": "enlace marcado «PENDIENTE»"
+        case "repetido": "repite el enlace del vídeo \(repite ?? "")"
+        default: "enlazado"
+        }
+    }
+}
+
 /// Lo de una sección etiquetada del número de una revista («monografia», «comunicacion#2»…)
 struct SeccionIndd: Codable, Hashable {
     var clave: String
@@ -26,6 +45,7 @@ struct SeccionIndd: Codable, Hashable {
     var marcas: [String: Int]?
     var qr: [String]?
     var referencias: [ReferenciaCap]?
+    var videos: [VideoIndd]?
 }
 
 struct EstadoIndd: Codable, Hashable {
@@ -42,6 +62,7 @@ struct EstadoIndd: Codable, Hashable {
     var marcas: [String: Int]?
     var qr: [String]?
     var referencias: [ReferenciaCap]?
+    var videos: [VideoIndd]?
     var secciones: [SeccionIndd]?
     /// Si es lo de una sección del número: su clave
     var seccion: String?
@@ -49,6 +70,7 @@ struct EstadoIndd: Codable, Hashable {
     var leido: Date?
     var fechaArchivo: Date?
 
+    var videosPendientes: [VideoIndd] { (videos ?? []).filter(\.pendiente) }
     var totalMarcas: Int { (marcas ?? [:]).values.reduce(0, +) }
     var desbordesEnPagina: [Desborde] { (desbordes ?? []).filter { !$0.fueraDePagina } }
     var desbordesFuera: [Desborde] { (desbordes ?? []).filter(\.fueraDePagina) }
@@ -62,12 +84,13 @@ struct EstadoIndd: Codable, Hashable {
         guard error == nil else { return e }
         guard let x = secciones?.first(where: { $0.clave == clave }) else {
             e.error = "El número no tiene la sección «\(clave)» (¿falta «Llevar al número»?)"
-            e.paginas = nil; e.desbordes = nil; e.perdidos = nil; e.modificados = nil; e.marcas = nil; e.qr = nil; e.referencias = nil
+            e.paginas = nil; e.desbordes = nil; e.perdidos = nil; e.modificados = nil; e.marcas = nil; e.qr = nil; e.referencias = nil; e.videos = nil
             return e
         }
         e.paginas = x.paginas; e.primera = x.primera; e.ultima = x.ultima
         e.desbordes = x.desbordes; e.perdidos = x.perdidos; e.modificados = x.modificados; e.marcas = x.marcas; e.qr = x.qr
         e.referencias = x.referencias
+        e.videos = x.videos
         return e
     }
 }

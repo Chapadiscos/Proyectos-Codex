@@ -9,6 +9,9 @@
 // - Número de revista («Llevar al número» de Crear Publicación etiqueta cada sección de InDesign con su clave,
 //   extractLabel("seccion")): además del total, devuelve lo de cada sección en «secciones», con la clave de la
 //   sección («comunicacion»; si se repite, la segunda por orden de páginas es «comunicacion#2»).
+// - Enlaces de los vídeos: cada pie «Vídeo N.M:» de las páginas, con el hipervínculo de su grupo (pie + QR), de su QR
+//   o de su texto. Falta si no tiene, si dice «PENDIENTE» o si repite el de un vídeo anterior (el QR copiado del
+//   anterior mientras llega el enlace nuevo).
 // Argumentos (app.doScript): [archivo con una ruta por línea, archivo JSON de salida].
 
 (function (ARGS) {
@@ -120,7 +123,7 @@
             var ini = se.pageStart, ult = null;
             try { ult = d.pages[ini.documentOffset + se.length - 1]; } catch (e) {}
             r.push({ clave: et, paginas: se.length, primera: ini.name, ultima: ult ? ult.name : "",
-                     desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [] });
+                     desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [], videos: [] });
             orden.push({ i: i, offset: ini.documentOffset });
         }
         if (!hay) return null;
@@ -136,6 +139,77 @@
         return r;
     }
 
+    // Objeto de primer nivel del pliego (sube por los grupos)
+    function primerNivel(o) {
+        var t = o;
+        try {
+            while (t.parent && !(t.parent instanceof Spread) && !(t.parent instanceof MasterSpread)) {
+                if (t.parent instanceof Character || t.parent instanceof Story || t.parent instanceof Document) break;
+                t = t.parent;
+            }
+        } catch (e) {}
+        return t;
+    }
+    function numeroVideo(a, b) {
+        var x = a.split("."), y = b.split(".");
+        for (var i = 0; i < Math.max(x.length, y.length); i++) {
+            var p = parseInt(x[i] || "0", 10), q = parseInt(y[i] || "0", 10);
+            if (p != q) return p - q;
+        }
+        return 0;
+    }
+    function enlacesVideos(d, r, sec) {
+        var porObjeto = {}, textos = [];
+        var hs = d.hyperlinks;
+        for (var i = 0; i < hs.length; i++) {
+            var u = "", s = null;
+            try { var x = hs[i].destination; u = x instanceof HyperlinkURLDestination ? String(x.destinationURL) : String(x.name); } catch (e) {}
+            try { s = hs[i].source; } catch (e) { continue; }
+            try {
+                if (s instanceof HyperlinkPageItemSource) {
+                    var pi = s.sourcePageItem, top = primerNivel(pi);
+                    porObjeto[pi.id] = u;
+                    if (!porObjeto[top.id]) porObjeto[top.id] = u;
+                } else if (s instanceof HyperlinkTextSource) {
+                    var st = s.sourceText;
+                    textos.push({ c: st.parent.toSpecifier(), a: st.index, b: st.index + st.length, u: u });
+                }
+            } catch (e) {}
+        }
+        // Pies: párrafos que empiezan por «Vídeo N.M:» (en su propio marco junto al QR, o aún dentro del texto)
+        var pies = [], vistos = {}, cs = contenedores(d), RE = /(^|\r)[ \t]*V[íi]deo\s+(\d+(?:\.\d+)*)\s*[:.]/gi;
+        for (var k = 0; k < cs.length; k++) {
+            var cont = cs[k], texto, spec;
+            try { texto = String(cont.contents); spec = cont instanceof Story ? cont.toSpecifier() : cont.parent.toSpecifier(); } catch (e) { continue; }
+            RE.lastIndex = 0;
+            var m;
+            while ((m = RE.exec(texto)) !== null) {
+                var ini = m.index + m[1].length, fin = texto.indexOf("\r", ini); if (fin < 0) fin = texto.length;
+                var mq = null;
+                try { mq = cont.characters[ini].parentTextFrames[0]; } catch (e) {}
+                if (!mq || !enPagina(mq) || vistos[m[2]]) continue;
+                vistos[m[2]] = true;
+                var top = primerNivel(mq), u = porObjeto[mq.id] || porObjeto[top.id] || "";
+                for (var t = 0; t < textos.length && !u; t++) if (textos[t].c == spec && textos[t].a < fin && textos[t].b > ini) u = textos[t].u;
+                if (!u && top instanceof Group) {
+                    try { var hijos = top.allPageItems; for (var h = 0; h < hijos.length && !u; h++) u = porObjeto[hijos[h].id] || ""; } catch (e) {}
+                }
+                pies.push({ v: m[2], pagina: paginaDe(mq), url: u, obj: mq });
+            }
+        }
+        pies.sort(function (a, b) { return numeroVideo(a.v, b.v); });
+        var primero = {};
+        for (var i = 0; i < pies.length; i++) {
+            var p = pies[i], o = { video: p.v, pagina: p.pagina, url: p.url, estado: "ok" };
+            if (!p.url) o.estado = "sin_enlace";
+            else if (/pendiente/i.test(p.url)) o.estado = "pendiente";
+            else if (primero[p.url]) { o.estado = "repetido"; o.repite = primero[p.url]; }
+            else primero[p.url] = p.v;
+            r.videos.push(o);
+            var sx = sec(p.obj); if (sx) sx.videos.push(o);
+        }
+    }
+
     function leer(d, deUsuario) {
         var secs = seccionesDe(d);
         // Sección (del número) en la que está un objeto, o null
@@ -145,7 +219,7 @@
             return null;
         }
         var r = { abierto: deUsuario, sinGuardar: false, paginas: d.pages.length,
-                  primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [] };
+                  primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [], videos: [] };
         try { r.sinGuardar = deUsuario && d.modified; } catch (e) {}
         if (d.pages.length) { r.primera = d.pages[0].name; r.ultima = d.pages[d.pages.length - 1].name; }
 
@@ -259,6 +333,7 @@
                 previa = clave;
             }
         }
+        enlacesVideos(d, r, sec);
         if (secs) r.secciones = secs;
         return r;
     }

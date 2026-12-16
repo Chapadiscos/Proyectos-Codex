@@ -361,6 +361,7 @@ struct Documento: Identifiable {
             guard let d = discos[docID]?[p.id], let f = d.indd, !d.inddPlantilla else { continue }
             let c = cache[p.id]
             let cambiado = c == nil || c?.fechaArchivo != f.fecha || c?.abierto == true || d.inddAbierto || c?.error != nil
+                || c?.error == nil && c?.videos == nil
             if todos || cambiado {
                 rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta)
                 if t.documento != nil, let k = p.seccion { secciones[p.id] = k }
@@ -474,7 +475,8 @@ struct Documento: Identifiable {
         var rutas: [String: String] = [:], secciones: [String: String] = [:]
         for p in t.piezas {
             guard let d = discos[docID]?[p.id], let f = d.indd, !d.inddPlantilla, !d.inddAbierto,
-                  Date().timeIntervalSince(f.fecha) > 60, let c = cache[p.id], c.fechaArchivo != f.fecha else { continue }
+                  Date().timeIntervalSince(f.fecha) > 60, let c = cache[p.id],
+                  c.fechaArchivo != f.fecha || c.error == nil && c.videos == nil else { continue }
             rutas[p.id] = (t.carpeta as NSString).appendingPathComponent(f.ruta)
             if t.documento != nil, let k = p.seccion { secciones[p.id] = k }
         }
@@ -764,7 +766,8 @@ struct VistaTrabajo: View {
                 TableColumn("Avisos") { p in
                     CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
                                                           : almacen.disco(docID, p.id)?.videos.count ?? 0,
-                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count)
+                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count,
+                                qr: almacen.indd(docID, p.id)?.videosPendientes ?? [])
                 }
                     .width(min: 140, ideal: 280)
             }
@@ -1115,8 +1118,13 @@ struct CeldaAvisos: View {
     let avisos: [Aviso]
     var videos = 0
     var enlaces = 0
+    var qr: [VideoIndd] = []
     var body: some View {
         HStack(spacing: 8) {
+            if !qr.isEmpty {
+                Label("\(qr.count)", systemImage: "qrcode").foregroundStyle(.red)
+                    .help("Enlace de vídeo pendiente:\n" + qr.map { "Vídeo \($0.video) (pág. \($0.pagina)): \($0.motivo)" }.joined(separator: "\n"))
+            }
             if enlaces > 0 {
                 Label("\(enlaces)", systemImage: "link.badge.plus").foregroundStyle(.orange)
                     .help("\(enlaces) referencia\(enlaces == 1 ? "" : "s") a otros capítulos pendiente\(enlaces == 1 ? "" : "s") de enlazar en InDesign")
@@ -1522,7 +1530,8 @@ struct IconosIndd: View {
                 else if !x.desbordesFuera.isEmpty { Image(systemName: "text.badge.xmark").foregroundStyle(.tertiary) }
                 if (x.perdidos?.count ?? 0) + (x.modificados?.count ?? 0) > 0 { Image(systemName: "link.badge.plus").foregroundStyle(.orange) }
                 if x.totalMarcas > 0 { Image(systemName: marcasRecorridas ? "flag" : "flag.fill").foregroundStyle(marcasRecorridas ? Color.secondary : .yellow) }
-                if let q = x.qr, !q.isEmpty { Image(systemName: "qrcode").foregroundStyle(.blue) }
+                if !x.videosPendientes.isEmpty { Image(systemName: "qrcode").foregroundStyle(.red) }
+                else if let q = x.qr, !q.isEmpty { Image(systemName: "qrcode").foregroundStyle(.blue) }
                 if x.sinGuardar == true { Image(systemName: "pencil.circle").foregroundStyle(.orange) }
             }
         }
@@ -1543,6 +1552,7 @@ func resumenIndd(_ x: EstadoIndd) -> String {
     if let v = x.modificados, !v.isEmpty { l.append("Vínculos modificados: \(v.count)") }
     if x.totalMarcas > 0 { l.append("Marcas: " + (x.marcas ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")) }
     if let q = x.qr, !q.isEmpty { l.append("«código QR» en pág. " + q.joined(separator: ", ")) }
+    for v in x.videosPendientes { l.append("Vídeo \(v.video): \(v.motivo)") }
     if x.sinGuardar == true { l.append("Abierto con cambios sin guardar") }
     if let f = x.leido { l.append("Leído el \(diaMesHora(f))") }
     return l.joined(separator: "\n")
@@ -1615,6 +1625,18 @@ struct SeccionInDesign: View {
                 }
                 if let q = x.qr, !q.isEmpty {
                     Label("«código QR» en el texto: pág. " + q.joined(separator: ", "), systemImage: "qrcode").foregroundStyle(.blue)
+                }
+                if let vs = x.videos, !vs.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        let pend = vs.filter(\.pendiente)
+                        Label(pend.isEmpty ? "Enlaces de los vídeos: \(vs.count), todos puestos" : "Enlaces de vídeo pendientes: \(pend.count) de \(vs.count)",
+                              systemImage: "qrcode").foregroundStyle(pend.isEmpty ? Color.secondary : .red)
+                        ForEach(vs, id: \.video) { v in
+                            Text("Vídeo \(v.video) (pág. \(v.pagina)): \(v.motivo)")
+                                .font(.callout).foregroundStyle(v.pendiente ? Color.red : .secondary)
+                                .help(v.url.isEmpty ? "Sin hipervínculo" : v.url).textSelection(.enabled)
+                        }
+                    }
                 }
                 if x.sinGuardar == true {
                     Label("Abierto en InDesign con cambios sin guardar", systemImage: "pencil.circle").foregroundStyle(.orange)
