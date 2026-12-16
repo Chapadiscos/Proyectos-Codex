@@ -10,6 +10,11 @@ EXTENSIONES = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.psd', '.eps', '.ai', 
 # (guion bajo, cero delante y sin el número del capítulo)
 RE_ARCHIVO = re.compile(r'fig(?:ura)?[\s_]*\.?[\s_]*(\d+(?:\.\d+)*)(?![.]?\d)(?:\s*([a-z])|([a-z]{2,3}))?(?![a-z])', re.I)
 RE_NUM = re.compile(r'\d+(?:\.\d+)*')
+# Nombre que es solo el número de la figura, con capítulo: «10.1 a.jpg», «10.3.jpg», «10.11b.tif»
+# (SEG cap. 10, 2026-12-16). Sin capítulo («4.jpg») no: puede ser cualquier cosa numerada. Solo en
+# la carpeta del capítulo: en las subcarpetas suelen estar los originales con la numeración antigua
+# («FOTOS originales/16.2 a.JPG», SEG cap. 15).
+RE_ARCHIVO_NUMERO = re.compile(r'^(\d+(?:\.\d+)+)(?:[\s._-]*([a-z]))?$', re.I)
 
 
 # Firmas de los formatos de imagen, para los archivos que llegan sin extensión («Figura 1»)
@@ -31,12 +36,15 @@ def archivos_imagen(carpeta):
                   (f.lower().endswith(EXTENSIONES) or _imagen_sin_extension(os.path.join(carpeta, f))))
 
 
-def id_archivo(nombre):
+def id_archivo(nombre, solo_numero=True):
     base = os.path.splitext(nombre)[0]
     m = RE_ARCHIVO.search(base)
     if m:
         num = '.'.join(str(int(x)) for x in m.group(1).split('.'))      # «04» → «4»
         return num + (m.group(2) or m.group(3) or '').upper()
+    m = RE_ARCHIVO_NUMERO.match(base.strip()) if solo_numero else None
+    if m:
+        return '.'.join(str(int(x)) for x in m.group(1).split('.')) + (m.group(2) or '').upper()
     if 'algoritmo' in base.lower():
         return 'algoritmo'
     return None
@@ -56,7 +64,7 @@ def indice_archivos(carpeta):
     extra = {}
     for d in subs:
         for f in archivos_imagen(os.path.join(carpeta, d)):
-            k = id_archivo(f)
+            k = id_archivo(f, solo_numero=False)
             if k is not None:           # los sueltos sin número de las subcarpetas, no
                 extra.setdefault(k, []).append((d, os.path.join(d, f)))
     for k, fs in extra.items():

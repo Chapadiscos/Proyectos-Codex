@@ -416,7 +416,14 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     for k, e in enumerate(elementos):
         if e.papel != 'imagen':
             continue
-        vecinos = [x.papel for x in elementos[max(k - 1, 0):k + 2] if x is not e]
+        # Varias imágenes seguidas antes (o después) de un pie son partes de la misma figura
+        # («[IMG] [IMG] Figura 14.5: …», SEG cap. 13): se mira lo que hay al final de la serie
+        i, j = k, k
+        while i > 0 and elementos[i - 1].papel == 'imagen':
+            i -= 1
+        while j + 1 < len(elementos) and elementos[j + 1].papel == 'imagen':
+            j += 1
+        vecinos = [x.papel for x in elementos[max(i - 1, 0):j + 2] if x.papel != 'imagen']
         if 'pie_figura' in vecinos or 'etiqueta_imagen' in vecinos:
             continue
         siguiente = next((x for x in elementos[k + 1:] if x.texto.strip() and x.papel not in icml.FUERA_DEL_TEXTO), None)

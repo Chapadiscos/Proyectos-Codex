@@ -329,28 +329,36 @@ RE_NOTA_MAQUETA = re.compile(r'(?i)\bc[oó]digos?\s+QR\b|\bal\s+maquetar\b|\besp
 
 
 def _tablas_qr(elementos):
-    """Tabla de una fila con «QR» en una celda y en la otra lo que enlaza («Vídeo 13.1: …»,
-    «Anexo. Catálogo de goniolentes…»): es el sitio de un código QR. Sale de tabla: queda su texto,
-    con una duda (el código lo pone quien maqueta). Norma para todas las publicaciones."""
+    """Tabla con «QR» en una celda de cada fila y en las demás lo que enlaza («Vídeo 13.1: …»,
+    «Anexo. Catálogo de goniolentes…»): es el sitio de un código QR por fila. Puede tener
+    celdas vacías («QR | | VIDEO 14.1: …», SEG cap. 13) y varias filas (un vídeo por fila). Sale
+    de tabla: queda el texto de cada fila, con una duda (el código lo pone quien maqueta). Norma
+    para todas las publicaciones."""
     for k in range(len(elementos) - 1, -1, -1):
         e = elementos[k]
-        if e.papel != 'tabla' or not e.tabla or len(e.tabla.filas) != 1 or len(e.tabla.filas[0]) != 2:
+        if e.papel != 'tabla' or not e.tabla or not e.tabla.filas:
             continue
-        celdas = [''.join(p.texto for p in c).strip() for c in e.tabla.filas[0]]
-        qr = [i for i, t in enumerate(celdas) if re.fullmatch(r'(?i)(c[oó]digo\s+)?QR\.?', t)]
-        if len(qr) != 1:
+        filas = []
+        for fila in e.tabla.filas:
+            celdas = [''.join(p.texto for p in c).strip() for c in fila]
+            qr = [i for i, t in enumerate(celdas) if re.fullmatch(r'(?i)(c[oó]digo\s+)?QR\.?', t)]
+            resto = [i for i, t in enumerate(celdas) if t and i not in qr]
+            if len(qr) != 1 or not resto:
+                filas = None
+                break
+            filas.append(([p for i in resto for p in fila[i] if p.texto.strip()], ' '.join(celdas[i] for i in resto)))
+        if not filas:
             continue
-        parrafos = [p for p in e.tabla.filas[0][1 - qr[0]] if p.texto.strip()]
         nuevos = []
-        for p in parrafos:
-            n = Elemento('texto', limpiar_bordes(list(p.trozos))[0], origen=e.origen, procedencia=e.procedencia)
-            n.datos['nota_maqueta'] = True
-            nuevos.append(n)
-        if not nuevos:
-            continue
-        nuevos[0].dudas.append('código QR: en el Word, tabla «QR | %s…»; el código lo pone quien maqueta'
-                               % celdas[1 - qr[0]][:40])
-        nuevos[0].notas.append('tabla «QR | …» del Word: queda su texto')
+        for parrafos, texto in filas:
+            for n_p, p in enumerate(parrafos):
+                n = Elemento('texto', limpiar_bordes(list(p.trozos))[0], origen=e.origen, procedencia=e.procedencia)
+                n.datos['nota_maqueta'] = True
+                if n_p == 0:
+                    n.dudas.append('código QR: en el Word, tabla «QR | %s…»; el código lo pone quien maqueta'
+                                   % texto[:40])
+                    n.notas.append('tabla «QR | …» del Word: queda su texto')
+                nuevos.append(n)
         elementos[k:k + 1] = nuevos
 
 
@@ -2534,6 +2542,17 @@ def _negritas_con_vineta(elementos, modo):
             if fin.endswith(':') or (fin.endswith('.') and not fin.endswith('..')):
                 e.trozos = _quitar_final(e.trozos, 1)
                 e.notas.append('quitado «%s» final' % fin[-1])
+        # Sin ningún ladillo 1, las negritas cortas sin lista que van por encima de las de la
+        # lista son los apartados principales: «TÉCNICAS DE USO FRECUENTE…» y, dentro, la lista
+        # «1. BYPASS TRABECULAR…», «2. TRABECULOSTOMÍA…» (SEG cap. 13, 2026-12-16)
+        if not any(e.papel == 'ladillo1' for e in elementos):
+            primera = candidatas[0]
+            sueltas = [k for k, e in enumerate(elementos) if e.papel == 'ladillo2' and k not in candidatas
+                       and not e.datos.get('lista') and not e.datos.get('nivel_titulo')]
+            if any(k < primera for k in sueltas):
+                for k in sueltas:
+                    elementos[k].papel = 'ladillo1'
+                    elementos[k].notas.append('negrita sin lista por encima de los ladillos de la lista: ladillo 1')
         return modo
 
     seccion = None      # encabezado (viñeta en negrita) de la sección abierta
@@ -2574,15 +2593,24 @@ def _quitar_final(trozos, n):
 def _caja_ladillos(elementos):
     """Ladillos y título escritos en mayúsculas → minúsculas con inicial mayúscula;
     la caja la pone el estilo. Se respetan las siglas que el texto usa en mayúsculas."""
-    siglas, propios = set(), {}
+    siglas, propios, minusculas, marcas = set(), {}, set(), {}
     for e in elementos:
         if e.papel in ('texto', 'vineta', 'lista_num', 'texto_vineta', 'texto_ideas', 'primer_texto', 'resumen') \
                 and mayusculas(e.texto) < 0.5:      # en un párrafo todo en mayúsculas no son siglas
             siglas.update(re.findall(r'\b[A-ZÁÉÍÓÚÜÑ]{2,}\b', e.texto))
-            # Nombres propios: con mayúscula inicial en mitad de una frase («de Córdoba»).
-            for m in re.finditer(r'(?<=[\w,;)»”] )([A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)\b|(?<=-)([A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)\b', e.texto):
+            # Nombres propios: con mayúscula inicial en mitad de una frase («de Córdoba»; también
+            # una letra sola: «iStent inject W»).
+            for m in re.finditer(r'(?<=[\w,;)»”] )([A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]*)\b|(?<=-)([A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)\b', e.texto):
                 pal = m.group(1) or m.group(2)
                 propios.setdefault(pal.lower(), pal)
+            minusculas.update(re.findall(r'\b[a-záéíóúüñ]+\b', e.texto))
+            # Marcas con caja mixta, como las escribe el texto («iStent», «iTrack», «MINIject»)
+            for pal in re.findall(r'\b\w*[a-záéíóúüñ]\w*\b', e.texto):
+                if any(c.isupper() for c in pal[1:]) and not pal.isupper():
+                    marcas.setdefault(pal.lower(), pal)
+    # Solo es nombre propio si el texto nunca la escribe en minúscula: «…(Figura 13.5). La…» o
+    # «A: Con cada disparo» no hacen de «la» y «con» nombres propios (SEG cap. 13, 2026-12-16)
+    propios = {k: v for k, v in propios.items() if k not in minusculas}
 
     def frase(texto, primero):
         res = []
@@ -2590,6 +2618,8 @@ def _caja_ladillos(elementos):
             pal = m.group(0)
             if pal in siglas or pal in ('Figura', 'Figuras', 'Tabla', 'Tablas') or not pal[0].isalpha():
                 res.append(pal)
+            elif pal.lower() in marcas:
+                res.append(marcas[pal.lower()])
             elif pal.lower() in propios:
                 res.append(propios[pal.lower()])
             elif primero:
