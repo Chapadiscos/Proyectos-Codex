@@ -20,6 +20,8 @@ struct EstadoDisco: Hashable {
     var pdf: ArchivoDisco?
     var pdfVersion: String?
     var videos: [String] = []
+    /// Referencias a otros capítulos en el Word vigente
+    var referenciasWord: [ReferenciaCap] = []
     /// Fecha del vídeo pendiente más nuevo (para ver si un correo mío posterior ya mandó sus enlaces)
     var videoMasNuevo: Date?
     /// Pasos de Crear Publicación hechos: [paso: fecha]
@@ -127,6 +129,10 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
         let fa = a.fecha.timeIntervalSince1970.rounded(), fb = b.fecha.timeIntervalSince1970.rounded()
         if abs(fa - fb) > 60 { return fa < fb }
         return (versionEn(a.nombre) == nil ? 0 : 1) < (versionEn(b.nombre) == nil ? 0 : 1)
+    }
+
+    if let w = e.word, ["doc", "docx", "rtf", "odt"].contains((w.nombre as NSString).pathExtension.lowercased()) {
+        e.referenciasWord = referenciasWord((base as NSString).appendingPathComponent(w.ruta), fecha: w.fecha)
     }
 
     // InDesign

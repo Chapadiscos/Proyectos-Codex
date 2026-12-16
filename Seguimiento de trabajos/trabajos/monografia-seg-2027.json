@@ -367,13 +367,12 @@
         "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas"],
         "hilos": [20257]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" },
-        { "fecha": "2026-12-16", "texto": "Hilo «CAPÍTULO 12 - Modificaciones» pasado al cap. 11: es de Traumatismos (numeración antigua)." }
+        { "fecha": "2026-12-16", "texto": "Hilo «CAPÍTULO 12 - Modificaciones» pasado al cap. 11: es de Traumatismos (numeración antigua)." },
+        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): Reimportar con Crear Publicación." }
       ]
     },
     {

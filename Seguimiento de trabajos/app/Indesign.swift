@@ -25,6 +25,7 @@ struct SeccionIndd: Codable, Hashable {
     var modificados: [String]?
     var marcas: [String: Int]?
     var qr: [String]?
+    var referencias: [ReferenciaCap]?
 }
 
 struct EstadoIndd: Codable, Hashable {
@@ -40,6 +41,7 @@ struct EstadoIndd: Codable, Hashable {
     var modificados: [String]?
     var marcas: [String: Int]?
     var qr: [String]?
+    var referencias: [ReferenciaCap]?
     var secciones: [SeccionIndd]?
     /// Si es lo de una sección del número: su clave
     var seccion: String?
@@ -60,11 +62,12 @@ struct EstadoIndd: Codable, Hashable {
         guard error == nil else { return e }
         guard let x = secciones?.first(where: { $0.clave == clave }) else {
             e.error = "El número no tiene la sección «\(clave)» (¿falta «Llevar al número»?)"
-            e.paginas = nil; e.desbordes = nil; e.perdidos = nil; e.modificados = nil; e.marcas = nil; e.qr = nil
+            e.paginas = nil; e.desbordes = nil; e.perdidos = nil; e.modificados = nil; e.marcas = nil; e.qr = nil; e.referencias = nil
             return e
         }
         e.paginas = x.paginas; e.primera = x.primera; e.ultima = x.ultima
         e.desbordes = x.desbordes; e.perdidos = x.perdidos; e.modificados = x.modificados; e.marcas = x.marcas; e.qr = x.qr
+        e.referencias = x.referencias
         return e
     }
 }

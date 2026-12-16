@@ -696,7 +696,8 @@ struct VistaTrabajo: View {
                     .width(min: 100, ideal: 150)
                 TableColumn("Avisos") { p in
                     CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
-                                                          : almacen.disco(docID, p.id)?.videos.count ?? 0)
+                                                          : almacen.disco(docID, p.id)?.videos.count ?? 0,
+                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count)
                 }
                     .width(min: 140, ideal: 280)
             }
@@ -722,7 +723,9 @@ struct VistaTrabajo: View {
         .inspector(isPresented: $verDetalle) {
             Group {
                 if let e = elegida, let b = almacen.pieza(docID, e) {
-                    DetallePieza(pieza: b, carpetaBase: t.carpeta, periodico: periodico, disco: almacen.disco(docID, e),
+                    DetallePieza(pieza: b, carpetaBase: t.carpeta, periodico: periodico,
+                                 titulos: Dictionary(t.piezas.filter { $0.sinNumero != true }.map { ($0.numero, $0.titulo) }, uniquingKeysWith: { a, _ in a }),
+                                 disco: almacen.disco(docID, e),
                                  estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e)).id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
@@ -1044,8 +1047,13 @@ struct CeldaInDesign: View {
 struct CeldaAvisos: View {
     let avisos: [Aviso]
     var videos = 0
+    var enlaces = 0
     var body: some View {
         HStack(spacing: 8) {
+            if enlaces > 0 {
+                Label("\(enlaces)", systemImage: "link.badge.plus").foregroundStyle(.orange)
+                    .help("\(enlaces) referencia\(enlaces == 1 ? "" : "s") a otros capítulos pendiente\(enlaces == 1 ? "" : "s") de enlazar en InDesign")
+            }
             if videos > 0 {
                 Label("\(videos)", systemImage: "film").foregroundStyle(.secondary)
                     .help("\(videos) vídeo\(videos == 1 ? "" : "s") pendiente\(videos == 1 ? "" : "s") de subir")
@@ -1065,6 +1073,7 @@ struct DetallePieza: View {
     @Binding var pieza: Pieza
     let carpetaBase: String
     var periodico = false
+    var titulos: [Int: String] = [:]
     let disco: EstadoDisco?
     let estadoCorreo: EstadoCorreo?
     let indd: EstadoIndd?
@@ -1169,6 +1178,11 @@ struct DetallePieza: View {
             }
 
             if let x = indd { SeccionInDesign(x: x, actual: x.fechaArchivo == disco?.indd?.fecha) }
+
+            let refs = estadoReferencias(disco, indd)
+            if !refs.lista.isEmpty {
+                SeccionReferencias(estado: refs, titulos: titulos, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero)
+            }
 
             if let d = disco, !d.pasos.isEmpty || d.indd != nil && !d.inddPlantilla {
                 Section("Crear Publicación") {

@@ -15,6 +15,8 @@
     // Condiciones que no son dudas: «Risk word» y las de ajuste a mano del panel Viudas Huérfanas («VH · Apretado 1»…)
     function ignorar(n) { return n == "Risk word" || /^VH\s*\u00B7/.test(n); }
     var RE_QR = /c[oó]digos?\s+QR/gi;
+    // Referencias a otros capítulos: «capítulo 12», «capítulos 5 y 6», «cap. 3» (no los títulos «CAPÍTULO 3»)
+    var RE_CAP = /\b(cap[íi]tulos?|cap\.)\s+(\d+)((\s*(,|y|e|-|–|a)\s*\d+)*)/gi;
 
     function json(v) {
         if (v === null || v === undefined) return "null";
@@ -118,7 +120,7 @@
             var ini = se.pageStart, ult = null;
             try { ult = d.pages[ini.documentOffset + se.length - 1]; } catch (e) {}
             r.push({ clave: et, paginas: se.length, primera: ini.name, ultima: ult ? ult.name : "",
-                     desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [] });
+                     desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [] });
             orden.push({ i: i, offset: ini.documentOffset });
         }
         if (!hay) return null;
@@ -143,7 +145,7 @@
             return null;
         }
         var r = { abierto: deUsuario, sinGuardar: false, paginas: d.pages.length,
-                  primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [] };
+                  primera: "", ultima: "", desbordes: [], perdidos: [], modificados: [], marcas: {}, qr: [], referencias: [] };
         try { r.sinGuardar = deUsuario && d.modified; } catch (e) {}
         if (d.pages.length) { r.primera = d.pages[0].name; r.ultima = d.pages[d.pages.length - 1].name; }
 
@@ -188,6 +190,22 @@
         // Marcas (tramos seguidos de texto condicional, por condición) y «código QR»
         var hayCondiciones = false;
         for (var c = 0; c < d.conditions.length; c++) if (!ignorar(d.conditions[c].name)) hayCondiciones = true;
+        // Orígenes de hipervínculos de texto y de referencias cruzadas: [contenedor, inicio, fin]
+        var fuentes = [];
+        function anotarFuentes(col) {
+            for (var i = 0; i < col.length; i++) {
+                try { var st = col[i].sourceText; fuentes.push({ c: st.parent.toSpecifier(), a: st.index, b: st.index + st.length }); } catch (e) {}
+            }
+        }
+        anotarFuentes(d.hyperlinkTextSources);
+        try { anotarFuentes(d.crossReferenceSources); } catch (e) {}
+        // ¿Hay un origen de hipervínculo sobre [a, b) del contenedor? (historia, o celda / nota: su padre)
+        function enlazada(cont, a, b) {
+            var c;
+            try { c = cont instanceof Story ? cont.toSpecifier() : cont.parent.toSpecifier(); } catch (e) { return false; }
+            for (var i = 0; i < fuentes.length; i++) if (fuentes[i].c == c && fuentes[i].a < b && fuentes[i].b > a) return true;
+            return false;
+        }
         var cs = contenedores(d);
         for (var k = 0; k < cs.length; k++) {
             var cont = cs[k], texto;
@@ -201,6 +219,23 @@
                     r.qr.push(pg);
                     var sq = sec(mq); if (sq) sq.qr.push(pg);
                 }
+            }
+            // Referencias a capítulos: ¿tienen ya hipervínculo o referencia cruzada?
+            RE_CAP.lastIndex = 0;
+            while ((m = RE_CAP.exec(texto)) !== null) {
+                if (m[1] == m[1].toUpperCase() && m[1].length > 4) continue;   // «CAPÍTULO 3»: un título
+                var nums = (m[2] + m[3]).match(/\d+/g), pgr = "?", enl = false, mr = null;
+                try {
+                    mr = cont.characters[m.index].parentTextFrames[0];
+                    pgr = paginaDe(mr);
+                    enl = enlazada(cont, m.index, m.index + m[0].length);
+                } catch (e) {}
+                if (pgr == "mesa" || pgr.indexOf("maestra") == 0) continue;
+                var ref = { texto: m[0], capitulos: [], pagina: pgr, enlazado: enl,
+                            contexto: texto.substr(Math.max(0, m.index - 45), m[0].length + 90).replace(/[\r\n\t]+/g, " ") };
+                for (var q = 0; q < nums.length; q++) ref.capitulos.push(parseInt(nums[q], 10));
+                r.referencias.push(ref);
+                var sr = sec(mr); if (sr) sr.referencias.push(ref);
             }
             if (!hayCondiciones) continue;
             var tr = cont.textStyleRanges, n;
