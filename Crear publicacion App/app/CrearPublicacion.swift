@@ -992,6 +992,8 @@ final class Taller: ObservableObject {
             if porConfirmar[doc] == p { porConfirmar[doc] = nil }
         }
         if let datos = try? JSONEncoder().encode(recorrido) { UserDefaults.standard.set(datos, forKey: "recorrido") }
+        // Cierre terminado («Terminar» de Revisar cierre o «Finalizar capítulo»): a su sitio del libro
+        if p == .cierre && hecho && docs.count == 1 { proponerGuardar(docs[0], automatico: true) }
     }
 
     /// Documentos a los que afecta una acción: el elegido o todos los abiertos
@@ -1279,6 +1281,229 @@ final class Taller: ObservableObject {
         if faltan.isEmpty { hacer() }
         else { pregunta = Pregunta(titulo: "¿Finalizar con pasos sin hacer?", texto: "En \(textoDestino)." + faltan,
                                    boton: "Finalizar igualmente", hacer: hacer) }
+    }
+
+    // MARK: Guardar en el libro
+
+    /// Sitio definitivo de un documento maquetado: el capítulo con su número en el libro (.indb)
+    /// que hay en la carpeta del Word o por encima de ella
+    struct SitioEnLibro: Sendable {
+        var libro: URL?              // el .indb
+        var numero: Int?             // número del capítulo
+        var capitulos: [String] = [] // entradas del libro con ese número
+        var carpetaWord: URL?
+    }
+
+    /// Las rutas de los capítulos de un .indb (las guarda como «file:/Volumes/…%20….indd»)
+    nonisolated static func capitulosDelLibro(_ indb: URL) -> [String] {
+        guard let datos = try? Data(contentsOf: indb) else { return [] }
+        let texto = String(decoding: datos.map { $0 < 0x20 || $0 > 0x7E ? 0x0A : $0 }, as: UTF8.self)
+        guard let re = try? NSRegularExpression(pattern: "file:(/[!-~]+?\\.indd)") else { return [] }
+        var vistos: [String] = []
+        for m in re.matches(in: texto, range: NSRange(texto.startIndex..., in: texto)) {
+            guard let r = Range(m.range(at: 1), in: texto), let ruta = String(texto[r]).removingPercentEncoding,
+                  !vistos.contains(ruta) else { continue }
+            vistos.append(ruta)
+        }
+        return vistos
+    }
+
+    /// Número inicial de un nombre de archivo («10 SEG 2027.indd» → 10) o el primero que lleve
+    /// («Capitulo 10.indd» → 10)
+    nonisolated static func numeroEn(_ nombre: String, alPrincipio: Bool) -> Int? {
+        primerGrupo(alPrincipio ? "^\\s*(\\d+)" : "(\\d+)", nombre).flatMap { Int($0) }
+    }
+
+    nonisolated static func buscarSitio(ruta: String, nombre: String, words: [String]) -> SitioEnLibro {
+        var s = SitioEnLibro()
+        let fm = FileManager.default
+        // El número: el que el motor puso al capítulo (renumerado) o el del nombre de la galerada
+        let manifiesto = URL(fileURLWithPath: ruta).deletingLastPathComponent().appendingPathComponent("manifiesto.json")
+        var words = words
+        if let datos = try? Data(contentsOf: manifiesto),
+           let m = try? JSONSerialization.jsonObject(with: datos) as? [String: Any] {
+            if let c = m["capitulo"] as? [String: Any], let n = c["numero_documento"] as? String { s.numero = Int(n) }
+            if words.isEmpty, let w = m["words"] as? [String] { words = w }
+        }
+        if s.numero == nil { s.numero = numeroEn(nombre, alPrincipio: false) }
+        guard let word = words.first else { return s }
+        var carpeta = URL(fileURLWithPath: word).deletingLastPathComponent()
+        s.carpetaWord = carpeta
+        for _ in 0..<5 {
+            let indb = ((try? fm.contentsOfDirectory(at: carpeta, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                .filter { $0.pathExtension.lowercased() == "indb" }
+                .max { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast) ?? .distantPast <
+                       (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast) ?? .distantPast }
+            if let indb {
+                s.libro = indb
+                if let n = s.numero {
+                    s.capitulos = capitulosDelLibro(indb).filter { numeroEn(URL(fileURLWithPath: $0).lastPathComponent, alPrincipio: true) == n }
+                }
+                break
+            }
+            let arriba = carpeta.deletingLastPathComponent()
+            if arriba.path == carpeta.path || arriba.path == "/Volumes" { break }
+            carpeta = arriba
+        }
+        return s
+    }
+
+    /// Botón «Guardar en el libro…» de Cierre
+    func guardarEnLibro() {
+        guard let a = argsDocumento(admiteTodos: false) else { return }
+        proponerGuardar(a[1], automatico: false)
+    }
+
+    /// Propone guardar el documento en su sitio del libro. Automático = tras terminar el cierre:
+    /// entonces calla si no hay libro o si ya está en su sitio.
+    func proponerGuardar(_ doc: String, automatico: Bool) {
+        if tieneNumero {
+            if !automatico { aviso = Aviso(titulo: "Esta publicación va por números", texto: "Sus secciones se llevan al número con «Llevar al número…».") }
+            return
+        }
+        guard let ruta = documentos.first(where: { $0.nombre == doc })?.ruta, !ruta.isEmpty else {
+            if !automatico { aviso = Aviso(titulo: "Documento sin guardar", texto: "«\(doc)» no está guardado en ningún sitio todavía.") }
+            return
+        }
+        let words = importaciones[doc]?.words ?? []
+        Task {
+            let s = await Task.detached { Taller.buscarSitio(ruta: ruta, nombre: doc, words: words) }.value
+            if s.capitulos.contains(ruta) {
+                if !automatico { aviso = Aviso(titulo: "Ya está en su sitio", texto: "«\(doc)» ya es el capítulo \(s.numero.map(String.init) ?? "") del libro «\(s.libro?.lastPathComponent ?? "")».") }
+                return
+            }
+            if automatico && s.libro == nil { return }
+            if s.capitulos.count == 1 {
+                let destino = s.capitulos[0]
+                let url = URL(fileURLWithPath: destino)
+                var texto = "Se guarda como «\(url.lastPathComponent)» en\n\(url.deletingLastPathComponent().path)\n"
+                if let atr = try? FileManager.default.attributesOfItem(atPath: destino) {
+                    let fecha = (atr[.modificationDate] as? Date).map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? "?"
+                    let tam = ByteCountFormatter.string(fromByteCount: (atr[.size] as? Int64) ?? 0, countStyle: .file)
+                    texto += "\nSustituye al que hay ahora (guardado el \(fecha), \(tam)): antes se deja una copia en la Papelera."
+                } else {
+                    texto += "\nEl libro lo tiene, pero el archivo no existe todavía."
+                }
+                texto += "\n\nEl libro «\(s.libro!.lastPathComponent)» lo reconoce sin añadir nada. El documento sigue abierto, ya con su nombre nuevo; lo que hay en «\(URL(fileURLWithPath: ruta).deletingLastPathComponent().lastPathComponent)» no se toca."
+                pregunta = Pregunta(titulo: "¿Guardar «\(doc)» en el libro?", texto: texto, boton: "Guardar en el libro") { [weak self] in
+                    self?.guardar(doc, en: destino)
+                }
+            } else {
+                let motivo = s.libro == nil ? "No encuentro un libro de InDesign (.indb) en la carpeta del Word ni por encima."
+                    : s.capitulos.isEmpty ? "El libro «\(s.libro!.lastPathComponent)» no tiene ningún capítulo \(s.numero.map(String.init) ?? "con número")."
+                    : "El libro «\(s.libro!.lastPathComponent)» tiene \(s.capitulos.count) capítulos con el número \(s.numero!)."
+                let elegir = { [weak self] in
+                    let panel = NSSavePanel()
+                    panel.title = "¿Dónde se guarda «\(doc)»?"
+                    panel.allowedContentTypes = [UTType(filenameExtension: "indd") ?? .data]
+                    panel.directoryURL = s.capitulos.first.map { URL(fileURLWithPath: $0).deletingLastPathComponent() } ?? s.libro?.deletingLastPathComponent() ?? s.carpetaWord
+                    panel.nameFieldStringValue = s.capitulos.first.map { URL(fileURLWithPath: $0).lastPathComponent } ?? doc
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    self?.guardar(doc, en: url.path)
+                }
+                if automatico { pregunta = Pregunta(titulo: "¿Guardar «\(doc)» en su sitio?", texto: motivo, boton: "Elegir dónde…", hacer: elegir) }
+                else { elegir() }
+            }
+        }
+    }
+
+    /// Guarda (Guardar como) el documento en `destino`; si allí había otro, antes deja una copia en
+    /// la Papelera. Los pasos, avisos e informes del documento pasan a su nombre nuevo.
+    func guardar(_ doc: String, en destino: String) {
+        guard enCurso == nil else {
+            aviso = Aviso(titulo: "Hay un paso en marcha", texto: "Espera a que termine «\(ejecucionEnCurso?.titulo ?? "")».")
+            return
+        }
+        let fm = FileManager.default
+        let url = URL(fileURLWithPath: destino)
+        let base = url.deletingPathExtension().lastPathComponent
+        // Abierto en otro Mac: InDesign deja «~nombre~xxxx.idlk» al lado
+        let bloqueo = ((try? fm.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)) ?? [])
+            .first { $0.hasSuffix(".idlk") && $0.hasPrefix("~") && base.lowercased().hasPrefix(String($0.dropFirst().prefix { $0 != "~" }).lowercased()) }
+        if documentos.contains(where: { $0.ruta == destino && $0.nombre != doc }) {
+            aviso = Aviso(titulo: "Está abierto", texto: "«\(url.lastPathComponent)» está abierto en InDesign: ciérralo antes de sustituirlo.")
+            return
+        }
+        if let bloqueo {
+            aviso = Aviso(titulo: "Está abierto en otro sitio", texto: "«\(url.lastPathComponent)» tiene un bloqueo («\(bloqueo)»): parece abierto en otro ordenador. Ciérralo allí antes de sustituirlo.")
+            return
+        }
+        var e = Ejecucion(seccion: .cierre, titulo: "Guardar «\(doc)» en el libro", accion: "Guardado en el libro", documento: doc)
+        e.texto = "Destino: \(destino)\n"
+        ejecuciones.append(e)
+        vista = e.id
+        let id = e.id
+        func escribir(_ t: String) {
+            if let i = ejecuciones.firstIndex(where: { $0.id == id }) { ejecuciones[i].texto += t }
+        }
+        func fin(_ ok: Bool, _ t: String) {
+            escribir(t)
+            guard let i = ejecuciones.firstIndex(where: { $0.id == id }) else { return }
+            ejecuciones[i].fin = Date()
+            ejecuciones[i].ok = ok
+        }
+        if fm.fileExists(atPath: destino) {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd HH.mm"
+            let copia = fm.temporaryDirectory.appendingPathComponent("\(base) (sustituido \(f.string(from: Date()))).indd")
+            do {
+                try? fm.removeItem(at: copia)
+                try fm.copyItem(at: url, to: copia)
+                try fm.trashItem(at: copia, resultingItemURL: nil)
+                escribir("Copia del anterior en la Papelera: «\(copia.lastPathComponent)»\n")
+            } catch {
+                fin(false, "No he podido dejar la copia del anterior en la Papelera, así que no lo sustituyo: \(error.localizedDescription)")
+                return
+            }
+        }
+        let jsx = proyecto.appendingPathComponent("jsx/guardar_en_libro.jsx").path
+        let guion = """
+        with timeout of 600 seconds
+        tell application id "com.adobe.InDesign" to do script (POSIX file \(cadenaAS(jsx))) language javascript with arguments {\(cadenaAS(doc)), \(cadenaAS(destino))}
+        end timeout
+        """
+        Task {
+            let r = await osascript(guion, espera: 600)
+            let campos = r.texto.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "\t")
+            guard r.ok, campos.count >= 3, campos[0] == "ok" else {
+                fin(false, r.texto.replacingOccurrences(of: "ERROR: ", with: "").isEmpty ? "InDesign no responde." : r.texto.replacingOccurrences(of: "ERROR: ", with: ""))
+                return
+            }
+            let nuevo = campos[1]
+            renombrarRegistros(doc, a: nuevo)
+            anotar(nuevo, .cierre, "Guardado en el libro", true)
+            fin(true, "Guardado como «\(nuevo)»; sigue abierto en InDesign con ese nombre.\n" +
+                (campos[2].isEmpty ? "Aviso: ningún libro abierto en InDesign lo tiene: si va en un libro, añádelo allí."
+                                   : "Está en el libro «\(campos[2])».") +
+                (doc == nuevo ? "" : "\nLos pasos y avisos de «\(doc)» pasan a «\(nuevo)»."))
+            if case .documento(let n) = self.destino, n == doc { self.destino = .documento(nuevo) }
+            leyendo = false
+            actualizarDocumentos()
+        }
+    }
+
+    /// Lo que la app y el motor llevan por nombre de documento pasa al nombre nuevo
+    func renombrarRegistros(_ viejo: String, a nuevo: String) {
+        guard viejo != nuevo else { return }
+        if let r = recorrido.removeValue(forKey: viejo) { recorrido[nuevo] = r }
+        if let p = porConfirmar.removeValue(forKey: viejo) { porConfirmar[nuevo] = p }
+        if let e = estados.removeValue(forKey: viejo) { estados[nuevo] = e }
+        if let a = avisosGuardados.removeValue(forKey: viejo) { avisosGuardados[nuevo] = a }
+        if let i = importaciones.removeValue(forKey: viejo) { importaciones[nuevo] = i }
+        let d = UserDefaults.standard
+        if let x = try? JSONEncoder().encode(recorrido) { d.set(x, forKey: "recorrido") }
+        if let x = try? JSONEncoder().encode(estados) { d.set(x, forKey: "estados") }
+        if let x = try? JSONEncoder().encode(avisosGuardados) { d.set(x, forKey: "avisos") }
+        if let x = try? JSONEncoder().encode(importaciones) { d.set(x, forKey: "importaciones") }
+        // Motivos de las marcas y dudas (Recorrer marcas, Revisar dudas): informes/<documento>-….json
+        let informes = motor.appendingPathComponent("informes")
+        let sin = { (n: String) in n.hasSuffix(".indd") ? String(n.dropLast(5)) : n }
+        for sufijo in ["-marcas.json", "-dudas.json"] {
+            let de = informes.appendingPathComponent(sin(viejo) + sufijo), a = informes.appendingPathComponent(sin(nuevo) + sufijo)
+            guard FileManager.default.fileExists(atPath: de.path) else { continue }
+            try? FileManager.default.removeItem(at: a)
+            try? FileManager.default.copyItem(at: de, to: a)
+        }
     }
 }
 
@@ -1833,6 +2058,12 @@ struct TarjetaSeccion: View {
                        color: color, principal: true, hecho: taller.hecho(.cierre, taller.nombreDestino),
                        avisos: taller.numeroAvisos(taller.nombreDestino, Taller.accionesCierre),
                        verAvisos: { taller.verAvisos(taller.nombreDestino, Taller.accionesCierre, "Avisos del cierre") }) { taller.cierre(aplicar: true) }
+                if !taller.tieneNumero {
+                    Accion(icono: "books.vertical", titulo: "Guardar en el libro…",
+                           detalle: "Lo guarda con su nombre en la carpeta del libro, en lugar del capítulo con su número (el anterior, a la Papelera)",
+                           color: color, enInDesign: true,
+                           hecho: taller.nombreDestino.map { taller.estados[$0]?[Seccion.cierre.rawValue]?.accion == "Guardado en el libro" } ?? false) { taller.guardarEnLibro() }
+                }
                 if taller.tieneNumero {
                     Accion(icono: "arrow.right.doc.on.clipboard", titulo: "Llevar al número…",
                            detalle: "Cambia las páginas de esta sección en el .indd del número por las de este documento (y prepara su foliación)",
