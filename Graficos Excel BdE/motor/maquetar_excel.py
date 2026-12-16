@@ -4819,11 +4819,6 @@ def paso2(trabajo, pid=None, filas_tarta=FILAS_TARTA_CON_LEYENDA, ajustar=True):
                 if con_leyenda:
                     xml = leyenda_a_horizontal(xml)
                 anchas = None if motivo and not con_leyenda else muestras_anchas(xml)
-                if anchas and niveles_filtrados(xml):
-                    anchas = None
-                    detalle.append(f"Aviso: panel {n}: sin muestras anchas en la leyenda: las categorías van en dos "
-                                   "niveles con filas quitadas por el filtro del gráfico, y con una serie más Excel "
-                                   "pierde el nivel de abajo")
                 if anchas:
                     xml = anchas
                     detalle.append(f"Panel {n}: muestras de la leyenda anchas, como las de las líneas, para que se "
@@ -8197,9 +8192,9 @@ def muestra_del_autor(xml):
 
 def niveles_filtrados(xml):
     """¿Categorías en varios niveles sacadas de un rango con filas quitadas por el filtro del gráfico (c15:fullRef)?
-    Con cualquier serie de más (la de las muestras anchas), Excel deja de enseñar el nivel de abajo: G_DO2624_01
-    panel b perdía «PYMEs» y «Grandes empresas» (probado en Excel: ni con sus categorías, ni en ejes aparte, ni con
-    la caché escrita)."""
+    Con una serie de más sin esos rangos (la de las muestras anchas), Excel deja de enseñar el nivel de fuera:
+    G_DO2624_01 panel b perdía «PYMEs» y «Grandes empresas» (ni con solo sus categorías, ni en ejes aparte, ni con
+    la caché escrita; sí con las categorías y los valores de una barra, y cada punto sin línea)."""
     return any("<c:multiLvlStrRef>" in c and "c15:fullRef" in c for c in re.findall(r'<c:cat>.*?</c:cat>', xml, re.S))
 
 
@@ -8228,6 +8223,21 @@ def muestras_anchas(xml):
              f'<c:spPr>{LINEA_MUESTRA}</c:spPr><c:marker><c:symbol val="none"/></c:marker>'
              '<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="1"/></c:numLit></c:val>'
              '<c:smooth val="0"/></c:ser>')
+    if niveles_filtrados(xml):
+        # Categorías en dos niveles filtradas por el gráfico: con una serie sin esos rangos (o sin datos) Excel
+        # pierde el nivel de fuera (G_DO2624_01 panel b). La muestra lleva los de la primera barra (categorías y
+        # valores, con su rango completo) y cada punto sin línea: no se dibuja, y la muestra de la leyenda, que va
+        # con el formato de la serie, sale ancha (probado en Excel; transparente, las muestras salían cuadradas)
+        primera = re.search(r'<c:ser>.*?</c:ser>', barras.group(0), re.S).group(0)
+        cat = re.search(r'<c:cat>.*?</c:cat>', primera, re.S)
+        val = re.search(r'<c:val>.*?</c:val>', primera, re.S)
+        cuenta = re.search(r'<c:ptCount val="(\d+)"', val.group(0)) if val else None
+        if not cat or not val or not cuenta:
+            return None
+        sin_linea = "".join(f'<c:dPt><c:idx val="{i}"/><c:marker><c:symbol val="none"/></c:marker><c:bubble3D val="0"/>'
+                            '<c:spPr><a:ln w="28575" cap="flat"><a:noFill/></a:ln></c:spPr></c:dPt>'
+                            for i in range(int(cuenta.group(1))))
+        serie = re.sub(r'<c:val>.*?</c:val>', lambda m: sin_linea + cat.group(0) + val.group(0), serie, flags=re.S)
     antes = orden_leyenda(xml)
     # Con barras horizontales las líneas no comparten ejes: van a unos ejes secundarios borrados (los que ya
     # haya: Excel solo admite dos juegos)
