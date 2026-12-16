@@ -1462,7 +1462,7 @@ final class Taller: ObservableObject {
     /// trabajo y la carpeta de pasos con todas las versiones). Antes: que no haya cambios sin guardar en Excel
     /// y confirmación.
     func terminar() {
-        guard let trabajo, enCurso == nil else { return }
+        guard let trabajo, enCurso == nil, avisosSinRevisar == 0 else { return }
         Task {
             await self.reponerReticula(trabajo)
             let estado = await osascript(Taller.guionGuardado, [trabajo.path, Taller.copiaB(trabajo).path], espera: 10)
@@ -1522,6 +1522,11 @@ final class Taller: ObservableObject {
     }
     var avisosRevisados: [(paso: String, linea: String)] {
         todosLosAvisos.filter { avisosOK.contains($0.linea) }
+    }
+    /// Avisos en rojo sin marcar como revisados (versiones y comparación): mientras haya, no se guarda el EXCEL
+    /// (petición del usuario, 2026-12-16)
+    var avisosSinRevisar: Int {
+        avisosPendientes.count + comparacion.filter { $0.hasPrefix("Aviso") && !avisosOK.contains($0) }.count
     }
     var todosLosAvisos: [(paso: String, linea: String)] {
         pasos.filter { $0.n >= 1 && $0.n <= actual }.flatMap { p in
@@ -3286,37 +3291,19 @@ struct TarjetaTerminar: View {
                            : "Guarda «\(taller.nombreTerminado)» junto al original y borra las copias de trabajo y la carpeta de versiones",
                        color: color, principal: true) { taller.terminar() }
             }
-            .disabled(taller.trabajo == nil || taller.pasos.isEmpty || taller.enCurso != nil)
+            .disabled(taller.trabajo == nil || taller.pasos.isEmpty || taller.enCurso != nil || taller.avisosSinRevisar > 0)
+            if taller.trabajo != nil, taller.avisosSinRevisar > 0 {
+                Label("Quedan \(taller.avisosSinRevisar) aviso\(taller.avisosSinRevisar == 1 ? "" : "s") sin revisar: márcalos (casilla) para poder guardar",
+                      systemImage: "lock.fill")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !taller.comparacion.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     Rotulo("Comparación con el original (versión \(taller.actual), lo guardado)")
-                    ForEach(taller.comparacion, id: \.self) { entera in
-                        // Con marca (diana), al pulsar la línea Excel selecciona las celdas, el gráfico o el texto
-                        // del que habla (petición del usuario, 2026-11-25)
-                        let (linea, marca) = partirMarca(entera)
-                        let aviso = linea.hasPrefix("Aviso")
-                        let cambio = linea.hasPrefix("Cambio")
-                        let fila = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: aviso ? "exclamationmark.triangle.fill" : cambio ? "arrow.left.arrow.right" : "circle.fill")
-                                .font(.system(size: aviso || cambio ? 10 : 4))
-                                .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
-                            Text(conResaltes(linea)).font(.system(size: 11.5, weight: aviso ? .bold : .regular))
-                                .foregroundStyle(aviso ? Color.red : Color.primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if marca != nil {
-                                Image(systemName: "scope").font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(aviso ? Color.red : cambio ? Color.orange : color)
-                            }
-                        }
-                        if let marca {
-                            Button { taller.verEnExcel(marca) } label: { fila.contentShape(Rectangle()) }
-                                .buttonStyle(.plain)
-                                .help("Seleccionar en Excel \(descripcionMarca(marca))")
-                        } else {
-                            fila.textSelection(.enabled)
-                        }
-                    }
+                    // Con marca (diana), al pulsar la línea Excel selecciona las celdas, el gráfico o el texto del que
+                    // habla (petición del usuario, 2026-11-25); los avisos, con su casilla de revisado
+                    ForEach(taller.comparacion, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: color) }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
