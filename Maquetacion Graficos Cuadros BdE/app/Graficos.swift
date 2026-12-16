@@ -191,8 +191,22 @@ struct FilaDetalle: View {
     var color: Color = .accentColor
     var body: some View {
         let (sinRetoque, retoque) = partirRetoque(entera)
+        let esAviso = entera.hasPrefix("Aviso")
+        let ok = esAviso && taller.avisosOK.contains(entera)
         VStack(alignment: .leading, spacing: 3) {
-            filaConMarca(sinRetoque)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if esAviso {
+                    Button { taller.marcarAviso(entera, !ok) } label: {
+                        Image(systemName: ok ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 13)).foregroundStyle(ok ? Color.green : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(ok ? "Volver a dejarlo pendiente" : "Revisado: OK, deja de contar")
+                }
+                filaConMarca(sinRetoque)
+                    .opacity(ok ? 0.45 : 1)
+                    .strikethrough(ok)
+            }
             if let retoque, let panel = Int(retoque[0]) {
                 // Aviso que se arregla con el formulario de retoques: el botón lo aplica (deja una versión nueva;
                 // petición del usuario, 2026-12-04)
@@ -532,7 +546,17 @@ final class Taller: ObservableObject {
     @Published var carpetaDrive: String? = ajustes.string(forKey: "drive") {
         didSet { ajustes.set(carpetaDrive, forKey: "drive") }
     }
-    @Published var trabajo: URL?
+    @Published var trabajo: URL? {
+        didSet { if trabajo != oldValue { avisosOK = Set(ajustes.stringArray(forKey: claveAvisosOK) ?? []) } }
+    }
+    /// Avisos dados por revisados (OK) en esta maquetación: dejan de contar (petición del usuario, 2026-12-16,
+    /// como en «Crear publicacion App»). Por su texto, así siguen marcados aunque el paso se repita.
+    @Published var avisosOK: Set<String> = []
+    var claveAvisosOK: String { "avisosOK." + (trabajo?.deletingPathExtension().lastPathComponent ?? "") + "|" + (trabajo?.deletingLastPathComponent().path ?? "") }
+    func marcarAviso(_ linea: String, _ ok: Bool) {
+        if ok { avisosOK.insert(linea) } else { avisosOK.remove(linea) }
+        ajustes.set(Array(avisosOK), forKey: claveAvisosOK)
+    }
     /// La hoja del gráfico que usa el motor (no siempre la primera con gráficos: en un libro con «GRÁFICO 1»,
     /// «GRÁFICO 2»… la del número del archivo; RecIng_IA2025_3.6_G1 empieza por «GRÁFICO 2»)
     var hojaGrafico = ""
@@ -1489,11 +1513,17 @@ final class Taller: ObservableObject {
 
     /// Avisos del paso con ese título en las versiones hasta la elegida (la última vez que se hizo)
     func avisos(de titulo: String) -> [String] {
-        (pasos.last { $0.titulo == titulo && $0.n <= actual }?.detalle ?? []).filter { $0.hasPrefix("Aviso") }
+        (pasos.last { $0.titulo == titulo && $0.n <= actual }?.detalle ?? []).filter { $0.hasPrefix("Aviso") && !avisosOK.contains($0) }
     }
 
     /// Todos los avisos de las versiones hasta la elegida, con su paso: lo que queda por revisar
     var avisosPendientes: [(paso: String, linea: String)] {
+        todosLosAvisos.filter { !avisosOK.contains($0.linea) }
+    }
+    var avisosRevisados: [(paso: String, linea: String)] {
+        todosLosAvisos.filter { avisosOK.contains($0.linea) }
+    }
+    var todosLosAvisos: [(paso: String, linea: String)] {
         pasos.filter { $0.n >= 1 && $0.n <= actual }.flatMap { p in
             p.detalle.filter { $0.hasPrefix("Aviso") }.map { (paso: "\(p.n). \(p.titulo)", linea: $0) }
         }
@@ -1683,7 +1713,9 @@ final class Taller: ObservableObject {
         let ventana = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
         guard let pantalla = ventana?.screen ?? NSScreen.main, let principal = NSScreen.screens.first else { return [] }
         let zona = pantalla.visibleFrame
-        let anchoApp = min(max(980, zona.width * 0.42), zona.width - 640)
+        // Más ancha que en «Gráficos Excel BdE» (Excel, lo mismo más estrecho): con la barra lateral de Illustrator
+        // y Drive (petición del usuario, 2026-12-16)
+        let anchoApp = min(max(1100, zona.width * 0.48), zona.width - 600)
         let marco = NSRect(x: zona.minX, y: zona.minY, width: anchoApp, height: zona.height)
         // Solo si cambia el tamaño: el desplazamiento del Organizador visual se respeta (si no, se recolocaría siempre)
         if let ventana, abs(ventana.frame.width - marco.width) > 1 || abs(ventana.frame.height - marco.height) > 1 {
@@ -2222,10 +2254,6 @@ struct Ventana: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 14)
-                        // Maquetacion Excels BdE: del «_EXCEL» al .ai y a Google Drive
-                        TarjetaIllustrator(taller: taller)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 18)
                     }
                 }
                 Divider()
@@ -2409,6 +2437,10 @@ struct BarraLateral: View {
                 }
             }
 
+            // Maquetacion Excels BdE: del «_EXCEL» al .ai y a Google Drive, siempre a la vista (abajo del todo
+            // quedaba escondido; petición del usuario, 2026-12-16)
+            BloqueIllustrator(taller: taller)
+
             Spacer(minLength: 0)
 
             Button {
@@ -2475,23 +2507,39 @@ struct Cabecera: View {
             }
             Spacer()
             let pendientes = taller.avisosPendientes
-            if !pendientes.isEmpty {
-                // Total de avisos de esta maquetación (versiones hasta la elegida); al pulsar, la lista con sus dianas
+            let revisados = taller.avisosRevisados
+            if !pendientes.isEmpty || !revisados.isEmpty {
+                // Total de avisos que quedan por revisar en esta maquetación; al pulsar, la lista con sus dianas y
+                // casillas para darlos por revisados (OK)
                 Button { verAvisos.toggle() } label: {
-                    Label("\(pendientes.count) aviso\(pendientes.count == 1 ? "" : "s") en esta maquetación", systemImage: "exclamationmark.triangle.fill")
+                    Label(pendientes.isEmpty ? "Avisos revisados (\(revisados.count))"
+                          : "\(pendientes.count) aviso\(pendientes.count == 1 ? "" : "s") en esta maquetación",
+                          systemImage: pendientes.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(Color.red))
+                        .background(Capsule().fill(pendientes.isEmpty ? Color.green : Color.red))
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $verAvisos, arrowEdge: .bottom) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Avisos de esta maquetación").font(.system(size: 13, weight: .bold))
+                            Text("Marca la casilla de los que ya has revisado: dejan de contar.")
+                                .font(.system(size: 10.5)).foregroundStyle(.secondary)
                             ForEach(Array(pendientes.enumerated()), id: \.offset) { _, a in
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(a.paso).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
                                     FilaDetalle(taller: taller, entera: a.linea, color: .red)
+                                }
+                            }
+                            if !revisados.isEmpty {
+                                Divider()
+                                Text("Revisados (\(revisados.count))").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.green)
+                                ForEach(Array(revisados.enumerated()), id: \.offset) { _, a in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(a.paso).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
+                                        FilaDetalle(taller: taller, entera: a.linea, color: .red)
+                                    }
                                 }
                             }
                         }
@@ -3805,7 +3853,7 @@ extension Taller {
         guard let excel = terminado else { return }
         let ai = rutaAI(excel)
         let hacer = {
-            self.tarea("Generar .ai") { id in
+            self.tarea("Generar Illustrator") { id in
                 let fm = FileManager.default
                 let fichas = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent("Maquetacion Excels BdE/fichas")
@@ -3842,10 +3890,11 @@ extension Taller {
                 self.anotar(id, "Dibujando en Illustrator con «\(plantilla.lastPathComponent)»…")
                 let d = await osascript("""
                 on run argv
+                    set guion to POSIX file (item 1 of argv)
                     with timeout of 900 seconds
                         tell application "Adobe Illustrator"
                             activate
-                            return do javascript file (POSIX file (item 1 of argv))
+                            return do javascript file guion
                         end tell
                     end timeout
                 end run
@@ -3948,6 +3997,51 @@ extension Taller {
     }
 }
 
+struct BloqueIllustrator: View {
+    @ObservedObject var taller: Taller
+    let color = Color(red: 0.95, green: 0.45, blue: 0.10)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Rotulo("Illustrator y Google Drive")
+                Spacer()
+                Menu {
+                    Button("Elegir EXCEL terminado…") { taller.elegirTerminado() }
+                    Button("Cambiar la carpeta «BdE» de Google Drive…") { taller.elegirCarpetaDrive() }
+                    if let ai = taller.terminado.map({ taller.rutaAI($0) }), FileManager.default.fileExists(atPath: ai.path) {
+                        Divider()
+                        Button("Mostrar el .ai en el Finder") { NSWorkspace.shared.activateFileViewerSelecting([ai]) }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "doc.richtext").foregroundStyle(color)
+                Text(taller.terminado?.lastPathComponent ?? "Guarda como EXCEL o elige uno terminado")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(taller.terminado == nil ? .secondary : .primary)
+                    .lineLimit(2).truncationMode(.middle)
+            }
+            Button { taller.generarAI() } label: {
+                Label("Generar Illustrator", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(color)
+            .disabled(taller.terminado == nil || taller.enCurso != nil)
+            .help(taller.terminado.map { "«\(taller.rutaAI($0).lastPathComponent)» junto al original, dibujado desde la ficha sobre la plantilla; se queda abierto en Illustrator" } ?? "")
+            Button { taller.subirADrive() } label: {
+                Label("Subir a Google Drive", systemImage: "icloud.and.arrow.up").frame(maxWidth: .infinity)
+            }
+            .disabled(taller.terminado == nil || taller.enCurso != nil)
+            .help(taller.carpetaDrive.map { "A «\(URL(fileURLWithPath: $0).lastPathComponent)/\(taller.publicacionActual?.nombre ?? "…")»: el EXCEL y el .ai" } ?? "Elige antes la carpeta «BdE» de Google Drive")
+            Text(taller.carpetaDrive.map { "Drive: " + URL(fileURLWithPath: $0).lastPathComponent + "/" + (taller.publicacionActual?.nombre ?? "") } ?? "Sin carpeta «BdE» de Google Drive")
+                .font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+        }
+        .controlSize(.regular)
+    }
+}
+
 struct TarjetaIllustrator: View {
     @ObservedObject var taller: Taller
     let color = Color(red: 0.95, green: 0.45, blue: 0.10)
@@ -3967,7 +4061,7 @@ struct TarjetaIllustrator: View {
                     Button("Elegir EXCEL terminado…") { taller.elegirTerminado() }.controlSize(.small)
                 }
                 HStack(alignment: .top, spacing: 14) {
-                    Accion(icono: "wand.and.stars", titulo: "Generar .ai",
+                    Accion(icono: "wand.and.stars", titulo: "Generar Illustrator",
                            detalle: taller.terminado.map { "«\(taller.rutaAI($0).lastPathComponent)» junto al original; se queda abierto en Illustrator" }
                                ?? "El .ai con el nombre del original, junto a él",
                            color: color, principal: true) { taller.generarAI() }
