@@ -296,6 +296,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     _fig_abreviada(elementos)
     _citas_en_mayusculas(elementos)
     _citas_entre_parentesis(elementos)
+    _video_con_tilde(elementos)
     _ortotipografia_autor(elementos, sustituciones or {})
     _pies_sin_rotulo(elementos)
     _pies_continuados(elementos)
@@ -2023,6 +2024,86 @@ def _citas_entre_parentesis(elementos):
         primero.datos.setdefault('avisos', []).append(
             'llamadas entre paréntesis con mayúscula: %s'
             % ', '.join('%s%s' % (k, ' (×%d)' % n if n > 1 else '') for k, n in cuenta.items()))
+
+
+# Papeles que no van en español o no se tocan: bibliografía, resumen en inglés, imágenes, tablas
+NO_ESPANOL = ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla', 'abstract', 'titulo_ing',
+              'palabras_clave_en')
+
+
+def _video_con_tilde(elementos):
+    """«video» → «vídeo» (y «Video», «videos»): los textos son en español (usuario, 2026-12-16,
+    SEG cap. 13). No «videoartículo» ni lo que va en inglés. Para todas, con aviso."""
+    n, primero = 0, None
+    for e in elementos:
+        if e.papel in NO_ESPANOL or not e.trozos:
+            continue
+        cambios = [(m.start(), m.end(), m.group(1) + 'ídeo' + m.group(2))
+                   for m in re.finditer(r'\b([Vv])ideo(s?)\b', e.texto)]
+        if cambios:
+            e.trozos = _sustituir(e.trozos, cambios)
+            e.notas.append('«video» → «vídeo»')
+            n += len(cambios)
+            primero = primero or e
+    if primero:
+        primero.datos.setdefault('avisos', []).append('«video» → «vídeo» (texto en español): %d' % n)
+
+
+RE_CITA_CAPITULO = re.compile(r'(?i)\bcap[íi]tulos?\s+(\d+)')
+RE_CITA_VIDEO = re.compile(r'(?i)\bv[ií]deos?\s+(\d+(?:\.\d+)?)')
+RE_PIE_VIDEO_TEXTO = re.compile(r'(?i)^\s*v[ií]deo\s+(\d+(?:\.\d+)?)\s*[:.]\s*(.*)')
+
+
+def dudas_de_referencias(elementos, viejo=None, nuevo=None):
+    """Dudas para quien maqueta (usuario, 2026-12-16, SEG caps. 10 y 13); devuelve los avisos.
+    - Si el Word venía con la numeración antigua de capítulos (viejo ≠ nuevo), cada «capítulo N»
+      del texto: puede remitir a la numeración antigua.
+    - Una cita «vídeo N» en un apartado (entre ladillos) distinto del de su QR («Vídeo N: …», de una
+      tabla «QR | …» del Word, que el autor pone en el apartado del vídeo): ha citado el vídeo
+      equivocado. Los pies de vídeo no cuentan: pueden ir en otro sitio (Acta)."""
+    avisos = []
+    if viejo and nuevo and viejo != nuevo:
+        n = 0
+        for e in elementos:
+            if e.papel in NO_ESPANOL or e.papel in ('capitulo', 'titulo'):
+                continue
+            citas = ['«%s»' % m.group(0) for m in RE_CITA_CAPITULO.finditer(e.texto)]
+            if citas:
+                e.dudas.append('%s: el Word estaba numerado como capítulo %s (ahora %s); comprueba que remite '
+                               'al capítulo correcto del libro' % (', '.join(citas), viejo, nuevo))
+                n += len(citas)
+        if n:
+            avisos.append('citas a otros capítulos marcadas como duda (el Word tenía la numeración antigua): %d' % n)
+    # Apartado de cada párrafo y los vídeos que tienen su QR en cada uno
+    apartado, titulos, pies = 0, {0: '(principio)'}, {}
+    donde = []
+    for e in elementos:
+        if e.papel in ('ladillo1', 'ladillo2', 'ladillo3'):
+            apartado += 1
+            titulos[apartado] = e.texto.strip()
+        donde.append(apartado)
+        m = RE_PIE_VIDEO_TEXTO.match(e.texto) if e.datos.get('nota_maqueta') else None
+        if m:
+            t = m.group(2).strip()
+            if len(t) > 60:
+                t = t[:60].rsplit(' ', 1)[0].rstrip(' ,.;:') + '…'
+            pies.setdefault(m.group(1), (apartado, t, e))
+    malas = 0
+    for e, ap in zip(elementos, donde):
+        if e.papel in NO_ESPANOL:
+            continue
+        for m in RE_CITA_VIDEO.finditer(e.texto):
+            num = m.group(1)
+            if num not in pies or pies[num][2] is e or pies[num][0] == ap:
+                continue
+            aqui = ['%s («%s»)' % (k, t) for k, (a, t, _) in pies.items() if a == ap]
+            e.dudas.append('cita el vídeo %s («%s»), que está en el apartado «%s»%s: ¿es el vídeo correcto?'
+                           % (num, pies[num][1], titulos[pies[num][0]],
+                              '; en este apartado está el vídeo ' + ', '.join(aqui) if aqui else ''))
+            malas += 1
+    if malas:
+        avisos.append('citas a vídeos que están en otro apartado, marcadas como duda: %d' % malas)
+    return avisos
 
 
 def _huecos_bibliografia(elementos):

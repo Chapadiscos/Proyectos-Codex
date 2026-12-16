@@ -31,7 +31,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
 from formatear.docx import Documento, Trozo   # noqa: E402
-from formatear.clasificar import Elemento, clasificar, renumerar_referencias, apartados_con_capitulo    # noqa: E402
+from formatear.clasificar import Elemento, clasificar, renumerar_referencias, apartados_con_capitulo, \
+    dudas_de_referencias    # noqa: E402
 from formatear import figuras, icml, publicacion, videoarticulo    # noqa: E402
 
 
@@ -268,6 +269,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         if hechos:
             print('Aviso: citas de apartados con el número del capítulo delante (la maqueta numera así los '
                   'ladillos): %s' % ', '.join('⟪%s⟫' % h for h in hechos))
+    for aviso in dudas_de_referencias(elementos, viejo, nuevo):
+        print('Aviso: ' + aviso)
 
     def numero_nuevo(n):
         return nuevo + n[len(viejo):] if viejo and n.startswith(viejo + '.') else n
