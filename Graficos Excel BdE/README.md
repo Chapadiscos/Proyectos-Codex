@@ -303,6 +303,13 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
      (desaparecían entradas). Excel reparte el cuadro a partes iguales entre las entradas y centra cada una: con
      entradas de varias líneas, 9 pt de aire entre ellas (`alto_entradas`). Si la leyenda no cabe en las 9 filas,
      el panel crece las que falten (en el 1.22, panel a: 11 filas) y se anota.
+     **Desde el 2026-12-16** (decisión del usuario, G_DO2624_02: que mande la regla de la plantilla del .ai): el
+     hueco de cada entrada es el de la plantilla, 4,94 mm con una línea (2,71 de texto + 2,23 de aire) y 7 pt más
+     por línea de más (`ALTO_TEXTO_LEYENDA`, `AIRE_ENTRE_LEYENDAS`); antes el cuadro salía más alto y Excel
+     repartía las entradas, separadas de más respecto al .ai. Con entradas de distinto número de líneas Excel sigue
+     dando a todas el hueco de la más alta (no se puede evitar en Excel). Con barras y la muestra ancha « », el
+     texto empieza a 24 pt del borde (medido; `TEXTO_DESDE_BORDE_MUESTRA_ANCHA`): con 29 se daban por partidas en
+     dos líneas entradas que Excel escribe en una.
    - Leyenda: la muestra empieza **medio milímetro después de la línea de la columna 2** (petición del usuario,
      2026-11-25, G_IA2025_1.1: las muestras se metían en la línea). Medido en el PDF de Excel, con el cuadro 3 mm
      antes de la columna las muestras de una leyenda solo de líneas (anchas) empezaban 1,3 mm antes de la línea
@@ -457,7 +464,9 @@ Las versiones hechas cuando retícula y textos eran dos pasos («Retícula y pas
      «maxMin», en Alto, que es lo que queda abajo: 3.4, categorías de arriba abajo) y, en el eje de categorías,
      a distancia 100 (en el de valores Excel no tiene ese ajuste).
    - Eje cortado: un máximo fijo sube y un mínimo fijo baja al siguiente tramo del intervalo (55 → 60 de 10
-     en 10), para cerrar con una línea de división. Si el intervalo es automático, solo avisa.
+     en 10), para cerrar con una línea de división. Si el intervalo es automático, **se fija** el que da
+     `escala_eje` con un «Aviso:» (2026-12-16, opción A del usuario, G_DO2624_02 c: Excel numeraba de 10 en 10 y
+     el .ai de 20 en 20; así el Excel y el .ai numeran igual; si cambian los datos, revisar la escala).
    - El eje de valores cuenta como «con negativos» también si baja de 0 sin datos negativos: con el máximo fijo y el
      mínimo automático, Excel baja el mínimo para que los saltos acaben en el máximo (130 con saltos de 20: de −10
      a 130, G_IA2025_1.1; `escala_eje` lo calcula así). Entonces el horizontal cruza en 0 con marcas en Cruz
@@ -1135,6 +1144,20 @@ El 01 de CARD toma como modelo el de Costa Rica (mismo grupo); si no hay, el G1 
 - Paso 1, tartas y anillos con decimales: etiquetas con un decimal, y las que saldrían 0,0 con los decimales justos
   («0,04»), como en los .ai; las que van en enteros (Memoria de Supervisión) no se tocan.
 - Costa Rica 1.e: el autor escribió a mano un «4» detrás de la cifra automática de una etiqueta («0,03» + «4»): se deja.
+
+### Escala automática con los datos lejos del 0 (`escala_eje`, 2026-12-16, A_DO2628_G_01)
+
+Con los datos por encima de 5/6 del máximo y sin extremos fijados, Excel deja por debajo la mitad del recorrido de los
+datos y por arriba un 5 % de lo que va del mínimo del eje al dato mayor, y aquí admite hasta 10 tramos. Comprobado en
+el PDF del Excel: A_DO2628_G_01 (0,78 a 0,96 de 0,02), G_IA2025_1.26 (1.160 a 1.360 de 20), G_MemoriaSupervision_2.8.b
+(1.350 a 1.700 de 50) y 8.4.d (3.200 a 4.600 de 200); antes salía el mínimo pegado a los datos (0,82; 1.220; 1.450;
+3.600). Solo cambia esa rama: datos constantes, negativos o con un extremo fijado, como antes.
+
+### Título de panel que repite el título (paso 1, 2026-12-16, G_DO2628_03)
+
+En un gráfico de un solo panel, el título de panel sin «N.a» igual al título del gráfico se quita, con aviso
+(`panel_que_repite_titulo`; el publicado no lo lleva). Y el número de panel admite la «A» de los anejos: «A1.a␣␣»
+(`RE_NUMERO_PANEL`, `RE_PANEL`; antes «A1.a  Proporción» quedaba con un solo espacio).
 
 ## Macros personales de Excel (Mac)
 

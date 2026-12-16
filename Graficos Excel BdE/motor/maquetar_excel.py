@@ -1302,7 +1302,7 @@ def leyendas_en_minuscula(z, ruta_graf, xml, idioma, hojas):
     return xml, hechos
 
 
-RE_PANEL = re.compile(r'\s*\d+(?:\.\d+)*\.?\s*[a-zA-Z]\b'   # «1 a», «1.a», «2.6.a»: título de panel
+RE_PANEL = re.compile(r'\s*A?\d+(?:\.\d+)*\.?\s*[a-zA-Z]\b'   # «1 a», «1.a», «2.6.a», «A1.a»: título de panel
                       r'|\s*[a-h][.)]?\s+[A-ZÁÉÍÓÚÑ]')        # y solo la letra: «a  Número de operaciones» (8.3)
 RE_SOLO_LETRA = re.compile(r'\s*([a-h])[.)]?[ \t\u00a0]+(?=[A-ZÁÉÍÓÚÑ])')
 # Subtítulo numerado de un panel lado a lado («1  Número anual de operaciones», «2  Importe…»: 8.1)
@@ -1312,7 +1312,8 @@ RE_SUBPANEL = re.compile(r'\s*\d\.?\s+[^\W\d_]{2,}')
 
 # Título de panel (todas las publicaciones): el número siempre como «N.x», letra en minúscula («1 a», «6.A.», «6.a)» → «1.a», «6.a»;
 # «2.6.a» se queda), 2 espacios entre él y el título y, dentro del título, sin espacios dobles
-RE_NUMERO_PANEL = re.compile(r'\s*(\d+(?:\.\d+)*)\.?\s*([a-zA-Z])(?![^\W\d_])[.)]?([ \t\u00a0]*)(?=\S)')
+# (con la «A» de los anejos: «A1.a  Proporción…» del A_DO2628_G_01)
+RE_NUMERO_PANEL = re.compile(r'\s*(A?\d+(?:\.\d+)*)\.?\s*([a-zA-Z])(?![^\W\d_])[.)]?([ \t\u00a0]*)(?=\S)')
 HUECO_PANEL = "  "
 
 # Número del gráfico (todas las publicaciones, decisión del usuario 2026-11-25): el del nombre del archivo, que es
@@ -1687,6 +1688,26 @@ def grafico_n_sin_subtitulo(partes, tipos, caja):
                            "«" + sub.strip()[:50] + "» quitado (y su vínculo a la celda)")
 
 
+def panel_que_repite_titulo(partes, tipos, caja):
+    """Gráfico de un solo panel cuyo título de panel (sin «N.a») es el mismo título del gráfico (G_DO2628_03:
+    «Proceso de ingresos - valor de los indicadores categóricos de edad» dos veces; el publicado, sin título de
+    panel): se quita, con aviso. Devuelve (partes, aviso o None)."""
+    graficos = [i for i, a in enumerate(partes) if ANCLA.fullmatch(a) and "<c:chart " in a
+                and tipos.get(i, ("",))[0] != "fuera" and not fuera_de_reticula(partes, caja)(a)]
+    titulos = [i for i, (t, _) in tipos.items() if t == "titulo"]
+    paneles = [i for i, (t, _) in tipos.items() if t == "panel"]
+    if len(graficos) != 1 or len(titulos) != 1 or len(paneles) != 1:
+        return partes, None
+    norma = lambda t: re.sub(r'\s+', " ", unicodedata.normalize("NFC", t)).strip().rstrip(".").strip().lower()
+    k = paneles[0]
+    texto = html.unescape(texto_forma(partes[k])).strip()
+    titulo = html.unescape(texto_forma(partes[titulos[0]])).strip()
+    if not texto or RE_PANEL.match(texto) or norma(texto) != norma(titulo):
+        return partes, None
+    return (partes[:k] + partes[k + 1:],
+            f"Aviso: título de panel «⟪{texto[:60]}⟫» quitado: repetía el título del gráfico (un solo panel)")
+
+
 def separar_panel_del_titulo(partes, caja):
     """«Chart 1⏎título⏎⏎1.a  título del panel» en un solo cuadro (RecIng_IA2025_3.3_G1; en español, «1.a» va en el
     suyo): el título de panel, desde su párrafo, a su propio cuadro, debajo. Devuelve (partes, texto del panel o None)."""
@@ -1848,6 +1869,10 @@ def textos(z, estado, autor=False):
         partes, tipos, nota_n = grafico_n_sin_subtitulo(partes, tipos, caja)
         if nota_n:
             detalle.append(nota_n)
+    partes, nota_rep = panel_que_repite_titulo(partes, tipos, caja)
+    if nota_rep:
+        detalle.append(nota_rep)
+        tipos = clasificar_textos(partes, caja, alto_pastilla, ancho_ret, recuadro)
     partes, nota_cont = cont_al_titulo(partes, tipos, estado.get("idioma", "es"))
     if nota_cont:
         detalle.append(nota_cont)
@@ -3089,7 +3114,7 @@ def disposicion(xml, ancho, alto, dentro, leyenda, medir):
     # nuestra medida; del borde del cuadro al texto, 13 pt, y 16 más con muestra de línea). Con el margen de 1,06 y la
     # clave de 17 partía entradas que caben y Excel abría la leyenda a todo el alto (G_MemoriaSupervision_4.5,
     # G_IA2025_2.1). El ancho del cuadro, en cambio, con el margen (si no, Excel parte lo que cabía: 1.22)
-    partidos = [partir_lineas(n, lmax - texto_desde(con_lineas) - HUECO_DERECHA_LEYENDA, 7, medir) for n, _ in entradas]
+    partidos = [partir_lineas(n, lmax - texto_desde(con_lineas, entradas) - HUECO_DERECHA_LEYENDA, 7, medir) for n, _ in entradas]
     lw = min(lmax, max(w * TEXTO_EXCEL_MAS_ANCHO for anchos in partidos for w in anchos) + clave + 2 + HOLGURA_LEYENDA)
     lh = alto_entradas(partidos)
     if centrada:
@@ -3112,10 +3137,13 @@ MUESTRA_LINEA_ANTES = 1.3 * MM   # lo que la muestra de línea empezaba antes de
 MUESTRA_BARRA_ANTES = 0.2 * MM   # y la de las leyendas con barras
 def alto_entradas(partidos):
     """Alto (pt) de una leyenda con esas entradas (cada una, los anchos de sus líneas). Excel reparte el cuadro a
-    partes iguales entre las entradas y centra cada una en su hueco: con entradas de dos o más líneas, el hueco
-    tiene que dejar aire o invaden la de al lado (G_IA2025_1.22, «energéticas» sobre «Combustibles»)."""
+    partes iguales entre las entradas y centra cada una en su hueco: el hueco es el de la entrada más alta.
+    Regla de la plantilla del .ai (decisión del usuario, 2026-12-16, G_DO2624_02): de un texto de leyenda al
+    siguiente, 4,94 mm con una línea (2,71 de texto y 2,23 de aire); con más líneas, la interlínea de 7 pt y el mismo
+    aire. Así Excel deja las entradas como el .ai, en vez de repartirlas por un cuadro más alto."""
     lineas = max((len(a) for a in partidos), default=1)
-    return len(partidos) * (lineas * 7 * INTERLINEA + (1.5 if lineas == 1 else AIRE_ENTRADA_VARIAS_LINEAS)) + 4
+    hueco = ALTO_TEXTO_LEYENDA + (lineas - 1) * 7 * INTERLINEA + AIRE_ENTRE_LEYENDAS
+    return len(partidos) * hueco + 4
 
 
 def alto_leyenda_necesario(xml, lmax, medir):
@@ -3125,10 +3153,12 @@ def alto_leyenda_necesario(xml, lmax, medir):
     clave = CLAVE_LEYENDA + (CLAVE_LINEA_DE_MAS if con_lineas else 0)
     solo_lineas = all(linea for _, linea in entradas)
     lmax -= (MUESTRA_LINEA_ANTES if solo_lineas else MUESTRA_BARRA_ANTES) + 0.5 * MM
-    return alto_entradas([partir_lineas(n, lmax - texto_desde(con_lineas) - HUECO_DERECHA_LEYENDA, 7, medir)
+    return alto_entradas([partir_lineas(n, lmax - texto_desde(con_lineas, entradas) - HUECO_DERECHA_LEYENDA, 7, medir)
                           for n, _ in entradas])
 
 
+ALTO_TEXTO_LEYENDA = 2.71 * MM      # plantilla del .ai: alto de una línea de texto de leyenda
+AIRE_ENTRE_LEYENDAS = 2.23 * MM     # plantilla del .ai: de un texto de leyenda al siguiente
 # pt entre entradas de varias líneas: Excel da a todas las entradas el hueco de la más alta. Con 9 (1.22) las de una
 # línea quedaban muy separadas (G1_Argentina; petición del usuario, 2026-12-02); con 0 «energéticas» casi tocaba
 # «Combustibles» en el 1.22; con 3, ni se tocan ni quedan tan separadas
@@ -3139,7 +3169,15 @@ TEXTO_DESDE_BORDE = 13            # pt del borde izquierdo de la leyenda al text
 HUECO_DERECHA_LEYENDA = 2
 
 
-def texto_desde(con_lineas):
+# pt del borde al texto con barras y la muestra ancha « » (serie de línea blanca sin nombre): medido en el PDF de
+# Excel, 24 pt (G_DO2624_02 b, 2026-12-16); con los 29 de las líneas, «Descenso acusado o moderado» se daba por
+# partida en dos y la leyenda salía con hueco de dos líneas por entrada
+TEXTO_DESDE_BORDE_MUESTRA_ANCHA = 24
+
+
+def texto_desde(con_lineas, entradas=None):
+    if con_lineas and entradas is not None and not any(l and n.strip() for n, l in entradas):
+        return TEXTO_DESDE_BORDE_MUESTRA_ANCHA
     return TEXTO_DESDE_BORDE + (CLAVE_LINEA_DE_MAS if con_lineas else 0)
 
 
@@ -3514,7 +3552,7 @@ def media_ultima_categoria(xml, sz, medir, W=None):
     ultimo = int(n.group(1)) - 1 if n else None
     for ser in re.findall(r'<c:ser>.*?</c:ser>', xml, re.S):
         val = re.search(r'<c:val>.*?</c:val>', ser, re.S)
-        v = val and re.search(rf'<c:pt idx="{ultimo}">\s*<c:v>([^<]*)</c:v>', val.group(0))
+        v = val and re.search(rf'<c:pt idx="{ultimo}"[^>]*>\s*<c:v>([^<]*)</c:v>', val.group(0))
         if not v or not es_numero(v.group(1)):
             continue
         etiquetas = re.search(r'<c:dLbls>.*?</c:dLbls>', ser, re.S)
@@ -3672,7 +3710,7 @@ def etiquetas_de_barras(xml, formas, t):
     convertidas = 0
     # Con varias series agrupadas, la etiqueta va en la barra más larga de esa categoría
     def valor_en(ser, k):
-        m = re.search(rf'<c:val>.*?<c:pt idx="{k}">\s*<c:v>([^<]*)</c:v>', ser, re.S)
+        m = re.search(rf'<c:val>.*?<c:pt idx="{k}"[^>]*>\s*<c:v>([^<]*)</c:v>', ser, re.S)
         try:
             return float(m.group(1)) if m else None
         except ValueError:
@@ -3948,7 +3986,7 @@ def medidas_leyenda_vertical(xml, ancho_max, medir):
     """Ancho y alto (pt) de una leyenda con las entradas una debajo de otra, en `ancho_max` pt."""
     entradas = entradas_leyenda(xml) or [("Serie", False)]
     con_lineas = any(l for _, l in entradas)
-    disponible = ancho_max - texto_desde(con_lineas) - HUECO_DERECHA_LEYENDA
+    disponible = ancho_max - texto_desde(con_lineas, entradas) - HUECO_DERECHA_LEYENDA
     partidos = [partir_lineas(n, disponible, 7, medir) for n, _ in entradas]
     ancho = max(w * TEXTO_EXCEL_MAS_ANCHO for p in partidos for w in p) + CLAVE_LEYENDA + \
         (CLAVE_LINEA_DE_MAS if con_lineas else 0) + 2 + HOLGURA_LEYENDA
@@ -5280,7 +5318,7 @@ def valores_por_eje(xml):
                 arriba, abajo = {}, {}
                 for s in series:
                     val = re.search(r'<c:val>.*?</c:val>', s, re.S)
-                    for k, v in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]+)</c:v>', val.group(0) if val else ""):
+                    for k, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]+)</c:v>', val.group(0) if val else ""):
                         try:
                             x = float(v)
                         except ValueError:
@@ -5455,6 +5493,21 @@ def formato_ejes(xml):
         if tipo == "valAx":
             escala = hijos(hijo(h, "scaling") or "<c:scaling></c:scaling>")
             unidad = valor(hijo(h, "majorUnit"))
+            fmin, fmax = valor(hijo(escala, "min")), valor(hijo(escala, "max"))
+            if unidad is None and (fmin is not None or fmax is not None) and hijo(escala, "logBase") is None:
+                # Máximo o mínimo fijo con el intervalo automático: el intervalo que elige Excel depende de cómo lo
+                # dibuja y el .ai no lo puede saber (G_DO2624_02 c: Excel de 10 en 10, el .ai de 20 en 20). Se fija
+                # el intervalo, para que el Excel y el .ai numeren igual (decisión del usuario, 2026-12-16, opción A)
+                vals = info.get(valor(hijo(h, "axId")), {}).get("datos") or []
+                auto = escala_eje(vals, float(fmin) if fmin is not None else None,
+                                  float(fmax) if fmax is not None else None)
+                if auto:
+                    unidad = cifra(auto[2])
+                    poner(h, orden, "majorUnit", f'<c:majorUnit val="{unidad}"/>')
+                    hecho.append(f"intervalo fijado en {cifra(auto[2])}".replace(".", ","))
+                    cuentas.append(f"Aviso: {nombre}: ⟪intervalo fijado en {cifra(auto[2])}⟫".replace(".", ",") +
+                                 f" (el autor fijó el {'máximo' if fmax is not None else 'mínimo'} y dejó el intervalo "
+                                 "en automático: así el Excel y el .ai numeran igual; si cambian los datos, revisar la escala)")
             for lim, redondeo in (("max", math.ceil), ("min", math.floor)):
                 fijo = valor(hijo(escala, lim))
                 if fijo is None:
@@ -5640,7 +5693,7 @@ def trimestres_en_dos_niveles(z, xml, hojas):
     rango = re.fullmatch(r"((?:'[^']+'|[^!]+))!\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)", f)
     if not rango or rango.group(2) != rango.group(4) or columna_num(rango.group(2)) < 2:
         return xml, None
-    puntos = {int(i): html.unescape(v) for i, v in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]*)</c:v>', cat.group(0))}
+    puntos = {int(i): html.unescape(v) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', cat.group(0))}
     trimestre = r'(?:I{1,3}|IV)\s*TR|Q[1-4]'
     partes = {}
     for i, v in puntos.items():
@@ -5730,8 +5783,18 @@ def escala_eje(valores, minimo=None, maximo=None, unidad=None):
             amin = minimo
         elif dmin >= 0 and dmin < dmax * 5 / 6:
             amin = 0
-        else:
+        elif dmin < 0 or dmax <= dmin or maximo is not None:
             amin = math.floor((dmin - 0.05 * rango) / u) * u if dmin < 0 else math.floor(dmin / u) * u
+        else:
+            # Datos por encima de 5/6 del máximo: Excel deja por debajo la mitad del recorrido de los datos y por
+            # arriba un 5 % de lo que va del mínimo del eje al dato mayor (A_DO2628_G_01: de 0,835 a 0,934 → de 0,78 a
+            # 0,96 con saltos de 0,02; G_MemoriaSupervision_2.8.b y G_IA2025_1.26, comprobados en el PDF del Excel)
+            amin = math.floor((dmin - rango / 2) / u + 1e-9) * u
+            amax = math.ceil((dmax + 0.05 * (dmax - amin)) / u - 1e-9) * u
+            # (aquí Excel llega a 10 tramos: G_IA2025_1.26, de 1.160 a 1.360 de 20 en 20; el 2.8.b, de 1.350 a 1.700)
+            if (amax - amin) / u <= 10 + 1e-9 or unidad:
+                return amin, amax, u
+            continue
         amax = maximo if maximo is not None else math.ceil((dmax + 0.05 * rango) / u - 1e-9) * u
         if maximo is not None and minimo is None:
             # Con el máximo fijo y el mínimo automático, Excel baja el mínimo para que los saltos acaben justo en el
@@ -6404,7 +6467,7 @@ def valores_con_etiqueta(ser, h):
     val = re.search(r'<c:(?:val|yVal)>.*?</c:(?:val|yVal)>', ser, re.S)
     if not val:
         return {}
-    puntos = {int(i): float(v) for i, v in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>(-?[\d.Ee+-]+)</c:v>', val.group(0))}
+    puntos = {int(i): float(v) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>(-?[\d.Ee+-]+)</c:v>', val.group(0))}
     todas = valor(hijo(h, "showVal")) == "1"
     sueltas = {int(valor(hijo(hijos(t), "idx"))): t for n, t in h if n == "dLbl"}
     con = {}
@@ -6793,8 +6856,8 @@ def etiquetas_ortotipografia(z, xml, hojas, idioma):
                 cambios[int(m.group(1))] = (antes, nuevo)
                 hechos.append(f"«{antes.strip()[:30]}» → «{nuevo.strip()[:30]}»")
             return m.group(2) + html.escape(nuevo, quote=False) + m.group(4)
-        nuevo_rango = re.sub(r'<c:pt idx="(\d+)">(\s*<c:v>)([^<]*)(</c:v>)',
-                             lambda m: f'<c:pt idx="{m.group(1)}">' + punto(m), rango)
+        nuevo_rango = re.sub(r'<c:pt idx="(\d+)"[^>]*>(\s*<c:v>)([^<]*)(</c:v>)',
+                             lambda m: m.group(0)[:m.start(2) - m.start()] + punto(m), rango)
         if not cambios:
             continue
         xml = xml.replace(rango, nuevo_rango, 1)
@@ -8951,7 +9014,7 @@ def puntos_tarta(ser, tipo, estilos):
     val = hijo(h, "val") or ""
     m = re.search(r'<c:ptCount val="(\d+)"', val)
     n = int(m.group(1)) if m else 0
-    datos = {int(i): v for i, v in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]*)</c:v>', val)}
+    datos = {int(i): v for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', val)}
     def vale_cero(k):
         try:
             return abs(float(datos.get(k, "0"))) < 1e-12
@@ -11434,18 +11497,19 @@ def etiquetas_categorias(xml):
     cat = re.search(r'<c:cat>.*?</c:cat>', xml, re.S)
     if not cat or "<c:numRef>" in cat.group(0):
         return []
-    niveles = [dict((int(i), v) for i, v in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]*)</c:v>', n))
+    niveles = [dict((int(i), v) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', n))
                for n in (re.findall(r'<c:lvl>(.*?)</c:lvl>', cat.group(0), re.S) or [cat.group(0)])]
     cuenta = re.search(r'<c:ptCount val="(\d+)"', cat.group(0))
     # Sin caché de categorías (rango vacío o borrado, Rec_IA2025_2.2_G1) no hay etiquetas que medir
     n = int(cuenta.group(1)) if cuenta else max((max(nv, default=-1) for nv in niveles), default=-1) + 1
     etiquetas = [niveles[0].get(i, "") for i in range(n)]
     if len(niveles) > 1 and '<c:noMultiLvlLbl val="1"/>' in xml:
+        # Excel junta el nivel de fuera solo en la primera categoría de cada grupo (la fila donde está su texto):
+        # «Falta de personal cualificado PYMEs», «Incertidumbre sobre…» sin él (G_DO2624_01 c, 2026-12-16)
         for nivel in niveles[1:]:
             for i in range(n):
-                grupo = max((j for j in nivel if j <= i), default=None)
-                if grupo is not None:
-                    etiquetas[i] += " " + nivel[grupo]
+                if nivel.get(i, "").strip():
+                    etiquetas[i] += " " + nivel[i]
     return etiquetas
 
 
