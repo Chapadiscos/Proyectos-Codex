@@ -60,17 +60,14 @@ Paso 5:
   - Escala de 40 a 140 con tramos vacíos (los datos van de 46,9 a 132).
 - **Aviso**: los paneles 1.a, 1.b y 1.c van sin leyenda. Comprobar que el título explica lo que se ve.
 - **Aviso, paneles 1.a, 1.b y 1.d**: intervalo fijado en 500, como en el G_DO2624_02.
-- **Aviso**: marcadores de 5 pt (el autor los tenía de 2 pt).
-  - Con miles de puntos, a 5 pt quedan como una mancha negra.
-  - El publicado usa círculos huecos pequeños.
-  - Aquí seguramente conviene el botón «Volver a 2 pt».
+- Marcadores del tamaño que puso el autor (2 pt): decisión del 2026-12-16; antes se subían a 5 pt y quedaban como una mancha.
 - Leyenda del 1.d en fila, debajo del panel. En el .ai «Resto» pasa a una segunda línea porque la muestra de la plantilla deja más aire que Excel.
 - El publicado solo tiene 1.a y 1.b, con otro título en el 1.b: el autor lo cambió después.
 
 ## G_DO2628_02: «Distribución de las edades de jubilación…»
 
 - Paneles 2.a y 2.b: categorías en vertical. Con 19 categorías no caben en horizontal con el aire que necesita Excel; el publicado las tiene en horizontal, colocadas a mano.
-- El título del autor acaba en punto y la app lo deja. El publicado no lleva punto y añade «(2010-2017)»: corrección posterior.
+- **Aviso**: punto final del título quitado (el título no lleva punto; decisión del 2026-12-16). El publicado añade «(2010-2017)»: corrección posterior.
 - El publicado añade el título del eje «Edad (años)»: lo puso el autor después.
 
 ## G_DO2628_03: «Proceso de ingresos - valor de los indicadores categóricos de edad»
@@ -79,7 +76,7 @@ Paso 5:
 - **Aviso**: escala de 6 a 9 en saltos de 0,5. El autor solo fijó el mínimo (6) y el máximo (9).
 - Las categorías van en vertical, una de cada dos; el publicado las tiene todas en horizontal.
 - Los marcadores de las dos últimas series se espacian, como mucho uno cada 4 mm.
-- **Aviso**: «Régimen General - educación media» parece una media; por norma va discontinua y del color de su serie. Hay un botón para ponerla discontinua; decidir.
+- **Aviso**: «Régimen General - educación media» parece una media. La mayoría de las veces van discontinuas y del color de su serie: la app avisa y hay un botón para ponerla discontinua (decisión del 2026-12-16: que avise, no que la cambie).
 - Erratas del autor que la app no toca: «Trabjadores», «dependentie». El publicado además pone «general», «especial», «mar» y «carbón» en minúscula.
 
 ## A_DO2628_G_01: «Reescalado del número de altas de jubilación…»
@@ -87,7 +84,7 @@ Paso 5:
 - «A1.a  Proporción…» con 2 espacios tras el número (arreglado hoy: la «A» de los anejos no se reconocía).
 - Escala automática de 0,78 a 0,96 en saltos de 0,02, igual que Excel (arreglado hoy: el .ai ponía de 0,82 a 0,94).
 - **Aviso**: «Promedio (alfa)» es una media; ver la nota del G_DO2628_03. El publicado la quita de la leyenda.
-- El publicado numera «Gráfico A.1»; la app deja «Gráfico A1», como el autor. **Falta decidir la regla.**
+- **Aviso**: «Gráfico A1» → «Gráfico A.1», como lo publicado (decisión del 2026-12-16); el panel sigue «A1.a».
 
 ## Lo que no es de la app
 
