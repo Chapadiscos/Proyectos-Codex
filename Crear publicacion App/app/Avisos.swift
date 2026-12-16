@@ -214,7 +214,7 @@ struct HojaAvisos: View {
     @ObservedObject var taller: Taller
     let vista: VistaAvisos
     @Environment(\.dismiss) private var cerrar
-    @State private var verResueltos = false
+    @State private var verResueltos = true
 
     var body: some View {
         let grupos = taller.registros(vista.documento, vista.acciones)
