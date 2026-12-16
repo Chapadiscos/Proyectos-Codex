@@ -2033,18 +2033,31 @@ NO_ESPANOL = ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla', 'abstrac
 
 def _video_con_tilde(elementos):
     """«video» → «vídeo» en todas sus formas («Video», «VIDEO», «videos», «VIDEOS»): los textos son
-    en español (usuario, 2026-12-16, SEG cap. 13). No «videoartículo» ni lo que va en inglés.
-    Para todas las publicaciones, sin aviso (usuario)."""
+    en español (usuario, 2026-12-16, SEG cap. 13), también en las celdas de las tablas. No
+    «videoartículo» ni lo que va en inglés. Para todas las publicaciones, sin aviso (usuario)."""
     def con_tilde(m):
         v, ideo, s = m.group(1), m.group(2), m.group(3)
         return v + ('Í' if ideo[0] == 'I' else 'í') + ideo[1:] + s
+
+    def cambiar(x):
+        """x: un elemento o un párrafo de una celda (los dos tienen trozos y texto)."""
+        cambios = [(m.start(), m.end(), con_tilde(m))
+                   for m in re.finditer(r'\b([Vv])(ideo|IDEO)([sS]?)\b', x.texto)]
+        if cambios:
+            x.trozos = _sustituir(x.trozos, cambios)
+        return bool(cambios)
+
     for e in elementos:
+        if e.papel == 'tabla' and e.tabla:
+            for fila in e.tabla.filas:
+                for celda in fila:
+                    for p in celda:
+                        if p.trozos and cambiar(p):
+                            e.notas.append('«video» → «vídeo» en una celda')
+            continue
         if e.papel in NO_ESPANOL or not e.trozos:
             continue
-        cambios = [(m.start(), m.end(), con_tilde(m))
-                   for m in re.finditer(r'\b([Vv])(ideo|IDEO)([sS]?)\b', e.texto)]
-        if cambios:
-            e.trozos = _sustituir(e.trozos, cambios)
+        if cambiar(e):
             e.notas.append('«video» → «vídeo»')
 
 
