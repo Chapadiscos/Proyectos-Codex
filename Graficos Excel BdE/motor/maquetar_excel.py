@@ -11024,6 +11024,77 @@ def lista_corta(cosas):
     return texto + (f" y {len(cosas) - MAXIMO_EJEMPLOS} más" if len(cosas) > MAXIMO_EJEMPLOS else "")
 
 
+def comparar_textos(to, tf, faltan, cambios, info):
+    """Textos del original (`to`) contra los del resultado (`tf`): añade a las listas lo que falta, lo que cambia y
+    lo nuevo. La usan la comparación del Excel y la del .ai con el autor (Maquetacion Excels BdE)."""
+    resto_o, resto_f = list(to), list(tf)
+    for t in to:
+        if t in resto_f:
+            resto_o.remove(t)
+            resto_f.remove(t)
+    resto_o.sort(key=len, reverse=True)
+    sueltos = []
+
+    def parecido(t, u):
+        return difflib.SequenceMatcher(None, t.lower(), u.lower(), autojunk=False).ratio()
+
+    def separado(palabras):
+        """Las primeras palabras que forman, ellas solas, otro texto del maquetado (p. ej. «Gráfico 2.6», que el
+        paso 1 separa del título): se dan por buenas y se quitan. Devuelve cuántas."""
+        for k in range(len(palabras), 0, -1):
+            trozo = sin_ortotipografia(" ".join(palabras[:k])).lower()
+            otro = next((u for u in resto_f if sin_ortotipografia(u).lower() == trozo), None)
+            if otro:
+                resto_f.remove(otro)
+                return k
+        return 0
+
+    for t in resto_o:
+        mejor = max(resto_f, key=lambda u: parecido(t, u), default=None)
+        if mejor is None or parecido(t, mejor) < 0.6:
+            sueltos.append(t)
+            continue
+        resto_f.remove(mejor)
+        a, b = t.split(" "), mejor.split(" ")
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [w.lower() for w in a], [w.lower() for w in b],
+                                                          autojunk=False).get_opcodes():
+            if op == "equal":
+                # Mismas palabras sin mirar mayúsculas: avisar de las que cambian de caja
+                distintas = [(x, y) for x, y in zip(a[i1:i2], b[j1:j2]) if x != y]
+                if distintas:
+                    cambios.append("mayúsculas: " + ", ".join(f"«{x}» → «{y}»" for x, y in distintas[:MAXIMO_EJEMPLOS])
+                                   + f" (en «{recortar(mejor, 50)}»)")
+                continue
+            if op in ("delete", "replace"):
+                i1 += separado(a[i1:i2])
+                if i1 == i2 and op == "delete":
+                    continue
+            sa, sb = " ".join(a[i1:i2]), " ".join(b[j1:j2])
+            if not sa and not sb:
+                continue
+            if not sb:
+                faltan.append(f"falta «{recortar(sa)}» en «{recortar(t, 50)}»")
+            elif not sa:
+                info.append(f"Añadido «{recortar(sb)}» en «{recortar(mejor, 50)}»")
+            else:
+                # Letra a letra: si solo se han quitado letras o cifras (además de signos), es que falta algo
+                ops = difflib.SequenceMatcher(None, sa, sb, autojunk=False).get_opcodes()
+                quitado = "".join(sa[x1:x2] for o, x1, x2, _, _ in ops if o == "delete")
+                if all(o in ("equal", "delete") for o, *_ in ops) and re.search(r'\w\w', quitado):
+                    faltan.append(f"falta «{recortar(quitado.strip())}» en «{recortar(t, 50)}»")
+                else:
+                    cambios.append(f"{tipo_cambio(sa, sb)}: «{recortar(sa)}» → «{recortar(sb)}»")
+    for t in sueltos:
+        # Un texto repartido en varios cuadros: están todas sus palabras
+        palabras = Counter(w.lower() for u in resto_f for w in u.split(" "))
+        if all(palabras[w.lower()] for w in t.split(" ")):
+            continue
+        faltan.append(f"falta el texto «{recortar(t)}»")
+    for t in resto_f:
+        if not any(t.lower() in u.lower() for u in to):
+            info.append(f"Texto nuevo: «{recortar(t)}»")
+
+
 def comparar_libros(zo, zf, idioma_="es"):
     """Avisos de lo que ha cambiado del original al maquetado en textos y cifras (no en la colocación ni en
     el formato de letra): datos que faltan, datos cambiados, formatos de número, series y textos."""
@@ -11098,73 +11169,7 @@ def comparar_libros(zo, zf, idioma_="es"):
             num = re.search(r'chart(\d+)\.xml', clave[0]).group(1)
             cambios.append(f"{que} de un eje (gráfico {num} del libro): «{a}» → «{b}»")
     # 4. Textos de los cuadros y de los gráficos
-    to, tf = textos_libro(zo), textos_libro(zf)
-    resto_o, resto_f = list(to), list(tf)
-    for t in to:
-        if t in resto_f:
-            resto_o.remove(t)
-            resto_f.remove(t)
-    resto_o.sort(key=len, reverse=True)
-    sueltos = []
-
-    def parecido(t, u):
-        return difflib.SequenceMatcher(None, t.lower(), u.lower(), autojunk=False).ratio()
-
-    def separado(palabras):
-        """Las primeras palabras que forman, ellas solas, otro texto del maquetado (p. ej. «Gráfico 2.6», que el
-        paso 1 separa del título): se dan por buenas y se quitan. Devuelve cuántas."""
-        for k in range(len(palabras), 0, -1):
-            trozo = sin_ortotipografia(" ".join(palabras[:k])).lower()
-            otro = next((u for u in resto_f if sin_ortotipografia(u).lower() == trozo), None)
-            if otro:
-                resto_f.remove(otro)
-                return k
-        return 0
-
-    for t in resto_o:
-        mejor = max(resto_f, key=lambda u: parecido(t, u), default=None)
-        if mejor is None or parecido(t, mejor) < 0.6:
-            sueltos.append(t)
-            continue
-        resto_f.remove(mejor)
-        a, b = t.split(" "), mejor.split(" ")
-        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [w.lower() for w in a], [w.lower() for w in b],
-                                                          autojunk=False).get_opcodes():
-            if op == "equal":
-                # Mismas palabras sin mirar mayúsculas: avisar de las que cambian de caja
-                distintas = [(x, y) for x, y in zip(a[i1:i2], b[j1:j2]) if x != y]
-                if distintas:
-                    cambios.append("mayúsculas: " + ", ".join(f"«{x}» → «{y}»" for x, y in distintas[:MAXIMO_EJEMPLOS])
-                                   + f" (en «{recortar(mejor, 50)}»)")
-                continue
-            if op in ("delete", "replace"):
-                i1 += separado(a[i1:i2])
-                if i1 == i2 and op == "delete":
-                    continue
-            sa, sb = " ".join(a[i1:i2]), " ".join(b[j1:j2])
-            if not sa and not sb:
-                continue
-            if not sb:
-                faltan.append(f"falta «{recortar(sa)}» en «{recortar(t, 50)}»")
-            elif not sa:
-                info.append(f"Añadido «{recortar(sb)}» en «{recortar(mejor, 50)}»")
-            else:
-                # Letra a letra: si solo se han quitado letras o cifras (además de signos), es que falta algo
-                ops = difflib.SequenceMatcher(None, sa, sb, autojunk=False).get_opcodes()
-                quitado = "".join(sa[x1:x2] for o, x1, x2, _, _ in ops if o == "delete")
-                if all(o in ("equal", "delete") for o, *_ in ops) and re.search(r'\w\w', quitado):
-                    faltan.append(f"falta «{recortar(quitado.strip())}» en «{recortar(t, 50)}»")
-                else:
-                    cambios.append(f"{tipo_cambio(sa, sb)}: «{recortar(sa)}» → «{recortar(sb)}»")
-    for t in sueltos:
-        # Un texto repartido en varios cuadros: están todas sus palabras
-        palabras = Counter(w.lower() for u in resto_f for w in u.split(" "))
-        if all(palabras[w.lower()] for w in t.split(" ")):
-            continue
-        faltan.append(f"falta el texto «{recortar(t)}»")
-    for t in resto_f:
-        if not any(t.lower() in u.lower() for u in to):
-            info.append(f"Texto nuevo: «{recortar(t)}»")
+    comparar_textos(textos_libro(zo), textos_libro(zf), faltan, cambios, info)
     lineas = [f"Aviso: {f}" for f in faltan]
     if cambios:
         lineas.append(f"Aviso: {len(cambios)} cambio(s) de textos o cifras respecto al original; revísalos:")
