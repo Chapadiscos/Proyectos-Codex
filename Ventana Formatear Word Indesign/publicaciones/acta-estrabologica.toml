@@ -1,0 +1,405 @@
+# Configuración de «Acta Estrabológica», creada el 2026-12-01 a partir del número
+#   ~/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2026 N.2/Acta Estrabologica VLVN2.indd
+# La revista es un solo InDesign con secciones que se montan de forma distinta: arriba va lo
+# común (estilos de la revista) y en [secciones.<clave>] lo de cada sección (su maqueta, sus
+# estilos propios y sus reglas). Al importar, la app pregunta la sección.
+# Los estilos dentro de grupos se escriben «Grupo/Estilo», como en el panel de InDesign
+# (en Acta casi todos van en grupos: Comentarios, Ladillos, Viñetas, Tablas, Portadilla).
+
+# Maqueta de la publicación (la de la primera sección); cada sección tiene la suya.
+maqueta   = "publicaciones/maquetas/Acta Estrabologica Comentarios.indd"
+maquetado = "/Users/jose/Desktop/Revista Acta Estrabologica/ACTA ESTRABOLOGICA 2026 N.2/Acta Estrabologica VLVN2.indd"
+
+# Dónde se crea el documento importado: en la carpeta del número del servidor. El número sale de
+# la ruta de los Word (…/ACTA ESTRABOLOGICA 2026 N.2/REVISADOS/Comentarios Literatura/…), estén en
+# el escritorio o en el servidor. Si ya hay un documento con ese nombre, va a la Papelera.
+[salida]
+carpeta = "/Volumes/MACLINE SERVER/ESTRABOLOGIA/REVISTA ACTA ESTRABOLOGICA"
+numero  = 'ACTA ESTRABOLOGICA \d{4} N\.\s*\d+'
+
+# Foliación del número («Preparar número…» en la app, preparar_numero.py): sigue de un número
+# al siguiente y vuelve a empezar cada año. En el N.1 el contenido empieza en la 6 (portada,
+# junta, staff y sumario son la 1–5, con el prefijo «Pri»); en el N.2, en la siguiente a la
+# última del N.1 («Preparar número…» suelto: la sección del contenido es la 2.ª del documento;
+# «Llevar al número» la busca él). Las variables salen del
+# nombre de la carpeta: «ACTA ESTRABOLOGICA 2026 N.2» → Numero 2, Meses Julio-Diciembre, Año 2026,
+# Volumen LV (el 55 en 2026; uno más cada año).
+[numero]
+patron            = 'ACTA ESTRABOLOGICA (?P<anio>\d{4}) N\.\s*(?P<numero>\d+)'
+anterior          = "ACTA ESTRABOLOGICA {anio} N.{numero}"   # carpeta del número anterior
+documento         = "Acta Estrabologica*.indd"               # su .indd, dentro de esa carpeta
+documento_nuevo   = "Acta Estrabologica V{volumen}N{numero}.indd"   # «Crear número…»: VLVIN1 = vol. LVI, n.º 1
+inicio_primero    = 6
+seccion_contenido = 2
+meses             = ["Enero-Junio", "Julio-Diciembre"]
+volumen           = 55
+volumen_anio      = 2026
+variables         = { numero = "Numero", meses = "Meses", anio = "Año", volumen = "Volumen" }
+# El número empieza con las páginas comunes (portada, junta, staff y sumario) y «Llevar al
+# número» coloca cada sección en su sitio según este orden (claves de [secciones]; las que aún
+# no están configuradas, para cuando lleguen).
+paginas_comunes   = 5
+orden             = ["monografia", "articulo", "comunicacion", "caso", "videoarticulo", "foro", "comentarios"]
+
+# «Portada e índice» (portada_indice.py): el sumario de la portada y el índice de contenidos salen
+# de las portadillas del número (páginas con esta maestra). Secciones seguidas con el mismo
+# nombre van bajo un encabezado en plural. Estilos por defecto en portada_indice.py (ESTILOS);
+# aquí se pueden cambiar con [numero.sumario.estilos.portada] etc.
+[numero.sumario]
+maestra_portadilla = "Portadilla"
+plurales = { "Comunicación corta" = "Comunicaciones cortas", "Artículo original" = "Artículos originales", "Monografía breve" = "Monografías breves", "Videoartículo" = "Videoartículos", "Caso clínico" = "Casos clínicos", "Foro de casos clínicos" = "Foros de casos clínicos" }
+
+[parrafo]
+capitulo_titulo     = "Portadilla/Titulo español"
+autores             = "Portadilla/Autores"
+ladillo1            = "Ladillos/Ladillo 1"
+ladillo2            = "Ladillos/Ladillo 2"
+ladillo3            = "Ladillos/Ladillo 3"          # cursiva, basado en Ladillo 2 (creado por el usuario en el VLVN2, 2026-12-11)
+texto               = "Texto base Español"
+texto_vineta        = "Texto base Español"
+vineta1             = "Viñetas/Nivel 1 (–)"
+vineta2             = "Viñetas/Nivel 2 (•)"
+vineta3             = "Viñetas/Nivel 2 (•)"        # no hay estilo propio: el de vineta2
+vineta4             = "Viñetas/Nivel 2 (•)"
+vineta_num1         = "Viñetas/Nivel 1 (numero)"
+titulo_ideas        = "Ladillos/Ladillo 2"
+texto_ideas         = "Texto base Español"
+titulo_bibliografia = "Ladillos/Ladillo 1"
+bibliografia        = "Bibliografia"
+titulo_tabla        = "Tablas/Titulo Tabla"
+pie_tabla           = "Tablas/Pie Tabla"
+pie_figura          = "Pie figura"
+seccion_portadilla  = "Portadilla/Seccion"     # nombre de la sección, arriba en la tabla de la portadilla
+celda_cabecera      = "Tablas/Cabecera celda"
+celda               = "Tablas/Texto tabla (Izda)"
+
+[caracter]
+negrita         = "Bold"
+cursiva         = "Italic"
+negrita_cursiva = "Bold Italic"
+superindice     = "Super"
+no_partir       = "noPartir"
+etiqueta_figura = ""           # «Figura 1.» del pie: sin estilo de carácter en el número publicado
+simbolos        = ""
+estilo_simbolos = ""
+simbolos_superindice = "™®℠℗"
+
+[caracter_por_grupo]
+"Bibliografia"  = { negrita = "", cursiva = "", negrita_cursiva = "" }
+
+[tabla]
+estilo         = "Acta"
+celda_titulo   = "Titulo Tabla"
+celda_cabecera = "Cabecera celda"
+celda          = "Texto Celda (Izda)"
+celda_pie      = "Pie Tabla"
+ancho          = 167      # mm: el ancho de las dos columnas
+
+[figuras]
+estilo_objeto = "Marco 80"
+ancho         = 80        # mm: una columna
+filete        = 0.5
+# Figuras y tablas en las páginas, no en la mesa (como en la revista, 2025 N.2 a 2026 N.2):
+# arriba o abajo de una columna o de la página, lo más cerca de su primera cita (su página, la
+# columna o la página siguientes), acortando las columnas de texto.
+colocar       = "pagina"
+ancho_pagina  = 167       # mm: las dos columnas (compuestas en fila, muy apaisadas, tablas anchas)
+separacion    = 9.5       # mm entre la pieza y el texto (en la revista, de 7 a 14; dos líneas)
+alto_minimo_imagen = 40   # mm: a una columna, una figura más baja va a todo el ancho
+alto_minimo_texto  = 25   # mm: lo que queda de una columna acortada, como poco
+columnas_tabla_estrecha = 3   # tablas de hasta 3 columnas, a una columna
+
+[resaltar]
+condicion = "Risk word"
+color     = "GREEN"
+palabras  = ["Tabla", "Figura", "Fig.", "Figs.", "Vídeo", "Video", "Tablas", "Figuras", "Figure", "Table",
+             "Imagen", "Imágenes"]
+
+[dudas]
+notas = false
+
+[citas]
+rango_minimo = 3
+guion        = "–"
+corchetes    = true      # «[4, 5, 6]» (Foro 2026 N.2) → «(4–6)», como las de paréntesis
+
+# Las llamadas entre paréntesis con mayúscula («(figura 3)» → «(Figura 3)») las hace la importación
+# en todas las publicaciones (clasificar._citas_entre_parentesis, 2026-12-15).
+# Y al revés (2026-12-11, usuario): en el texto base (y el de Comentarios), fuera de paréntesis, en minúscula
+# («como muestra la Tabla 3» → «la tabla 3»). Al principio de frase se queda la mayúscula: solo
+# cambia si delante hay una letra, cifra, coma, punto y coma, «)» o «»» y un espacio.
+[[regla]]
+nombre   = "Figura → figura (en el texto)"
+descripcion = "En el texto base, fuera de paréntesis y seguida del número, en minúscula (también plural e inglés); al principio de frase, no"
+buscar   = '(?<=[[:alpha:]\d,;)»]\s)Figur(as?|es?)(?=\s+\d)(?![^()\r]*\))'
+cambiar  = 'figur$1'
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
+ejemplo  = "como muestra la Figura 3 → la figura 3   ·   en las Figuras 2 y 3 → las figuras 2 y 3   ·   Figura 1. (inicio de frase) → sin cambio"
+
+[[regla]]
+nombre   = "Tabla → tabla (en el texto)"
+descripcion = "En el texto base, fuera de paréntesis y seguida del número, en minúscula (también plural e inglés); al principio de frase, no"
+buscar   = '(?<=[[:alpha:]\d,;)»]\s)Tabl(as?|es?)(?=\s+\d)(?![^()\r]*\))'
+cambiar  = 'tabl$1'
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
+ejemplo  = "la Tabla 4 muestra → la tabla 4 muestra   ·   Tabla 3 resume… (inicio de frase) → sin cambio"
+
+[[regla]]
+nombre   = "Vídeo → vídeo (en el texto)"
+descripcion = "En el texto base, fuera de paréntesis y seguido del número, en minúscula (también plural e inglés; la tilde se deja como está); al principio de frase, no"
+buscar   = '(?<=[[:alpha:]\d,;)»]\s)V([íi]deos?)(?=\s+\d)(?![^()\r]*\))'
+cambiar  = 'v$1'
+solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
+ejemplo  = "en el Vídeo 2 → en el vídeo 2"
+
+[reglas]
+quitar_filiaciones  = true
+negritas_con_vineta = "auto"
+# El párrafo que presenta una lista («…varios factores:») va pegado a la primera viñeta
+pegar_a_vinetas     = true
+# Términos que los autores del Acta corrigen en galeradas (2026-12-14): se cambian al importar,
+# con aviso. «Original» = «como debe quedar» (mayúscula inicial respetada).
+sustituciones       = { "recto medial" = "recto medio", "rectos mediales" = "rectos medios" }
+
+
+# ---- Secciones ---------------------------------------------------------------
+
+# Monografía breve: un artículo con su portadilla (tabla de una celda arriba de la primera
+# página: sección, títulos, autores, centro, resumen y abstract) y el texto a dos columnas.
+# Maqueta: págs. 6 (A-Portadilla) y 7 (B-Interior) del 2026 N.1; la cornisa (autores y título del
+# artículo) va en las maestras.
+[secciones.monografia]
+nombre  = "Monografía breve"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.monografia.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"     # «Palabras clave: …»
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"      # «Keywords: …»
+filiacion           = "Portadilla/Filiacion Pie"             # filiaciones numeradas: al pie de la portadilla
+
+titulo_ideas        = "Ladillos/Ladillo 1"                   # «Puntos clave» (recuadro del Word)
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+# La cabecera va en la tabla de la portadilla (marco «portadilla» de la maqueta), las filiaciones
+# numeradas en el marco «filiacion» y la cornisa (marcos «cornisa»: autores abreviados y título)
+[secciones.monografia.portadilla]
+tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
+seccion = "Monografía Breve"     # así va en la portadilla de la revista
+
+[secciones.monografia.reglas]
+cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2/3 (el texto del autor va a veces en «Título 1»)
+pies_video          = true       # «Vídeo 1. …»: pie de vídeo (en papel, fotograma o QR: duda)
+quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas voladas («Laura Soldevila¹˒²»)
+negritas_con_vineta = "auto"
+
+
+# Artículo original: el mismo diseño que la Monografía breve (portadilla en tabla con resumen y
+# abstract, filiaciones y correspondencia al pie, cornisa con autores abreviados y el título
+# abreviado del autor si lo manda); misma maqueta, otro rótulo. Modelo: 2026 N.1, págs. 14-17.
+[secciones.articulo]
+nombre  = "Artículo original"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.articulo.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.articulo.portadilla]
+tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
+seccion = "Artículo original"     # así va en la portadilla de la revista (2026 N.1)
+
+[secciones.articulo.reglas]
+cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+
+# Comunicaciones cortas (casos clínicos): como el Artículo original (modelo, 2025 N.2). Cada una
+# se importa en su galerada y «Llevar al número» las pone seguidas (no se sustituyen entre sí:
+# cada una lleva el nombre de su galerada).
+[secciones.comunicacion]
+nombre  = "Comunicación corta"
+# Palabras de la carpeta de los Word con las que la app propone esta sección («Caso clínico apoplejia»)
+carpetas = ["caso clínico", "comunicaciones cortas"]
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.comunicacion.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.comunicacion.portadilla]
+tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
+seccion = "Comunicación corta"     # así va en la portadilla de la revista (2025 N.2)
+
+[secciones.comunicacion.reglas]
+cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+
+
+# Videoartículo: como la comunicación corta; el vídeo va a todo el ancho con el rótulo
+# «VIDEOARTÍCULO» y su fotograma (imagen montada a mano), sin leyenda impresa (2025 N.2, 2026 N.1).
+[secciones.videoarticulo]
+nombre  = "Videoartículo"
+carpetas = ["videoartículo", "videoarticulo", "vídeo-artículo"]
+maqueta = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.videoarticulo.parrafo]
+titulo_ing          = "Portadilla/Titulo Ingles"
+centro              = "Portadilla/Centro"
+titulo_resumen      = "Portadilla/Ladillo Resumen"
+resumen             = "Portadilla/Texto Resumen Español"
+abstract            = "Portadilla/Texto Resumen Ingles"
+palabras_clave      = "Portadilla/Texto Resumen Español"
+palabras_clave_en   = "Portadilla/Texto Resumen Ingles"
+filiacion           = "Portadilla/Filiacion Pie"
+titulo_ideas        = "Ladillos/Ladillo 1"
+texto_ideas         = "Viñetas/Nivel 1 (–)"
+
+[secciones.videoarticulo.portadilla]
+tabla   = true
+filete  = 0.5                     # filete negro de 0,5 pt bajo la cabecera (así en 2025 N.2 y 2026 N.1)
+seccion = "Videoartículo"          # así va en la portadilla de la revista (2025 N.2, 2026 N.1)
+
+[secciones.videoarticulo.reglas]
+cabecera            = "articulo"
+claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+ladillos_estilo_word = true
+ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
+autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"
+videoarticulo       = true          # la «Leyenda del vídeo» no va; el vídeo, con rótulo y fotograma ([secciones.videoarticulo.video])
+
+[secciones.videoarticulo.video]
+# El vídeo, a todo el ancho y cerca de su cita, como en 2026 N.1: rótulo encima y el marco del
+# fotograma (la imagen con la tira de película se monta a mano)
+rotulo = "VIDEOARTÍCULO"
+fuente = "Times New Roman\tBold"
+cuerpo = 10        # pt
+ancho  = 126       # mm, el fotograma (centrado)
+alto   = 84
+# La imagen (desde 2026 N.2, al importar): «Videoarticulo Original.psd» (tira de película y play,
+# en la carpeta del Word) con una captura del vídeo debajo, en la zona «captura» (px del PSD: a
+# todo el ancho entre las perforaciones, como en 2026 N.1); se guarda en la carpeta del Word con
+# este nombre (y su .psd). Si ya está, no se rehace. El enlace del vídeo (el .rtf de la carpeta)
+# va de hipervínculo en toda la imagen. Ver formatear/videoarticulo.py.
+imagen  = "Videoarticulo V{volumen}N{numero}.jpg"
+captura = [0, 26, 1824, 1189]
+
+
+# Comentarios a la literatura: se importan juntos los Word de todos los comentaristas (uno por
+# comentarista, «Dra Seijas.docx»…), seguidos por apellido como en la revista. Maqueta: la
+# portadilla de la sección (pág. 26 del número: «Comentarios a la literatura», Coordinadora y
+# Panelistas) y una página de interior; la cornisa de la sección va en la maestra.
+[secciones.comentarios]
+nombre  = "Comentarios a la literatura"
+maqueta = "publicaciones/maquetas/Acta Estrabologica Comentarios.indd"
+
+[secciones.comentarios.parrafo]
+# Cada comentarista: «Comentarios de la Dra. …»; cada artículo: título en inglés, cita y comentario.
+comentarista        = "Comentarios/Comentarista"
+titulo_comentario   = "Comentarios/Titulo Comentario"
+autor_comentario    = "Comentarios/Autor Comentario"
+texto               = "Comentarios/Texto Comentarios"
+texto_vineta        = "Comentarios/Texto Comentarios"
+texto_ideas         = "Comentarios/Texto Comentarios"
+titulo_bibliografia = "Comentarios/Ladillo Bibliografia Comentarios"   # como Ladillo 1, sin mayúsculas (así va en la revista)
+ladillo_comentario  = "Comentarios/Ladillo Comentario\\/Resumen"   # «Resumen», «Comentario(s)»: Texto Comentarios con 2,38 mm antes (un cuarto del Ladillo 1) y nada después (la barra del nombre, «\\/»)
+
+[secciones.comentarios.reglas]
+quitar_filiaciones  = true
+negritas_con_vineta = "auto"
+# Los Word de los comentaristas van seguidos, cada uno con su cabecera de comentarios
+cabecera     = "comentarios"
+varios_words = "seguidos"
+# Separación entre artículos comentados, en puntos: 27 pt = 9,525 mm, el espacio antes del
+# Ladillo 1 (y del rótulo «Bibliografía»): espacio antes del título de cada artículo (salvo el
+# primero de cada comentarista) y de cada comentarista (salvo el primero de la sección).
+espacio_entre_articulos = 27
+# Espacio después de la última referencia de una bibliografía que no lleva detrás otro artículo
+# ni otro comentarista (la última de la sección); si lo llevan, ya separa su espacio antes.
+espacio_tras_bibliografia = 27
+# Espacio después de la última viñeta de una lista cuando sigue texto (no un ladillo), en puntos:
+# 13,5 pt = 4,7625 mm, el espacio después de «Texto Comentarios»
+espacio_tras_vinetas = 13.5
+
+# Nombre completo de cada comentarista: la clave son palabras del nombre de su Word
+# («Dra Dorado López.docx» → «Dorado»), sin importar tildes ni mayúsculas. Si llega un Word
+# de alguien que no está aquí, sale con el nombre del archivo y una duda.
+[secciones.comentarios.comentaristas]
+"Alarcon"   = "Dra. María Alarcón Tomás"
+"Celis"     = "Dr. Javier Celis Sánchez"
+"Dorado"    = "Dra. Ana Dorado López-Rosado"
+"Merchante" = "Dra. Mila Merchante Alcántara"
+"Seijas"    = "Dra. Olga Seijas Leal"
+"Tejedor"   = "Dr. Jaime Tejedor Fraile"
+
+[secciones.comentarios.comentarios]
+# Párrafo de la portadilla de la sección con la lista de comentaristas: se rellena al importar
+panelistas = "Panelistas Comentario"   # nombre del estilo, sin su grupo
+
+
+# Foro de casos clínicos: un caso que comentan varios panelistas, con su portadilla en tabla
+# (sección, título, «Moderador: …» y «Panelistas: …» uno por línea) y sin resumen; las preguntas
+# y los nombres de los panelistas (en cursiva) son Ladillo 1. Modelo: 2026 N.1, págs. 20-25, y
+# 2025 N.2, págs. 85-92. La cornisa lleva «Foro de casos clínicos» y el título.
+[secciones.foro]
+nombre   = "Foro de casos clínicos"
+carpetas = ["foro", "foros de casos clínicos", "seeop"]
+maqueta  = "publicaciones/maquetas/Acta Estrabologica Monografia.indd"
+
+[secciones.foro.parrafo]
+autores             = "Portadilla/Autores"       # «Moderador: Dr. …» (igual que «03-autores» del N.1)
+centro              = "Portadilla/Centro"        # «Panelistas: ⇥Dra. …↵Dr. …» (igual que «04-centro de trabajo»)
+
+[secciones.foro.portadilla]
+tabla   = true
+seccion = "Foro de casos clínicos"
+cornisa = "Foro de casos clínicos"   # en la cornisa, en lugar de los autores
+filete   = 0.5                       # filete negro de 0,5 pt bajo la cabecera (borde de abajo de la tabla; así en 2026 N.1)
+una_caja = true                      # el texto de la portadilla, una caja a 2 columnas (usuario, 2026-12-11), empiece con presentación o con ladillo
+
+[secciones.foro.reglas]
+cabecera            = "foro"           # Moderador/Panelistas a la portadilla; recuadros, preguntas y panelistas; figuras numeradas
+ladillos_estilo_word = true
+enlaces_con_url     = true           # «Enlace a vídeo …» y debajo su dirección (2026 N.1)
+pies_video          = true
+quitar_filiaciones  = false
+negritas_con_vineta = "auto"

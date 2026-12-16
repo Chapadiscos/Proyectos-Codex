@@ -1,0 +1,148 @@
+# Configuración de «Mini Monografía SECOIR», creada el 2026-11-06 a partir de su último maquetado:
+#   /Volumes/MACLINE SERVER/LIBROS/MINI MONOGRAFIA SECOIR 2027/Maqueta base Mini Monografia SECOIR 2027.indd
+# Revisa las líneas con «⚠». Para rehacer la maqueta desde un número más reciente:
+#   python3 nueva_publicacion.py <último .indd> --nombre "Mini Monografía SECOIR"
+# Los estilos dentro de grupos se escriben «Grupo/Estilo», como en el panel de InDesign.
+
+maqueta   = "publicaciones/maquetas/Mini Monografía SECOIR.indd"
+maquetado = "/Volumes/MACLINE SERVER/LIBROS/MINI MONOGRAFIA SECOIR 2027/Secciones/Seccion 2 - Oculoplastia.indd"
+
+[parrafo]
+# Galerada: título y autores van al principio del texto con estos estilos; la portadilla
+# se monta a mano con el elemento de la Biblioteca de la publicación.
+capitulo_titulo     = "Portadilla/Titulo"
+autores             = "Portadilla/Autores"
+ladillo1            = "Ladillos/Ladillo 1"
+ladillo2            = "Ladillos/Ladillo 2"
+ladillo3            = "Ladillos/Ladillo 3"
+texto               = "Texto base"
+vineta1             = "Viñetas/Viñeta 1 (•)"
+vineta2             = "Viñetas/Viñeta 2 (-)"
+vineta3             = "Viñetas/Viñeta 3 (>)"
+vineta4             = "Viñetas/Viñeta 4 (»)"
+# Las listas numeradas de Word van con estos estilos (6 mm para el número: «10.» no desplaza el
+# texto); cada nivel vuelve a empezar en 1 tras un elemento numerado del nivel superior.
+# Los niveles 3 y 4 numerados usan la viñeta de su nivel con numeración.
+# Sin estilo propio en la maqueta (no los usa SECOIR): el texto dentro de una lista y el
+# de ideas básicas van con Texto base, y el título de ideas básicas con el ladillo 2.
+vineta_num1         = "Viñetas/Viñeta 1 (Numero)"
+vineta_num2         = "Viñetas/Viñeta 2 (Numero)"
+titulo_bibliografia = "Ladillos/Ladillo 1"
+bibliografia        = "Bibliografia"
+titulo_tabla        = "Tabla/Titulo tabla"
+pie_tabla           = "Tabla/Pie tabla"            # dentro de la tabla, en la fila de pie
+pie_figura          = "Pie Figura"
+celda_cabecera      = "Tabla/Cabecera Tabla"       # párrafos de la fila de cabecera
+celda               = "Tabla/Celda Izda."          # párrafos del resto de celdas
+
+[caracter]
+negrita         = "85 Heavy"          # Avenir LT Std, como las negritas de los capítulos de 2025
+cursiva         = "45 Book Oblique"
+negrita_cursiva = "85 Heavy Oblique"
+superindice     = "Super"
+no_partir       = "noPartir"   # palabras compuestas con guion que no se deben partir (Revisar dudas)
+etiqueta_figura = "Figura X"   # «Figura 1.» al principio del pie
+simbolos        = "→←↔⇒"       # caracteres que la fuente del texto no tiene
+estilo_simbolos = "Symbol"
+simbolos_superindice = "™®℠℗"   # al importar van con el estilo de superíndice (Super); © no, va a tamaño normal
+
+# Estilos de párrafo cuya fuente no es la del texto: sus equivalentes de negrita y cursiva
+# (por grupo de estilos o nombre de estilo sin grupo). "" = no aplicar ese formato.
+[caracter_por_grupo]
+# Todo va en Avenir LT Std, así que basta la negrita y la cursiva generales. Ladillos y portadilla
+# ya van en Black (no se les añade nada) y la bibliografía va sin formato, como en Ponencias.
+"Ladillos"     = { negrita = "", cursiva = "", negrita_cursiva = "" }
+"Portadilla"   = { negrita = "", cursiva = "", negrita_cursiva = "" }
+"Bibliografia" = { negrita = "", cursiva = "", negrita_cursiva = "" }
+
+[tabla]
+estilo         = "Mini Monografia SECOIR"   # filetes de 0,25 pt y cabecera en azul al 20 %
+celda_titulo   = "Encabezado"  # el título de la tabla, en una primera fila de una sola celda
+celda_cabecera = "Cabecera"
+celda          = "Celda Izquierda"
+celda_pie      = "Pie tabla"   # fila de pie: las notas que en el Word van debajo de la tabla
+ancho          = 167      # mm: el ancho de la caja de texto
+
+[figuras]
+estilo_objeto = "Marco 80"
+ancho         = 80       # mm: el ancho de una columna
+filete        = 0.5       # pt: filete blanco entre las imágenes de una figura compuesta
+# Figuras y tablas en las páginas, no en la mesa (como en la Mini Monografía SECOIR 2027): arriba o abajo de una columna
+# o de la página, lo más cerca de su primera cita, acortando las columnas de texto.
+colocar       = "pagina"
+ancho_pagina  = 167       # mm: las dos columnas (compuestas en fila, muy apaisadas, tablas anchas)
+separacion    = 9.5       # mm entre la pieza y el texto
+alto_minimo_imagen = 40   # mm: a una columna, una figura más baja va a todo el ancho
+alto_minimo_texto  = 25   # mm: lo que queda de una columna acortada, como poco
+columnas_tabla_estrecha = 3   # tablas de hasta 3 columnas, a una columna
+
+[resaltar]
+# Al importar se resaltan estas palabras con la condición indicada, para ver dónde se cita cada
+# figura, tabla, algoritmo… al colocarlos. Palabra entera y sin distinguir mayúsculas.
+# Para repetirlo en los documentos abiertos tras cambiar la lista: python3 resaltar.py
+condicion = "Risk word"           # la maqueta ya la trae; si no, se crea con este color
+color     = "GREEN"               # UIColors de InDesign
+palabras  = [
+    "Tabla",
+    "Figura",
+    "Fig.",
+    "Figs.",
+    "Vídeo",
+    "Video",
+    "Tablas",
+    "Figuras",
+    "Figure",
+    "Table",
+    "Algoritmo",
+    "Cuadro",
+    "Grafico",
+    "Gráfico",
+    "Graficos",
+    "gráficos",
+    "Tables",
+    "Cuadros",
+    "Imagen",
+    "Imágenes"
+]
+
+[dudas]
+notas = false     # además del texto condicional, una nota de InDesign con el motivo
+
+[citas]
+rango_minimo = 3      # 3,4,5 → 3-5 ; 3,4 → 3,4
+guion        = "–"    # raya corta (norma para todas las publicaciones)
+
+[reglas]
+# Autores: solo nombre y apellidos; las filiaciones (llamadas voladas, centro de trabajo,
+# párrafos de filiación de debajo) se quitan. Es la norma para todas las publicaciones.
+quitar_filiaciones = true
+# Negritas cortas que en Word llevan viñeta: "auto" decide por capítulo (ladillo si
+# detrás suele ir texto corrido, viñeta en negrita si detrás suelen ir viñetas);
+# "ladillo" o "vineta" lo fuerzan para toda la publicación.
+negritas_con_vineta = "auto"
+# Los autores de SECOIR marcan los ladillos con el estilo «Título 2» (y «Título 3»…) de Word,
+# numerados («1. INDICACIÓN»): son ladillos aunque no vayan en negrita, y conservan su número.
+# El primer «Título 1» es el título del capítulo (Portadilla/Titulo).
+ladillos_estilo_word = true
+ladillos_numerados   = true
+
+# Reglas de ortotipografía propias de esta publicación: se suman a las comunes de
+# publicaciones/ortotipografia.toml (paso 2, Tipografía), con su misma sintaxis.
+[[regla]]
+nombre      = "Pterigium en cursiva"
+descripcion = "Término latino: siempre en cursiva en esta publicación (no en los grupos sin cursiva: ladillos, portadilla, bibliografía)"
+buscar      = '(?i)\bpterigium\b'
+estilo      = "cursiva"
+ejemplo     = "pterigium → pterigium en cursiva"
+
+# Cabecera de la portadilla: al importar se coloca el elemento de la Biblioteca en la primera
+# página (margen izquierdo, a «y» mm del borde superior) y recibe el título y los autores del
+# capítulo, que ya no quedan en el texto; lo demás de la cabecera, como esté en la Biblioteca.
+# Los marcos de texto de esa página empiezan en la guía, a «texto_desde» mm.
+[portadilla]
+biblioteca  = "/Volumes/MACLINE SERVER/LIBROS/MINI MONOGRAFIA SECOIR 2027/MIni Monografia SECOIR.indl"
+elemento    = "Cabecera"
+y           = 26
+texto_desde = 85
+# Estilo de carácter para el título en la cabecera: lo toman las cornisas (variable de encabezado)
+estilo_caracter_titulo = "Titulo capitulo"
