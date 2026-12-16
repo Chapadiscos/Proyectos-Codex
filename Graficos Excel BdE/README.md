@@ -1159,6 +1159,17 @@ En un gráfico de un solo panel, el título de panel sin «N.a» igual al títul
 (`panel_que_repite_titulo`; el publicado no lo lleva). Y el número de panel admite la «A» de los anejos: «A1.a␣␣»
 (`RE_NUMERO_PANEL`, `RE_PANEL`; antes «A1.a  Proporción» quedaba con un solo espacio).
 
+### Decisiones del usuario sobre los DO (2026-12-16)
+
+- **Título sin punto final** (paso 1, `sin_punto_final`): se quita, con aviso; no los puntos suspensivos ni las
+  abreviaturas («EE. UU.», «etc.»). Si el título va vinculado a una celda, se cambia también la celda.
+- **Anejos: «Gráfico A.1»** (paso 1, `numero_anejo`): «Gráfico A1» → «Gráfico A.1», con aviso, como lo publicado; los
+  títulos de panel siguen «A1.a».
+- **Medias y promedios**: la mayoría de las veces van discontinuos; la app solo avisa (con su botón «Ponerla
+  discontinua»), no los cambia.
+- **Marcadores**: los de las series de solo marcadores se quedan del tamaño que puso el autor (antes, 5 pt con aviso
+  y «Volver a N pt»); sin tamaño del autor, el de la regla.
+
 ## Macros personales de Excel (Mac)
 
 `PERSONAL.XLSB` (Windows) adaptado a Mac en `macros/MacrosBdE.bas` (2026-11-05): 18 macros (tramas y colores

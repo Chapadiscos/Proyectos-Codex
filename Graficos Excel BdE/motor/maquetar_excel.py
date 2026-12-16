@@ -1366,6 +1366,46 @@ def numero_grafico_de(texto):
     return m.group(3).rstrip(".") if m else None
 
 
+def numero_anejo(ancla):
+    """«Gráfico A1» → «Gráfico A.1»: los gráficos de los anejos, como los publicados (decisión del usuario,
+    2026-12-16, A_DO2628_G_01; los títulos de panel siguen «A1.a»). Devuelve (ancla, aviso o None)."""
+    visto = []
+
+    def cambiar(texto):
+        m = RE_NUMERO_GRAFICO.search(texto)
+        n = m and re.fullmatch(r'A(\d+(?:\.\d+)*)', m.group(3))
+        if not n:
+            return None
+        visto.append((m.group(3), "A." + n.group(1)))
+        return m.start(3), m.end(3), "A." + n.group(1)
+    nueva = cambiar_letras(ancla, cambiar)
+    if not visto:
+        return ancla, None
+    return nueva, f"Aviso: número del anejo «⟪{visto[0][0]}⟫» → «⟪{visto[0][1]}⟫», como en lo publicado"
+
+
+def sin_punto_final(ancla):
+    """El título del gráfico no lleva punto al final (decisión del usuario, 2026-12-16, G_DO2628_02); sí los puntos
+    suspensivos y las abreviaturas («EE. UU.», «etc.»). Devuelve (ancla, aviso o None)."""
+    cuerpo = re.search(r'<xdr:txBody>.*?</xdr:txBody>', ancla, re.S)
+    if not cuerpo:
+        return ancla, None
+    trozos = [t for t in re.finditer(r'<a:t>([^<]*)</a:t>', cuerpo.group(0)) if html.unescape(t.group(1)).strip()]
+    if not trozos:
+        return ancla, None
+    ultimo = trozos[-1]
+    texto = html.unescape(ultimo.group(1))
+    limpio = texto.rstrip()
+    todo = html.unescape("".join(t.group(1) for t in trozos)).rstrip()
+    if (not limpio.endswith(".") or limpio.endswith("..") or
+            re.search(r'(?:\b[A-ZÁÉÍÓÚ]{1,3}\.|\betc\.)$', todo)):
+        return ancla, None
+    nuevo_t = f"<a:t>{html.escape(limpio[:-1] + texto[len(limpio):], quote=False)}</a:t>"
+    nuevo_cuerpo = cuerpo.group(0)[:ultimo.start()] + nuevo_t + cuerpo.group(0)[ultimo.end():]
+    return (ancla.replace(cuerpo.group(0), nuevo_cuerpo, 1),
+            f"Aviso: punto final del título quitado: «…{todo[-30:]}» (el título no lleva punto)")
+
+
 def renumerar_grafico(ancla, nuevo):
     """«Gráfico 2.1» → «Gráfico <nuevo>» (con el número del nombre del archivo)."""
     def cambiar(texto):
@@ -1924,6 +1964,9 @@ def textos(z, estado, autor=False):
             if numero_nuevo:
                 a = renumerar_grafico(a, numero_nuevo)
                 detalle.append(f"  número del nombre del archivo: «{numero_viejo}» → «{numero_nuevo}»")
+            a, anejo = numero_anejo(a)
+            if anejo:
+                detalle.append(anejo)
         elif tipo == "titulo":
             hechos.add("titulo")
             a = con_marco(a, marco_titulo, filas, final_regular=FINAL_TITULO)
@@ -1931,6 +1974,9 @@ def textos(z, estado, autor=False):
                 a = fijar_letra(a, 800, ROBOTO, quitar_negrita=True)
             detalle.append(f"Título «{corto}»: Roboto {'Regular 8' if grafico_suelto else 'Medium 8,5'} pt, marco y posición "
                            "de la plantilla")
+            a, punto = sin_punto_final(a)
+            if punto:
+                detalle.append(punto)
             final = FINAL_TITULO.search(html.unescape(texto))
             if final:
                 detalle.append(f"  «{final.group(0).strip()}» al final del título, en Roboto Regular")
@@ -9001,7 +9047,9 @@ def con_estilo(s, estilo):
     else:
         poner(h, orden, "spPr", f'<c:spPr><a:ln w="{ANCHO_LINEA_SERIE}"><a:noFill/></a:ln></c:spPr>')
         forma = forma_marcador(ser)[0]
-        poner(h, orden, "marker", marcador(forma, tamano_marcador(forma), color))
+        # El tamaño que puso el autor (decisión del usuario, 2026-12-16: G_DO2628_01, miles de puntos de 2 pt que a
+        # 5 pt eran una mancha); sin tamaño, el de la regla
+        poner(h, orden, "marker", marcador(forma, tamano_del_autor(ser) or tamano_marcador(forma), color))
     return "<c:ser>" + "".join(t for _, t in h) + "</c:ser>"
 
 
@@ -9468,14 +9516,10 @@ def tramas_y_lineas(xml, estilos, ancho_grafico=None, color_publicacion=None, fi
         que = {"linea": "línea", "trama": "trama", "marcador": "marcador"}[s["clase"]]
         if s["clase"] == "marcador":
             forma, auto = forma_marcador(original)
-            tam = tamano_marcador(forma)
-            descripcion = (f"{NOMBRES_MARCADOR.get(forma, forma)} de {tam} pt {estilo['linea'][0]} (la forma del autor"
-                           + (", la automática de Excel)" if auto else ")"))
             del_autor = tamano_del_autor(original)
-            if del_autor and del_autor != tam:
-                detalle.append(f"Aviso: «{nombre_serie(s['ser'])}»: marcador de ⟪{tam} pt⟫ (el autor lo tenía de "
-                               f"{del_autor} pt)" + marca_retoque("?", nombre_serie(s["ser"]), "tamano_marcador", del_autor,
-                                                                  f"Volver a {del_autor} pt"))
+            tam = del_autor or tamano_marcador(forma)
+            descripcion = (f"{NOMBRES_MARCADOR.get(forma, forma)} de {tam} pt {estilo['linea'][0]} (la forma del autor"
+                           + (", la automática de Excel" if auto else "") + (", su tamaño)" if del_autor else ")"))
         elif recta:
             descripcion = f"recta de referencia: sólida {estilo['linea'][0]}, 1 pt, sin marcadores"
         elif s["clase"] == "linea":
