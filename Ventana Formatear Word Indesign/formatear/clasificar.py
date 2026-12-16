@@ -1851,8 +1851,10 @@ def _citas_en_mayusculas(elementos):
         if e.papel in ('bibliografia', 'titulo_bibliografia', 'imagen', 'tabla') or not e.trozos:
             continue
         texto = e.texto
-        letras = [c for c in texto if c.isalpha()]
-        if not letras or sum(c.isupper() for c in letras) > len(letras) / 2:
+        # Nota del autor en MAYÚSCULAS: sin minúsculas («Traumatismos (FIGURA 8.9).» sí las tiene).
+        # Con siglas puede haber más mayúsculas que minúsculas y no ser una nota («VIDEO 14.3:
+        # Cirugía con ELIOS (ELT).», SEG cap. 13)
+        if not re.search(r'[a-záéíóúüñ]{3}', texto):
             continue
         cambios = []
         for m in RE_CITA_MAYUSCULAS.finditer(texto):
