@@ -606,8 +606,8 @@ struct Principal: View {
                     .help("Dar de alta un trabajo nuevo (libro o revista)")
             }
             ToolbarItem {
-                Button { almacen.cargar() } label: { Label("Recargar", systemImage: "arrow.clockwise") }
-                    .help("Vuelve a leer los archivos de trabajos/")
+                Button { almacen.cargar(); almacen.revisarTodos() } label: { Label("Recargar", systemImage: "arrow.clockwise") }
+                    .help("Vuelve a leer los trabajos y revisa el correo y el disco de todos")
             }
             ToolbarItem {
                 Button { NSWorkspace.shared.open(carpetaTrabajos) } label: { Label("Carpeta de datos", systemImage: "folder") }
