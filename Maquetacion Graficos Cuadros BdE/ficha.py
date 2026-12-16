@@ -193,7 +193,7 @@ def serie(tipo, grupo, ser, oculta):
     # Etiquetas tomadas de un rango de celdas (anotaciones: «Eventos» del G_IA2025_1.1 b)
     rango = re.search(r'<c15:dlblRangeCache>.*?</c15:dlblRangeCache>', ser, re.S)
     if rango and "showDataLabelsRange" in ser:
-        textos_r = {i: html.unescape(t) for i, t in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]*)</c:v>', rango.group(0)) if t.strip()}
+        textos_r = {i: html.unescape(t) for i, t in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', rango.group(0)) if t.strip()}
         if textos_r:
             s["etiquetas_rango"] = textos_r
             s["anotaciones"] = anotaciones(ser, textos_r)
@@ -354,7 +354,7 @@ def niveles_categorias(cat, eje):
     n = int((re.search(r'<c:ptCount val="(\d+)"', cat) or [None, "0"])[1])
     niveles = []
     for lvl in re.findall(r'<c:lvl>(.*?)</c:lvl>', cat, re.S)[1:]:
-        pts = [(int(i), html.unescape(v)) for i, v in re.findall(r'<c:pt idx="(\d+)"><c:v>([^<]*)</c:v></c:pt>', lvl)]
+        pts = [(int(i), html.unescape(v)) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*><c:v>([^<]*)</c:v></c:pt>', lvl)]
         grupos = []
         for k, (i, v) in enumerate(pts):
             fin = (pts[k + 1][0] if k + 1 < len(pts) else n) - 1
@@ -602,6 +602,9 @@ def ficha(archivo):
                "idioma": M.idioma(archivo.name), "numero": None, "continuacion": False, "titulo": None,
                "cabecera_recuadro": None, "paneles": paneles, "fuente": None, "notas": [], "otros_textos": [],
                "avisos": avisos}
+        # Color de la pastilla (el de la publicación): el script pone con él el «Color del tema» de la plantilla
+        pastilla = next((a for a in partes if M.ANCLA.fullmatch(a) and M.es_pastilla(a)), None)
+        out["color_pastilla"] = (M.color_de(pastilla) or "").upper() or None if pastilla else None
         titulo_con_numero = None
         for i, (tipo, gi) in sorted(tipos.items()):
             a = partes[i]

@@ -208,14 +208,72 @@ Si la plantilla tiene la capa «GRÁFICOS-CUADROS», `principal()` va a `princip
     `titulo_rel` x, y en fracciones del gráfico, `titulo_giro`) donde estaban. (b) **barras en un eje de fechas**:
     en unidades de su base (meses: cada barra en su mes), y etiquetas giradas (`giro_etiquetas`: −90 de Excel →
     de abajo arriba). «Otros» y demás colores: los de la guía por orden; se revisan a mano (usuario, 2026-12-10).
-- Prueba de toda la cadena: `hacer.sh <nombre> [dibujar|pdf]` en el scratchpad de la sesión (motor 5 pasos →
-  ficha → dibujo → PNG del dibujado y del publicado; «dibujar», sin el motor; «pdf», con el PDF de Excel).
+- Prueba de toda la cadena (2026-12-16; antes `hacer.sh` en el scratchpad, que se perdió):
+  `herramientas/probar.sh <…/Graficos AUTOR/N.xlsx> [id_publicacion] [dibujar]`. Motor (empezar, pasos 1-5,
+  terminar) → «N EXCEL.xlsx» → ficha → dibujo con la plantilla → «N.ai» y PNG del dibujado y del .ai publicado
+  (si existe en «Graficos ILUSTRATOR»), todo en la carpeta «Graficos APP» hermana de la de AUTOR. Publicación por
+  defecto: documentos-ocasionales-y-de-trabajo; «dibujar», sin el motor.
+- **Comparar también con el Excel** (2026-12-16, petición del usuario): el Excel terminado y el .ai deben llevar la
+  misma información y parecerse a la vista (correcciones por PDF del Excel o por .ai: el otro se pone al día).
+  `probar.sh` saca además «N-EXCEL.png» (PDF del Mac de la hoja del gráfico, solo para comparar). Con lo
+  publicado no cuentan como error los textos corregidos después ni las distancias (colocado a mano).
+- **Puntos con atributos** (2026-12-16, G_DO2624_01, panel 1.b): Excel escribe a veces `<c:pt idx="2"
+  formatCode="General">`; el motor y la ficha solo leían `<c:pt idx="2">` y la escala automática de las barras
+  apiladas salía con la mitad de los datos (0-18 de 2 en 2 en vez de 0-25 de 5 en 5, y la barra se salía). Ahora
+  admiten atributos en todas partes.
+- **Categorías de dos niveles sin etiquetas de varios niveles** (`noMultiLvlLbl`, 2026-12-16, G_DO2624_01 c):
+  Excel junta el texto del nivel de fuera solo a la primera categoría de su grupo («Falta de personal cualificado
+  PYMEs», las otras dos sin «PYMEs»). El motor (`etiquetas_categorias`) se lo ponía a todas, y la ficha y el .ai
+  también; corregido en el motor (sirve también para medir si caben).
+- **G_DO2624_02** (2026-12-16): una categoría vacía (el hueco entre grupos del 2.c) paraba el script («Illegal
+  Argument» al alinear un texto vacío): ya no. En el motor (ver su README): intervalo fijado cuando el autor fija el
+  máximo o el mínimo (opción A) y alto de la leyenda con la regla de la plantilla del .ai (4,94 mm por entrada).
+  Queda la diferencia del 2.a: entradas de 1 a 3 líneas; Excel da a todas el hueco de la más alta.
+- **Color del tema** (2026-12-16, G_DO2624_01): la ficha lleva `color_pastilla` (la pastilla del Excel) y el script
+  cambia con él la tinta «Color del tema» de la plantilla (banda, filetes, «Gráfico N», títulos): FFE0C9 → Naranja
+  (DO), B3D9FF → Azul, F3CED3 → Rojo/Cobre, CECDB7 → Marrón, BAFFFC → Celeste, D9D9D9 → Gris (valores del V3).
+- **Paneles lado a lado y más de 3** (2026-12-16, G_DO2628_01, 2×2 de dispersión): la plantilla trae 3 capas de
+  panel con los títulos en la primera columna. El script crea «Panel 4»… copiando la «Panel 3» (título «X.d» y sus
+  leyendas), mueve cada título a su columna (`titulo_caja_mm` x) y pone en fila, de izquierda a derecha, la leyenda que
+  el Excel tiene debajo del trazado (`leyenda.rel` y > 0,5), midiendo el texto real (el cuadro de área mide todo su ancho).
+- **Cruce del eje fuera de la escala** (2026-12-16, G_DO2628_01 c y G_DO2628_03): «cruza en 0» con la escala de 40 a
+  140 o de 6 a 9 dibujaba el eje fuera del trazado; Excel lo pone en el extremo, y el script también (barras, líneas
+  y dispersión).
+- **Resto de gráficos de los DO** (2026-12-16): G_DO2628_01, 02, 03 y A_DO2628_G_01 hechos; listado de lo que la app
+  cambia respecto al AUTOR en `Documentos Ocasionales/Español/Graficos APP/Modificaciones.md`. El PDF del Excel del
+  Mac descoloca o pierde los puntos de las dispersiones grandes y los marcadores de las líneas (también con el Excel
+  del autor): no sirve para comparar esos.
 
 ## Documentos Ocasionales (desde 2026-12-10)
 
 Carpeta `Documentos Ocasionales/` aparte de las de Gráficos y Cuadros Excel BdE, para no mezclar: por idioma
 (`Español`, `Ingles`), `Graficos AUTOR` / `Graficos TERMINADOS` (Excel, PDF y ficha) / `Graficos ILUSTRATOR` y lo
 mismo para `Cuadros`.
+
+Material de prueba (2026-12-16), copiado de `~/Desktop/Cuadros  y Graficos BdE` con el número del documento en
+el nombre. AUTOR = el Excel que mandó el autor; TERMINADOS = el hecho a mano en su día; ILUSTRATOR = el .ai
+publicado. Así se compara cómo deja la app cada gráfico/cuadro.
+
+- **DO2624 Hess-Posada** (uso de la IA; en el escritorio, `Documentos Ocasionales/2624_Hess-Posada`):
+  `G_DO2624_01…05`. AUTOR ← `CopiaSeguridad/29-09-2026/Gráfico_N.xlsx` (hay también un `Gráfico_5_v2`, no
+  copiado); TERMINADOS ← `DO26XX_Hess-Posada TERMINADOS/G_DO26XX_0N`; .ai ← `Graficos/`. Inglés: solo el
+  terminado traducido (`INGLES/COPIASEGURIDAD/GIng_DO26XX_0N`) y sus .ai: para probar la traducción.
+  El usuario quitó (2026-12-16) los 03, 04 y 05 en español: eran imágenes pegadas en el Excel, no gráficos.
+  Los AUTOR 01 y 02 de aquí y los 02 y 03 del DO2628 los «reseteó» el usuario (13:01-13:02) para ver qué
+  cambia la app.
+- **DO2628 Basso-Denis-García Miralles-Labeaga** (microsimulador de pensiones; `26XX_Basso-…`): los del autor
+  están en `CopiaSeguridad/03-11-2026` (la carpeta «ORIGINALES» no lo es: su 01 y su anejo son iguales a los
+  terminados). Gráficos: `G_DO2628_01` ← G1_rentasObsSimul (se publicó partido en 01 y 01_cont: el 01_cont no
+  tiene AUTOR propio), `02` ← G2_resultadosMNL, `03` ← G3_dumEdadProcIng, `A_DO2628_G_01` ← GA1_propAltas….
+  Cuadros (por el título): `C_DO2628_01` ← C1_resultadosMNL_1, `02` ← C2_parProcIng…, `03` ← C3_MNLsimple,
+  `04` ← C4_agregadosPensiones2021; C1_resultadosMNL_2 no se publicó.
+- **DO2621/2622 González-Linares**: sin Excel del autor (mandó PowerPoint y PNG); no sirve.
+
+Páginas publicadas, juntas para comparar al final (de `bde.es/f/webbe/SES/Secciones/Publicaciones/
+PublicacionesSeriadas/DocumentosOcasionales/26/Fich/do26NN.pdf`; inglés `…/Files/do26NNe.pdf`):
+`Español/DO2624_graficos_publicados.pdf` (5 págs.), `Ingles/DO2624_charts_published_Ing.pdf` (5),
+`Español/DO2628_graficos_cuadros_publicados.pdf` (8: Gráfico 1 en dos páginas, Cuadros 1-4, Gráficos 2, 3 y A.1;
+la del Cuadro 2 lleva también el Gráfico 3).
 
 ## Reglas comunes en los motores (2026-12-10)
 
