@@ -1,0 +1,547 @@
+{
+ "version_ficha": 1,
+ "archivo": "G_DO2624_01 EXCEL.xlsx",
+ "tipo": "grafico",
+ "recuadro": false,
+ "idioma": "es",
+ "numero": "1",
+ "continuacion": false,
+ "titulo": [
+  [
+   {
+    "t": "Aumenta el uso de la inteligencia artificial por parte de las empresas"
+   }
+  ]
+ ],
+ "cabecera_recuadro": null,
+ "paneles": [
+  {
+   "n": 1,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "clustered",
+     "hueco": 150,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "2024",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      14.5,
+      18.0,
+      52.9,
+      51.1
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "2026",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      29.3,
+      34.9,
+      67.4,
+      70.5
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 80.0,
+     "paso": 10.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "etiquetas": [
+     "IA predictiva",
+     "IA generativa",
+     "IA predictiva",
+     "IA generativa"
+    ],
+    "niveles": [
+     [
+      {
+       "texto": "PYMEs",
+       "desde": 0,
+       "hasta": 1
+      },
+      {
+       "texto": "Grandes",
+       "desde": 2,
+       "hasta": 3
+      }
+     ]
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "2024",
+     "2026"
+    ],
+    "rel": [
+     0.7227,
+     0.0565,
+     0.1197,
+     0.3255
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    49.86
+   ],
+   "caja_mm": [
+    2.55,
+    23.76,
+    161.07,
+    49.86
+   ],
+   "trazado_mm": [
+    5.6,
+    4.3,
+    106.58,
+    34.34
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0347,
+    0.0,
+    0.191,
+    0.0665
+   ],
+   "titulo": [
+    [
+     {
+      "t": "1.a  Uso de las principales tecnologías de IA en 2026 por tamaño"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    14.01,
+    163.61,
+    6.39
+   ]
+  },
+  {
+   "n": 2,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "stacked",
+     "hueco": 150,
+     "solape": 100,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Uso muy esporádico",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      8.51961015405793,
+      8.404048468186698,
+      4.039183736370902,
+      5.4969951004405
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Uso moderado o elevado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      6.359966896334544,
+      8.544369447512471,
+      10.46173008542745,
+      13.988078592862731
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 25.0,
+     "paso": 5.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "etiquetas": [
+     "IA predictiva",
+     "IA generativa",
+     "IA predictiva",
+     "IA generativa"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Uso muy esporádico",
+     "Uso moderado o elevado"
+    ],
+    "rel": [
+     0.7227,
+     0.0565,
+     0.2631,
+     0.3255
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    49.86
+   ],
+   "caja_mm": [
+    2.55,
+    88.86,
+    161.07,
+    49.86
+   ],
+   "trazado_mm": [
+    6.28,
+    4.3,
+    105.9,
+    34.34
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.039,
+    0.0,
+    0.191,
+    0.0665
+   ],
+   "titulo": [
+    [
+     {
+      "t": "1.b  Variación entre 2024 y 2026 en el uso de las principales tecnologías de IA por tamaño"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    79.12,
+    163.61,
+    6.39
+   ]
+  },
+  {
+   "n": 3,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "stacked",
+     "hueco": 150,
+     "solape": 100,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Relevante",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      36.0941523812509,
+      27.2988830394417,
+      29.8660365811202,
+      42.6010263984002,
+      38.9073167148114,
+      41.3565918452319
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Muy relevante",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      13.5190010968344,
+      11.8560454395109,
+      8.09255906190804,
+      15.3874029684608,
+      8.85926750044204,
+      5.6713876167707
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 70.0,
+     "paso": 10.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "etiquetas": [
+     "Falta de personal cualificado PYMEs",
+     "Incertidumbre sobre las consecuencias legales",
+     "Incompatibilidad con equipos en la empresa",
+     "Falta de personal cualificado Grandes",
+     "Dificultades con la calidad de los datos",
+     "Costes demasiado altos"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Relevante",
+     "Muy relevante"
+    ],
+    "rel": [
+     0.7227,
+     0.0513,
+     0.1843,
+     0.2957
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    54.88
+   ],
+   "caja_mm": [
+    2.55,
+    153.97,
+    161.07,
+    54.88
+   ],
+   "trazado_mm": [
+    5.6,
+    4.3,
+    106.58,
+    36.9
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0347,
+    0.0,
+    0.191,
+    0.0604
+   ],
+   "titulo": [
+    [
+     {
+      "t": "1.c  Principales obstáculos para el uso de IA"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    144.22,
+    163.61,
+    6.39
+   ]
+  }
+ ],
+ "fuente": [
+  [
+   {
+    "t": "FUENTE: Banco de España (EBAE)"
+   }
+  ]
+ ],
+ "notas": [],
+ "otros_textos": [],
+ "avisos": [],
+ "color_pastilla": "FFE0C9",
+ "fuente_caja_mm": [
+  2.55,
+  211.26,
+  161.07,
+  25.74
+ ]
+}

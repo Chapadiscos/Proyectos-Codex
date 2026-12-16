@@ -108,6 +108,7 @@
       "fase": "correcciones_recibidas",
       "fase_confirmada": true,
       "version_enviada": "V3",
+      "videos_enviados": "2026-12-16 14:37:53",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 4"],
         "correcciones": ["CORRECCIONES/Capirulo 4"],
@@ -124,7 +125,10 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V3 enviado el 2-12; contestaron el 5-12 y abrieron hilo nuevo el 13-12, aún sin contestar." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Correcciones recibidas" },
-        { "fecha": "2026-12-15", "texto": "Hay que sustiuir el vídeo actual por otro nuevo (Esperando enlace)" }
+        { "fecha": "2026-12-15", "texto": "Hay que sustiuir el vídeo actual por otro nuevo (Esperando enlace)" },
+        { "fecha": "2026-12-16", "texto": "Vídeos dados por subidos (1)" },
+        { "fecha": "2026-12-16", "texto": "Vídeos dados por subidos (1)" },
+        { "fecha": "2026-12-16", "texto": "Vídeos dados por subidos (1)" }
       ]
     },
     {
@@ -278,7 +282,7 @@
       "titulo": "Uveítis",
       "parte": 2,
       "autores": "",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 10"],
@@ -295,7 +299,8 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
         { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
-        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 «CAPÍTULO 11 V7.docx» (numeración antigua; guardado como «CAPÍTULO 10 V7.docx») y las figuras por Drive (guardadas como 10.x)." }
+        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 «CAPÍTULO 11 V7.docx» (numeración antigua; guardado como «CAPÍTULO 10 V7.docx») y las figuras por Drive (guardadas como 10.x)." },
+        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {
@@ -349,7 +354,7 @@
       "titulo": "Lentes gonioscópicas y gonioscopia quirúrgica",
       "parte": 2,
       "autores": "",
-      "fase": "galerada",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 12"],
@@ -372,7 +377,8 @@
         { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" },
         { "fecha": "2026-12-16", "texto": "Hilo «CAPÍTULO 12 - Modificaciones» pasado al cap. 11: es de Traumatismos (numeración antigua)." },
-        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): Reimportar con Crear Publicación." }
+        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): Reimportar con Crear Publicación." },
+        { "fecha": "2026-12-16", "texto": "Fase: Galerada → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {
@@ -381,7 +387,7 @@
       "titulo": "MIGS (cirugía angular)",
       "parte": 3,
       "autores": "",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 13"],
@@ -399,7 +405,8 @@
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
         { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
         { "fecha": "2026-12-16", "texto": "Recibido el 15-12 como «CAPÍTULO 14 - Cirugía angular» (numeración antigua): Word «amarillo maquetado v3», figuras y 8 vídeos. Proponen una opción de maquetado solo como idea." },
-        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): 8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." }
+        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): 8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." },
+        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {

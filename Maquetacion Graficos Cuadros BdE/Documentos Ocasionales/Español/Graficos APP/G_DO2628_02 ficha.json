@@ -1,0 +1,456 @@
+{
+ "version_ficha": 1,
+ "archivo": "G_DO2628_02 EXCEL.xlsx",
+ "tipo": "grafico",
+ "recuadro": false,
+ "idioma": "es",
+ "numero": "2",
+ "continuacion": false,
+ "titulo": [
+  [
+   {
+    "t": "Distribución de las edades de jubilación completa y parcial: observadas vs. predichas por el modelo logit multinomial"
+   }
+  ]
+ ],
+ "cabecera_recuadro": null,
+ "paneles": [
+  {
+   "n": 1,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "clustered",
+     "hueco": 75,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Observado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      235.0,
+      29.0,
+      48.0,
+      14.0,
+      120.0,
+      48.0,
+      58.0,
+      32.0,
+      367.0,
+      66.0,
+      13.0,
+      13.0,
+      14.0,
+      6.0,
+      4.0,
+      5.0,
+      4.0,
+      4.0,
+      3.0
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Predicho",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      240.0,
+      4.0,
+      3.0,
+      0.0,
+      57.0,
+      3.0,
+      2.0,
+      1.0,
+      408.0,
+      69.0,
+      2.0,
+      4.0,
+      4.0,
+      1.0,
+      3.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 450.0,
+     "paso": 50.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "numero",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "giro_etiquetas": -90.0,
+    "formato": "General",
+    "etiquetas": [
+     "61",
+     "61,5",
+     "62",
+     "62,5",
+     "63",
+     "63,5",
+     "64",
+     "64,5",
+     "65",
+     "65,5",
+     "66",
+     "66,5",
+     "67",
+     "67,5",
+     "68",
+     "68,5",
+     "69",
+     "69,5",
+     "70"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Observado",
+     "Predicho"
+    ],
+    "rel": [
+     0.7227,
+     0.0565,
+     0.1611,
+     0.3255
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    49.86
+   ],
+   "caja_mm": [
+    2.55,
+    23.76,
+    161.07,
+    49.86
+   ],
+   "trazado_mm": [
+    6.98,
+    4.3,
+    105.19,
+    37.39
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "Número de jubilaciones"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0433,
+    0.0,
+    0.1695,
+    0.0665
+   ],
+   "titulo": [
+    [
+     {
+      "t": "2.a  Jubilación completa"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    14.01,
+    163.61,
+    6.39
+   ]
+  },
+  {
+   "n": 2,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "clustered",
+     "hueco": 150,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Observado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      137.0,
+      61.0,
+      41.0,
+      28.0,
+      23.0,
+      21.0,
+      21.0,
+      18.0,
+      14.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Predicho",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      27.0,
+      29.0,
+      10.0,
+      7.0,
+      3.0,
+      7.0,
+      7.0,
+      10.0,
+      14.0,
+      2.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 160.0,
+     "paso": 20.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "numero",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "giro_etiquetas": -90.0,
+    "formato": "General",
+    "etiquetas": [
+     "61",
+     "61,5",
+     "62",
+     "62,5",
+     "63",
+     "63,5",
+     "64",
+     "64,5",
+     "65",
+     "65,5",
+     "66",
+     "66,5",
+     "67",
+     "67,5",
+     "68",
+     "68,5",
+     "69",
+     "69,5",
+     "70"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Observado",
+     "Predicho"
+    ],
+    "rel": [
+     0.7227,
+     0.0565,
+     0.1611,
+     0.3255
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    49.86
+   ],
+   "caja_mm": [
+    2.55,
+    88.86,
+    161.07,
+    49.86
+   ],
+   "trazado_mm": [
+    6.98,
+    4.3,
+    105.19,
+    37.39
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "Número de jubilaciones"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0433,
+    0.0,
+    0.1695,
+    0.0665
+   ],
+   "titulo": [
+    [
+     {
+      "t": "2.b  Jubilación parcial"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    79.12,
+    163.61,
+    6.39
+   ]
+  }
+ ],
+ "fuente": [
+  [
+   {
+    "t": "FUENTE: Banco de España."
+   }
+  ]
+ ],
+ "notas": [],
+ "otros_textos": [],
+ "avisos": [],
+ "color_pastilla": "FFE0C9",
+ "fuente_caja_mm": [
+  2.55,
+  141.12,
+  161.07,
+  29.39
+ ]
+}

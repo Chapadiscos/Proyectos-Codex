@@ -36,6 +36,7 @@
         trazadoSinUnidades: 9.36,     // última línea del título → arriba del área, sin unidades encima (barras horizontales)
         huecoEtiquetaDatos: 2.1,      // final de la barra → etiqueta de datos («outEnd»)
         huecoAnotacion: 1,
+        huecoLeyendaFila: 3,          // leyenda en fila: texto de una entrada → muestra de la siguiente
         huecoLeyenda: 2.23,           // texto de una leyenda → el de la siguiente (plantilla: 4,94 entre líneas de 2,71)            // punto → anotación (por defecto, a la derecha), antes del desplazamiento del Excel
         unidadesFinalDesdeValores: 3.85 // números del eje de abajo → unidades al final del eje (debajo, a la derecha)
     };
@@ -52,6 +53,31 @@
         "Azul": ["Trama lineas verticales"], "Rosa": ["Trama lineas oblicua abajo", "Trama lineas oblicuas abajo"],
         "Marrón": ["Trama franjas verticales"]
     };
+
+    // «Color del tema» de la plantilla según la pastilla del Excel (la publicación). Valores del V3 de «Graficos
+    // Illus BdE» (THEME_COLORS); pastillas del archivo de retículas («maquetar_excel.py publicaciones»).
+    var COLOR_TEMA = {
+        "FFE0C9": {nombre: "Naranja (DO)", mode: "CMYK", values: [9.18, 71.85, 98.2, 1.36]},
+        "F3CED3": {nombre: "Rojo/Cobre", mode: "CMYK", values: [29, 76, 46, 26]},
+        "CECDB7": {nombre: "Marrón (Biblioteca)", mode: "CMYK", values: [21.2, 72.67, 70.61, 10.57]},
+        "D9D9D9": {nombre: "Gris", mode: "Lab", values: [42, 2, 5]},
+        "BAFFFC": {nombre: "Celeste", mode: "CMYK", values: [81.52, 24.61, 36.62, 7.49]},
+        "B3D9FF": {nombre: "Azul", mode: "Lab", values: [30, -10, -28]}
+    };
+
+    function ponerColorTema(doc, ficha, avisos) {
+        var t = ficha.color_pastilla ? COLOR_TEMA[ficha.color_pastilla] : null;
+        if (!t) {
+            avisos.push(ficha.color_pastilla ? "Pastilla de color " + ficha.color_pastilla + " sin color del tema conocido: queda el de la plantilla"
+                                             : "El Excel no tiene pastilla: queda el color del tema de la plantilla");
+            return;
+        }
+        var c;
+        if (t.mode === "CMYK") { c = new CMYKColor(); c.cyan = t.values[0]; c.magenta = t.values[1]; c.yellow = t.values[2]; c.black = t.values[3]; }
+        else { c = new LabColor(); c.l = t.values[0]; c.a = t.values[1]; c.b = t.values[2]; }
+        try { doc.spots.getByName("Color del tema").color = c; log("Color del tema: " + t.nombre); }
+        catch (e) { avisos.push("No he podido poner el color del tema (" + t.nombre + "): " + e.message); }
+    }
 
     function log(t) { registro.push(t); }
     function mm(v) { return v * PT; }
@@ -137,7 +163,8 @@
     function textoPunto(capa, parrafos, x, y, peso, cuerpo, alineacion) {
         var tf = capa.textFrames.pointText([x, y]);
         ponerTrozos(tf, typeof parrafos === "string" ? [[{t: parrafos}]] : parrafos, peso, cuerpo);
-        if (alineacion) { tf.textRange.paragraphAttributes.justification = alineacion; }
+        // (un texto vacío, como una categoría en blanco, no admite alineación: «Illegal Argument», G_DO2624_02 b)
+        if (alineacion && tf.contents.length) { tf.textRange.paragraphAttributes.justification = alineacion; }
         return tf;
     }
 
@@ -317,6 +344,7 @@
 
         var vCruce = ev.cruce_en !== null && ev.cruce_en !== undefined ? ev.cruce_en
             : (ev.cruce === "max" ? vmax : (ev.cruce === "min" ? vmin : (vmin <= 0 && vmax >= 0 ? 0 : vmin)));
+        vCruce = Math.max(Math.min(vmin, vmax), Math.min(Math.max(vmin, vmax), vCruce));   // fuera de la escala: Excel lo pone en el extremo (G_DO2628_03: cruza en 0, escala de 6 a 9)
 
         // Rejilla (sin la línea que coincide con el eje de categorías)
         var rejilla = grupo.groupItems.add();
@@ -634,6 +662,9 @@
         // (cruce_en de un eje = dónde lo cruza el otro, en unidades de este: ver ficha.eje_valores)
         xCruce = ex.cruce_en !== null && ex.cruce_en !== undefined ? ex.cruce_en : xCruce;
         yCruce = ey.cruce_en !== null && ey.cruce_en !== undefined ? ey.cruce_en : yCruce;
+        // Cruce fuera de la escala (cruza en 0 con la escala de 40 a 140: G_DO2628_01 1.c): Excel lo pone en el extremo
+        xCruce = Math.max(ex.min, Math.min(ex.max, xCruce));
+        yCruce = Math.max(ey.min, Math.min(ey.max, yCruce));
         var rejilla = grupo.groupItems.add(), ejes = grupo.groupItems.add();
         rejilla.name = "Rejilla"; ejes.name = "Ejes";
         if (ey.rejilla) { for (k = 0; k < vy.length; k++) { if (Math.abs(vy[k] - yCruce) > 1e-9) { linea(rejilla, xEje, Y(vy[k]), xFin, Y(vy[k]), COLOR_REJILLA, GROSOR.rejilla); } } }
@@ -862,6 +893,7 @@
 
         var vCruce = ev.cruce_en !== null && ev.cruce_en !== undefined ? ev.cruce_en
             : (ev.cruce === "max" ? vmax : (ev.cruce === "min" ? vmin : (vmin <= 0 && vmax >= 0 ? 0 : vmin)));
+        vCruce = Math.max(Math.min(vmin, vmax), Math.min(Math.max(vmin, vmax), vCruce));   // fuera de la escala: Excel lo pone en el extremo (G_DO2628_03: cruza en 0, escala de 6 a 9)
 
         // Rejilla vertical (sin la línea del eje de categorías)
         var rejilla = grupo.groupItems.add();
@@ -1021,6 +1053,33 @@
         }
     }
 
+    // Dónde acaba de verdad el texto (un cuadro de área mide todo su ancho): con una copia en contornos
+    function derechaTexto(tf) {
+        try { var c = tf.duplicate().createOutline(), x = c.geometricBounds[2]; c.remove(); return x; } catch (e) { return tf.geometricBounds[2]; }
+    }
+
+    // Capa «Panel n» (n > 3) copiada de la «Panel 3» de la plantilla: su título («X.c» → «X.d»…) y sus leyendas
+    function capaPanelExtra(raiz, n) {
+        try { raiz.layers.getByName("Panel " + n); return; } catch (e) {}
+        var modelo = raiz.layers.getByName("Panel 3"), nueva = raiz.layers.add(), i, j, it;
+        modelo.locked = false;
+        nueva.name = "Panel " + n;
+        nueva.move(modelo, ElementPlacement.PLACEAFTER);
+        for (i = modelo.pageItems.length - 1; i >= 0; i--) {
+            it = modelo.pageItems[i];
+            if (it.parent !== modelo || /^Texto\+flecha/.test(it.name)) { continue; }
+            it.duplicate(nueva, ElementPlacement.PLACEATBEGINNING);
+        }
+        var t = buscarTexto(nueva, function (x) { return /^X\.c/.test(x.contents); });
+        if (t) { t.contents = t.contents.replace(/^X\.c/, "X." + "abcdefghij".charAt(n - 1)); }
+        for (i = 0; i < modelo.layers.length; i++) {
+            var sub = modelo.layers[i], subN = nueva.layers.add();
+            sub.locked = false;
+            subN.name = sub.name.replace(/3$/, String(n));
+            for (j = sub.pageItems.length - 1; j >= 0; j--) { sub.pageItems[j].duplicate(subN, ElementPlacement.PLACEATBEGINNING); }
+        }
+    }
+
     function moverArriba(item, yArriba) { item.translate(0, yArriba - item.geometricBounds[1]); }
 
     function principalGraficos(doc, ficha) {
@@ -1032,13 +1091,16 @@
         var tfF = capaF.textFrames.getByName("FUENTE: SIN BOTÓN");
         var L = tfF.geometricBounds[0];
         var avisos = [], n, i, k;
-        if (ficha.paneles.length > 3) { avisos.push("La plantilla tiene 3 paneles y la ficha " + ficha.paneles.length + ": solo se dibujan 3"); }
+        // Más de 3 paneles (G_DO2628_01, 2×2): capas «Panel 4»… copiadas de la «Panel 3» de la plantilla
+        var nPaneles = Math.max(3, ficha.paneles.length);
+        for (n = 4; n <= nPaneles; n++) { capaPanelExtra(raiz, n); }
 
         // Origen vertical: el título del panel 1 de la plantilla ↔ el del Excel
         var capa1 = raiz.layers.getByName("Panel 1");
         var tit1 = buscarTexto(capa1, function (t) { return /^X\.a/.test(t.contents); });
         if (!tit1) { throw new Error("No encuentro «X.a  Título del panel 1» en la capa «Panel 1»"); }
         var p1 = ficha.paneles[0];
+        ponerColorTema(doc, ficha, avisos);
         var basePanel = bandaTitulo(doc, raiz, ficha, avisos);
         if (basePanel !== null) { tit1.translate(0, basePanel); }
         var y0 = tit1.geometricBounds[1];
@@ -1047,12 +1109,12 @@
         function Xai(xmm) { return L + mm(xmm); }
         var yFinal = null;
 
-        for (n = 1; n <= 3; n++) {
+        for (n = 1; n <= nPaneles; n++) {
             var capa = raiz.layers.getByName("Panel " + n), panel = ficha.paneles[n - 1];
             capa.locked = false;
             if (!panel) { capa.visible = false; continue; }
             capa.visible = true;
-            var letra_ = "abc".charAt(n - 1);
+            var letra_ = "abcdefghij".charAt(n - 1);
             var tTit = buscarTexto(capa, function (t) { return new RegExp("^X\\." + letra_).test(t.contents); });
             if (tTit) {
                 if (panel.titulo) {
@@ -1061,6 +1123,8 @@
                     ponerTextoEstilo(doc, tTit, panel.titulo);   // (el estilo de párrafo quita las cursivas: otra vez)
                     tTit.name = "Título panel " + n;
                     moverArriba(tTit, Yai(panel.titulo_caja_mm ? panel.titulo_caja_mm[1] : panel.caja_mm[1] - 10));
+                    // Paneles lado a lado: el título, en su columna (la plantilla los trae todos en la primera)
+                    if (panel.titulo_caja_mm && p1.titulo_caja_mm) { tTit.translate(mm(panel.titulo_caja_mm[0] - p1.titulo_caja_mm[0]), 0); }
                 } else {
                     tTit.hidden = true;
                 }
@@ -1098,7 +1162,7 @@
                 colocar(tU, dib.xEje - mm(M.unidadesAntesDelEje), yTop + mm(M.trazadoDesdeUnidades), "izquierda");
             }
             // Leyenda: los elementos de la plantilla, desde arriba del área del gráfico, uno debajo de otro
-            ponerLeyenda(doc, capa, panel, n, yTop, avisos);
+            ponerLeyenda(doc, capa, panel, n, yTop, avisos, {x: Xai(cj[0]), y: Yai(cj[1]), w: mm(cj[2]), h: mm(cj[3])});
             yFinal = dib.yBajo;
         }
 
@@ -1222,7 +1286,7 @@
         return aplicarTrama(doc, item, estilo);
     }
 
-    function ponerLeyenda(doc, capa, panel, n, yTop, avisos) {
+    function ponerLeyenda(doc, capa, panel, n, yTop, avisos, chart) {
         var capaL;
         try { capaL = capa.layers.getByName("leyendas panel " + n); } catch (e) { avisos.push("Sin la capa «leyendas panel " + n + "»"); return; }
         capaL.locked = false;
@@ -1249,6 +1313,11 @@
         if (!panel.leyenda) { entradas = []; }
         entradas = ordenLeyenda(panel, entradas);
         var y = yTop, usados = 0;
+        // Leyenda debajo del trazado (paneles lado a lado: G_DO2628_01 1.d): las entradas en fila, de izquierda a
+        // derecha y después hacia abajo, desde donde la tiene el Excel
+        var rl = panel.leyenda && panel.leyenda.rel, enFila = !!(rl && chart && rl[1] > 0.5);
+        var xFila0 = enFila ? chart.x + rl[0] * chart.w : 0, xFilaFin = enFila ? chart.x + (rl[0] + rl[2]) * chart.w : 0, xFila = xFila0, yFilaSig = null;
+        if (enFila) { y = chart.y - rl[1] * chart.h; }
         for (k = 1; k <= 20; k++) {
             var muestra = null, texto = null, j;
             for (j = 0; j < capaL.pageItems.length; j++) {
@@ -1265,13 +1334,26 @@
             ajustarAlto(texto);
             if (s.tipo === "barra") { tramaLeyenda(doc, muestra, s.estilo); } else if (s.clase !== "marcador") { aplicarLinea(doc, muestra, s.estilo); }
             muestra.translate(0, (y + desfase) - muestra.geometricBounds[1]);
+            if (enFila) {
+                var dxF = xFila - muestra.geometricBounds[0], dTxt = derechaTexto(texto) - texto.geometricBounds[2];
+                if (usados > 0 && texto.geometricBounds[2] + dTxt + dxF > xFilaFin + mm(1)) {
+                    // No cabe: a la línea siguiente
+                    texto.translate(0, yFilaSig - y); muestra.translate(0, yFilaSig - y);
+                    y = yFilaSig; xFila = xFila0; dxF = xFila - muestra.geometricBounds[0];
+                }
+                texto.translate(dxF, 0); muestra.translate(dxF, 0);
+            }
             if (s.clase === "marcador") {
                 // Solo marcador: el marcador en el centro de la muestra (que se oculta)
                 var bm = muestra.geometricBounds;
                 marcador(doc, capaL, s.marcador, s.tamano_marcador || 5, (bm[0] + bm[2]) / 2, (bm[1] + bm[3]) / 2, s.estilo).name = "Marcador leyenda " + k;
                 muestra.hidden = true;
             }
-            y = texto.geometricBounds[3] - mm(M.huecoLeyenda);
+            if (enFila) {
+                xFila = derechaTexto(texto) + mm(M.huecoLeyendaFila);
+                var ySig = texto.geometricBounds[3] - mm(M.huecoLeyenda);
+                yFilaSig = yFilaSig === null || usados === 0 || ySig < yFilaSig ? ySig : yFilaSig;
+            } else { y = texto.geometricBounds[3] - mm(M.huecoLeyenda); }
             usados++;
         }
         if (usados < entradas.length) { avisos.push("Panel " + n + ": la plantilla tiene " + usados + " leyendas y hacen falta " + entradas.length); }
@@ -1289,6 +1371,37 @@
         throw new Error("No encuentro el marco de la retícula (172 mm) en la capa «BdeE Reticula Oficial»");
     }
 
+    // Fuera de la mesa de trabajo, nada a la vista (petición del usuario, 2026-12-16): la plantilla trae un gráfico
+    // pegado de un PDF a la izquierda y las guías «Texto+flecha Titulo» de los paneles. Se quita todo lo de las capas
+    // visibles que quede entero fuera de la mesa, y las subcapas que se queden vacías por eso; las capas ocultas de la
+    // plantilla (Colores, Lineas y tramas, RECUADRO) son herramientas y no se ven: se quedan.
+    function limpiarFueraDeMesa(doc) {
+        var ab = doc.artboards[0].artboardRect, quitados = 0;
+        function fuera(b) { return b[2] < ab[0] || b[0] > ab[2] || b[3] > ab[1] || b[1] < ab[3]; }
+        function limpiar(capa) {
+            if (!capa.visible) { return false; }
+            var bloqueada = capa.locked;
+            capa.locked = false;
+            for (var i = capa.pageItems.length - 1; i >= 0; i--) {
+                var it = capa.pageItems[i];
+                if (it.parent !== capa) { continue; }
+                var b;
+                try { b = it.visibleBounds; } catch (e) { continue; }
+                if (fuera(b)) {
+                    try { it.locked = false; it.hidden = false; it.remove(); quitados++; } catch (e2) {}
+                }
+            }
+            for (var j = capa.layers.length - 1; j >= 0; j--) {
+                var sub = capa.layers[j], antes = sub.pageItems.length;
+                if (limpiar(sub) && antes > 0 && sub.pageItems.length === 0 && sub.layers.length === 0) { sub.remove(); }
+            }
+            capa.locked = bloqueada;
+            return true;
+        }
+        for (var k = 0; k < doc.layers.length; k++) { limpiar(doc.layers[k]); }
+        if (quitados) { log("Fuera de la mesa de trabajo: quitados " + quitados + " objetos de la plantilla"); }
+    }
+
     function principal() {
         var rutaFicha = $.global.BDE_FICHA, rutaPlantilla = $.global.BDE_PLANTILLA, rutaSalida = $.global.BDE_SALIDA;
         if (!rutaFicha) { var f = File.openDialog("Elige la ficha (.json) del gráfico", "*.json"); if (!f) { return "cancelado"; } rutaFicha = f.fsName; }
@@ -1301,6 +1414,7 @@
         try { doc.layers.getByName("GRÁFICOS-CUADROS"); esGraficos = true; } catch (eG) {}
         if (esGraficos) {
             var avisosG = principalGraficos(doc, ficha).concat(ficha.avisos || []);
+            limpiarFueraDeMesa(doc);
             var opG = new IllustratorSaveOptions();
             opG.pdfCompatible = true;
             doc.saveAs(new File(rutaSalida), opG);

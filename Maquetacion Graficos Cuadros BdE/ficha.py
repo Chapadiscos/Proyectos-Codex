@@ -193,7 +193,7 @@ def serie(tipo, grupo, ser, oculta):
     # Etiquetas tomadas de un rango de celdas (anotaciones: «Eventos» del G_IA2025_1.1 b)
     rango = re.search(r'<c15:dlblRangeCache>.*?</c15:dlblRangeCache>', ser, re.S)
     if rango and "showDataLabelsRange" in ser:
-        textos_r = {i: html.unescape(t) for i, t in re.findall(r'<c:pt idx="(\d+)">\s*<c:v>([^<]*)</c:v>', rango.group(0)) if t.strip()}
+        textos_r = {i: html.unescape(t) for i, t in re.findall(r'<c:pt idx="(\d+)"[^>]*>\s*<c:v>([^<]*)</c:v>', rango.group(0)) if t.strip()}
         if textos_r:
             s["etiquetas_rango"] = textos_r
             s["anotaciones"] = anotaciones(ser, textos_r)
@@ -354,12 +354,56 @@ def niveles_categorias(cat, eje):
     n = int((re.search(r'<c:ptCount val="(\d+)"', cat) or [None, "0"])[1])
     niveles = []
     for lvl in re.findall(r'<c:lvl>(.*?)</c:lvl>', cat, re.S)[1:]:
-        pts = [(int(i), html.unescape(v)) for i, v in re.findall(r'<c:pt idx="(\d+)"><c:v>([^<]*)</c:v></c:pt>', lvl)]
+        pts = [(int(i), html.unescape(v)) for i, v in re.findall(r'<c:pt idx="(\d+)"[^>]*><c:v>([^<]*)</c:v></c:pt>', lvl)]
         grupos = []
         for k, (i, v) in enumerate(pts):
             fin = (pts[k + 1][0] if k + 1 < len(pts) else n) - 1
             grupos.append({"texto": v, "desde": i, "hasta": fin})
         niveles.append(grupos)
+    # Con filas quitadas por el filtro del gráfico, Excel no guarda los niveles de fuera (la caché va vacía) pero
+    # los enseña: los toma del rango completo (c15:fullRef), la celda con texto más cercana por encima de cada
+    # categoría (G_DO2624_01 panel b: «PYMEs» en J5, «Grandes empresas» en J10)
+    if not any(niveles) and LEER_CELDA and "c15:fullRef" in cat:
+        de_celdas = niveles_del_rango_completo(cat, n)
+        if de_celdas:
+            return de_celdas
+    return niveles
+
+
+LEER_CELDA = None   # (hoja, «J5») → texto de la celda; lo pone ficha() con el libro abierto
+
+
+def niveles_del_rango_completo(cat, n):
+    completo = re.search(r'<c15:sqref>([^<]*)</c15:sqref>', cat)
+    f = re.search(r'<c:f>([^<]*)</c:f>', cat)
+    if not completo or not f:
+        return []
+    m = re.fullmatch(r"(?:'([^']+)'|([^!]+))!\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)", html.unescape(completo.group(1)))
+    if not m:
+        return []
+    hoja = m.group(1) or m.group(2)
+    c1, r1, c2 = M.columna_num(m.group(3)), int(m.group(4)), M.columna_num(m.group(5))
+    # Las filas de las categorías que se ven, en orden (las categorías van en filas: un nivel por columna)
+    filas = []
+    for a, b in re.findall(r"!\$?[A-Z]+\$?(\d+)(?::\$?[A-Z]+\$?(\d+))?", html.unescape(f.group(1))):
+        filas += list(range(int(a), int(b or a) + 1))
+    if len(filas) != n or c2 <= c1:
+        return []
+    niveles = []
+    for col in range(c2 - 1, c1 - 1, -1):          # del más cercano al eje al más lejano
+        letra = M.columna_letras(col)
+        grupos, origen = [], None
+        for i, r in enumerate(filas):
+            arriba = next((k for k in range(r, r1 - 1, -1) if (LEER_CELDA(hoja, f"{letra}{k}") or "").strip()), None)
+            if arriba is None:
+                continue
+            if arriba != origen:
+                grupos.append({"texto": LEER_CELDA(hoja, f"{letra}{arriba}").strip(), "desde": i, "hasta": i})
+                origen = arriba
+            else:
+                grupos[-1]["hasta"] = i
+        if grupos:
+            niveles.append(grupos)
     return niveles
 
 
@@ -540,7 +584,21 @@ def ficha(archivo):
     alto_pastilla = M.tamano(anclas_ret[ret["pastilla_modelo"]])[1]
 
     avisos = []
+    global LEER_CELDA
     with zipfile.ZipFile(archivo) as z:
+        compartidos = M.textos_compartidos(z)
+        hojas_xml = {}
+
+        def leer_celda(hoja, ref):
+            try:
+                ruta_h = M.hoja_de(z, hoja)
+            except Exception:
+                return None
+            if ruta_h not in hojas_xml:
+                hojas_xml[ruta_h] = z.read(ruta_h).decode("utf-8")
+            c = M.celda(hojas_xml[ruta_h], ref)
+            return M.texto_de_celda(c, compartidos) if c else None
+        LEER_CELDA = leer_celda
         ruta = M.dibujo_de_hoja(z, M.HOJA_GRAFICO)
         dibujo = z.read(ruta).decode("utf-8")
         partes = list(M.partes_dibujo(dibujo))
@@ -602,6 +660,9 @@ def ficha(archivo):
                "idioma": M.idioma(archivo.name), "numero": None, "continuacion": False, "titulo": None,
                "cabecera_recuadro": None, "paneles": paneles, "fuente": None, "notas": [], "otros_textos": [],
                "avisos": avisos}
+        # Color de la pastilla (el de la publicación): el script pone con él el «Color del tema» de la plantilla
+        pastilla = next((a for a in partes if M.ANCLA.fullmatch(a) and M.es_pastilla(a)), None)
+        out["color_pastilla"] = (M.color_de(pastilla) or "").upper() or None if pastilla else None
         titulo_con_numero = None
         for i, (tipo, gi) in sorted(tipos.items()):
             a = partes[i]

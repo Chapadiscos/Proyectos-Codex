@@ -1,0 +1,697 @@
+{
+ "version_ficha": 1,
+ "archivo": "G_DO2624_02 EXCEL.xlsx",
+ "tipo": "grafico",
+ "recuadro": false,
+ "idioma": "es",
+ "numero": "2",
+ "continuacion": false,
+ "titulo": [
+  [
+   {
+    "t": "El uso de IA tiene efectos significativos sobre el empleo y la productividad"
+   }
+  ]
+ ],
+ "cabecera_recuadro": null,
+ "paneles": [
+  {
+   "n": 1,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "clustered",
+     "hueco": 150,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Automatizar tareas ",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      21.5394387616535,
+      26.9655617000653
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Mejorar procesos de producción ",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      25.1890262927783,
+      20.9337065937807
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Mejorar la calidad o fiabilidad de los procesos que sustentan la actividad",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Amarillo",
+     "color": "FFDB93",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      32.4904272290569,
+      30.6765472228907
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Ampliar el conjunto de bienes o servicios suministrados",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Naranja",
+     "color": "EF9011",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      6.94092278133803,
+      6.85483483819175
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Reducir costes",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Azul",
+     "color": "1D5191",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      8.80395854374907,
+      6.75891992361521
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Aumentar la producción o las ventas con recursos similares",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Rosa",
+     "color": "C30FBA",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      5.03622639142425,
+      7.81042972145641
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 35.0,
+     "paso": 5.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "etiquetas": [
+     "IA predictiva",
+     "IA generativa"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Automatizar tareas ",
+     "Mejorar procesos de producción ",
+     "Mejorar la calidad o fiabilidad de los procesos que sustentan la actividad",
+     "Ampliar el conjunto de bienes o servicios suministrados",
+     "Reducir costes",
+     "Aumentar la producción o las ventas con recursos similares"
+    ],
+    "rel": [
+     0.7227,
+     0.0402,
+     0.2773,
+     0.9598
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    69.97
+   ],
+   "caja_mm": [
+    2.55,
+    23.76,
+    161.07,
+    69.97
+   ],
+   "trazado_mm": [
+    5.6,
+    4.3,
+    106.58,
+    59.18
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0347,
+    0.0,
+    0.191,
+    0.0474
+   ],
+   "titulo": [
+    [
+     {
+      "t": "2.a  Motivos para el uso de IA predictiva y generativa"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    14.01,
+    163.61,
+    6.39
+   ]
+  },
+  {
+   "n": 2,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "stacked",
+     "hueco": 150,
+     "solape": 100,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Descenso acusado o moderado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      3.155833319806837,
+      3.349561418443221,
+      4.772301500886988,
+      10.40753075940504,
+      0.742600254660446,
+      1.087715939744664,
+      5.28184977473347,
+      14.80409433537991,
+      3.134811551360735,
+      3.329978177060558,
+      5.793231687068814,
+      10.44558828286818
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Sin efectos",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      70.7063929580912,
+      68.7822538856062,
+      91.0436741732726,
+      68.1725331405273,
+      63.3231048494097,
+      46.148828918244,
+      84.6052872045024,
+      61.6297457309571,
+      70.6420768440642,
+      68.5862918587452,
+      88.6132439700013,
+      68.1158974792771
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Aumento moderado o elevado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Amarillo",
+     "color": "FFDB93",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      26.137773722102008,
+      27.868184695950582,
+      4.184024325840383,
+      21.419936100067645,
+      35.93429489592987,
+      52.76345514201125,
+      10.1128630207641,
+      23.56615993366308,
+      26.22311160457505,
+      28.08372996419427,
+      5.5935243429298716,
+      21.43851423785471
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 120.0,
+     "paso": 20.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "giro_etiquetas": -90.0,
+    "etiquetas": [
+     "Productividad",
+     "Inversión",
+     "Empleo",
+     "Gasto servicios\nexternos",
+     "Productividad",
+     "Inversión",
+     "Empleo",
+     "Gasto servicios\nexternos",
+     "Productividad",
+     "Inversión",
+     "Empleo",
+     "Gasto servicios\nexternos"
+    ],
+    "niveles": [
+     [
+      {
+       "texto": "PYMEs",
+       "desde": 0,
+       "hasta": 3
+      },
+      {
+       "texto": "Grandes",
+       "desde": 4,
+       "hasta": 7
+      },
+      {
+       "texto": "Total",
+       "desde": 8,
+       "hasta": 11
+      }
+     ]
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Descenso acusado o moderado",
+     "Sin efectos",
+     "Aumento moderado o elevado"
+    ],
+    "rel": [
+     0.7227,
+     0.0433,
+     0.2773,
+     0.326
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    64.94
+   ],
+   "caja_mm": [
+    2.55,
+    108.97,
+    161.07,
+    64.94
+   ],
+   "trazado_mm": [
+    6.98,
+    4.3,
+    105.19,
+    35.48
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0433,
+    0.0,
+    0.191,
+    0.0511
+   ],
+   "titulo": [
+    [
+     {
+      "t": "2.b  Impacto de la IA en los últimos tres años, por tamaño"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    99.22,
+    163.61,
+    6.39
+   ]
+  },
+  {
+   "n": 3,
+   "grupos": [
+    {
+     "tipo": "barChart",
+     "direccion": "col",
+     "agrupacion": "stacked",
+     "hueco": 150,
+     "solape": 100,
+     "eje_secundario": false
+    },
+    {
+     "tipo": "lineChart",
+     "agrupacion": "standard",
+     "eje_secundario": false
+    }
+   ],
+   "series": [
+    {
+     "nombre": "Descenso acusado o moderado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Negro",
+     "color": "000000",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      11.93892638321994,
+      7.06675007754532,
+      3.86277265195012,
+      null,
+      44.30660775195806,
+      15.236880056600603,
+      3.946209859871001
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "sin efectos",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Verde",
+     "color": "7DB749",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      83.0091672300877,
+      84.6869228500434,
+      91.3008832286474,
+      null,
+      48.580332332603,
+      65.0952923451582,
+      89.153767445993
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": "Aumento moderado o elevado",
+     "tipo": "barra",
+     "clase": "trama",
+     "en_leyenda": true,
+     "estilo": "Amarillo",
+     "color": "FFDB93",
+     "trazo": null,
+     "ancho_pt": null,
+     "marcador": null,
+     "tamano_marcador": null,
+     "valores": [
+      5.05190638669237,
+      8.24632707241129,
+      4.836344119402469,
+      null,
+      7.113059915438996,
+      19.667827598241182,
+      6.900022694136004
+     ],
+     "grupo": 0
+    },
+    {
+     "nombre": " ",
+     "tipo": "linea",
+     "clase": "invisible",
+     "en_leyenda": true,
+     "estilo": null,
+     "color": "FFFFFF",
+     "trazo": "solid",
+     "ancho_pt": 2.25,
+     "marcador": "none",
+     "tamano_marcador": null,
+     "valores": [
+      null
+     ],
+     "grupo": 1
+    }
+   ],
+   "ejes_valores": [
+    {
+     "lado": "izquierdo",
+     "visible": true,
+     "min": 0.0,
+     "max": 100.0,
+     "paso": 20.0,
+     "formato": "#,##0",
+     "rejilla": true,
+     "al_reves": false,
+     "cruce": null,
+     "cruce_en": 0.0,
+     "etiquetas": "nextTo",
+     "marcas": "in"
+    }
+   ],
+   "eje_categorias": {
+    "tipo": "texto",
+    "visible": true,
+    "salto_etiquetas": 1,
+    "salto_marcas": 1,
+    "al_reves": false,
+    "posicion_etiquetas": "low",
+    "marcas": "in",
+    "lado": "b",
+    "entre_marcas": true,
+    "etiquetas": [
+     "Tareas repetitivas PYMEs",
+     "puestos analíticos",
+     "puestos directivos",
+     "",
+     "Tareas repetitivas Grandes",
+     "puestos analíticos",
+     "puestos directivos"
+    ]
+   },
+   "leyenda": {
+    "posicion": "r",
+    "entradas": [
+     "Descenso acusado o moderado",
+     "sin efectos",
+     "Aumento moderado o elevado"
+    ],
+    "rel": [
+     0.7227,
+     0.0513,
+     0.2773,
+     0.3857
+    ]
+   },
+   "tarta": false,
+   "marco_mm": [
+    161.07,
+    54.88
+   ],
+   "caja_mm": [
+    2.55,
+    189.16,
+    161.07,
+    54.88
+   ],
+   "trazado_mm": [
+    6.98,
+    4.3,
+    105.19,
+    38.17
+   ],
+   "trazado_interior": true,
+   "unidades": [
+    [
+     {
+      "t": "porcentaje de empresas, %"
+     }
+    ]
+   ],
+   "unidades_rel": [
+    0.0433,
+    0.0,
+    0.191,
+    0.0604
+   ],
+   "titulo": [
+    [
+     {
+      "t": "2.c  Percepción del cambio en el número de empleados en diferentes grupos"
+     }
+    ]
+   ],
+   "titulo_caja_mm": [
+    0.01,
+    179.41,
+    163.61,
+    6.39
+   ]
+  }
+ ],
+ "fuente": [
+  [
+   {
+    "t": "FUENTE: Banco de España (EBAE)"
+   }
+  ]
+ ],
+ "notas": [],
+ "otros_textos": [],
+ "avisos": [],
+ "color_pastilla": "FFE0C9",
+ "fuente_caja_mm": [
+  2.55,
+  246.44,
+  161.07,
+  25.74
+ ]
+}
