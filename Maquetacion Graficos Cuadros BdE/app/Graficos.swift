@@ -3868,12 +3868,20 @@ extension Taller {
         }
     }
 
+    func avisar(_ texto: String) {
+        let alerta = NSAlert()
+        alerta.messageText = "Google Drive"
+        alerta.informativeText = texto
+        alerta.runModal()
+    }
+
+    /// La carpeta «BdE» de Google Drive: siempre la misma, con una subcarpeta por publicación
     func elegirCarpetaDrive() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "La carpeta de Google Drive a la que subir el «_EXCEL» y el .ai"
+        panel.message = "La carpeta «BdE» de Google Drive (dentro van las subcarpetas de cada publicación)"
         if let c = carpetaDrive { panel.directoryURL = URL(fileURLWithPath: c) }
         else if let drive = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: NSHomeDirectory() + "/Library/CloudStorage"), includingPropertiesForKeys: nil))?.first(where: { $0.lastPathComponent.hasPrefix("GoogleDrive") }) {
             panel.directoryURL = drive
@@ -3881,12 +3889,45 @@ extension Taller {
         if panel.runModal() == .OK, let url = panel.url { carpetaDrive = url.path }
     }
 
-    /// Copia el «_EXCEL» y su .ai a la carpeta de Google Drive (se suben solos con Google Drive para escritorio)
+    /// Subcarpeta de la publicación dentro de «BdE»: la recordada, o la que se llama como la publicación,
+    /// o la que se elija (una vez) dentro de «BdE»
+    func subcarpetaDrive(_ bde: URL) -> URL? {
+        guard let pub = publicacionActual else { return nil }
+        let fm = FileManager.default
+        let clave = "drive.\(pub.id)"
+        if let r = ajustes.string(forKey: clave) {
+            let u = bde.appendingPathComponent(r)
+            if fm.fileExists(atPath: u.path) { return u }
+        }
+        let porNombre = bde.appendingPathComponent(pub.nombre)
+        if fm.fileExists(atPath: porNombre.path) { ajustes.set(pub.nombre, forKey: clave); return porNombre }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = bde
+        panel.message = "Elige (o crea) dentro de «\(bde.lastPathComponent)» la subcarpeta de «\(pub.nombre)»"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let base = bde.standardizedFileURL.path + "/"
+        guard url.standardizedFileURL.path.hasPrefix(base) else {
+            avisar("La subcarpeta tiene que estar dentro de «\(bde.lastPathComponent)»")
+            return nil
+        }
+        ajustes.set(String(url.standardizedFileURL.path.dropFirst(base.count)), forKey: clave)
+        return url
+    }
+
+    /// Copia el «_EXCEL» y su .ai a BdE/‹publicación› en Google Drive (se suben solos con Google Drive para escritorio)
     func subirADrive() {
         guard let excel = terminado else { return }
         if carpetaDrive == nil { elegirCarpetaDrive() }
         guard let c = carpetaDrive else { return }
-        let destino = URL(fileURLWithPath: c)
+        let bde = URL(fileURLWithPath: c)
+        guard FileManager.default.fileExists(atPath: bde.path) else {
+            avisar("No encuentro la carpeta «\(bde.lastPathComponent)» de Google Drive; ¿está abierto Google Drive para escritorio?")
+            return
+        }
+        guard let destino = subcarpetaDrive(bde) else { return }
         tarea("Subir a Google Drive") { id in
             let fm = FileManager.default
             var ok = true
@@ -3895,7 +3936,7 @@ extension Taller {
                 do {
                     if fm.fileExists(atPath: d.path) { try fm.removeItem(at: d) }
                     try fm.copyItem(at: f, to: d)
-                    self.anotar(id, "Copiado a Drive: \(f.lastPathComponent)")
+                    self.anotar(id, "Copiado a \(bde.lastPathComponent)/\(destino.lastPathComponent): \(f.lastPathComponent)")
                 } catch {
                     self.anotar(id, "No he podido copiar «\(f.lastPathComponent)»: \(error.localizedDescription)")
                     ok = false
@@ -3932,14 +3973,14 @@ struct TarjetaIllustrator: View {
                            color: color, principal: true) { taller.generarAI() }
                         .disabled(taller.terminado == nil)
                     Accion(icono: "icloud.and.arrow.up", titulo: "Subir a Google Drive",
-                           detalle: taller.carpetaDrive.map { "A «\(URL(fileURLWithPath: $0).lastPathComponent)»: el EXCEL y el .ai" }
-                               ?? "Elige antes la carpeta de Google Drive",
+                           detalle: taller.carpetaDrive.map { "A «\(URL(fileURLWithPath: $0).lastPathComponent)/\(taller.publicacionActual?.nombre ?? "…")»: el EXCEL y el .ai" }
+                               ?? "Elige antes la carpeta «BdE» de Google Drive",
                            color: color) { taller.subirADrive() }
                         .disabled(taller.terminado == nil)
                 }
                 .disabled(taller.enCurso != nil)
                 HStack {
-                    Text(taller.carpetaDrive.map { "Google Drive: " + $0 } ?? "Sin carpeta de Google Drive")
+                    Text(taller.carpetaDrive.map { "Google Drive: " + $0 } ?? "Sin carpeta «BdE» de Google Drive")
                         .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Cambiar carpeta…") { taller.elegirCarpetaDrive() }.controlSize(.small)
