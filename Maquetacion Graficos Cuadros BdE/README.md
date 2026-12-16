@@ -4,6 +4,33 @@ Une en **una sola app** «Gráficos Excel BdE», «Cuadros Excel BdE» y el scri
 «Graficos Illus BdE»: del Excel del AUTOR al Excel maquetado, su PDF y el **.ai** sobre la plantilla, listo para
 corregir en Windows y publicar.
 
+## App «Maquetacion Excels BdE» (desde 2026-12-16)
+
+Decisión del usuario: se hace ya la app final y él prueba a mano el proceso completo con los gráficos y cuadros de
+los Documentos Ocasionales y después con las demás publicaciones. Las apps «Gráficos Excel BdE» y «Cuadros Excel
+BdE» se quedan como están hasta que la nueva esté probada.
+
+- **Código** en `app/`: `Graficos.swift` y `Cuadros.swift` son copias de las dos apps (sin su `@main`), cada una
+  compilada como módulo aparte (sus nombres repetidos no chocan) con `-enable-testing`; `MaquetacionExcels.swift` es
+  la ventana común (`@testable import`), con «Gráficos | Cuadros» arriba. Un archivo abierto en el módulo que no es
+  pasa al suyo por el nombre: cuadro si empieza por «C_»/«CIng_» o lleva «_C3»; si no, gráfico.
+  `app/compilar_app.sh` deja «Maquetacion Excels BdE.app» en esta carpeta (y la actualiza en Aplicaciones si está).
+- **Motores**: los de «Graficos Excel BdE/motor» y «Cuadros Excel BdE/motor» (los mismos que usan las apps viejas),
+  buscados desde la carpeta de encima de esta; instalada en Aplicaciones, con
+  `defaults write es.estudioencuadre.maquetacion-excels raiz "/Volumes/DATOS/Proyectos Codex"`. Ajustes de cada
+  módulo aparte (`es.estudioencuadre.maquetacion-excels.graficos` / `.cuadros`).
+- **Nombres**: el terminado es el original con «_EXCEL» («G_DO2624_01_EXCEL.xlsx»); la app lo pide a los motores con
+  la variable `BDE_SUFIJO_EXCEL=_EXCEL` (las apps viejas siguen con « EXCEL»; los motores reconocen los dos). El .ai
+  lleva el nombre del original («G_DO2624_01.ai»). Los dos, junto al original del autor.
+- **Tarjeta «Illustrator y Google Drive»** (gráficos): tras «Guardar como EXCEL» (o «Elegir EXCEL terminado…»),
+  «Generar .ai» saca la ficha (en `~/Library/Application Support/Maquetacion Excels BdE/fichas`), dibuja el .ai con
+  `dibujar_ficha.jsx` y `plantillas/Plantilla Graficos.ait` y lo deja abierto en Illustrator (si ya existía, pregunta
+  antes de sustituirlo); «Subir a Google Drive» copia el «_EXCEL» y el .ai a la carpeta elegida de Google Drive para
+  escritorio (hay que instalarlo; decisión del usuario).
+- Pendiente: el .ai de los cuadros (fase 3: el cuadro publicado se pegó desde un PDF, 1.488 letras sueltas; hay que
+  dibujarlo desde una ficha), casos B y C, recuadros. Excel Planos: macro dentro de Excel (Mac y Windows) tras
+  publicar; la app, como mucho, la llama.
+
 ## Decisiones (2026-12-10)
 
 - **Una sola app**: reconoce gráfico o cuadro por el nombre (G_/C_) y usa por debajo los motores de las dos apps.
