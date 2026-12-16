@@ -134,7 +134,7 @@ def partes_latam(nombre):
     (también el terminado, «… EXCEL», o la copia «… maquetado»); un número suelto si es de Economía Latinoamericana;
     None si no es de LATAM."""
     base = unicodedata.normalize("NFKD", Path(nombre).stem).encode("ascii", "ignore").decode()
-    base = re.sub(r'\s+(EXCEL|maquetado)\b.*$', "", base)
+    base = re.sub(r'(?:\s+|_)(EXCEL|maquetado)\b.*$', "", base)
     m = re.search(r'EconomiaLatinoamericana_(Arg|Br|Ch|Co|Mx|Pe|Cos|Gua|Hon|Nic|Rep|Salv|CARD)_(\d+)(_?cont)?', base, re.I)
     if m:
         codigo = next(c for c in CODIGOS_LATAM if c.lower() == m.group(1).lower())
@@ -11408,6 +11408,11 @@ def marcar_comparacion(z, lineas):
     return salida
 
 
+# Sufijo del terminado: « EXCEL» (apps Gráficos/Cuadros Excel BdE) o «_EXCEL» (Maquetacion Excels BdE, decisión del
+# usuario 2026-12-16), que la app pide con la variable BDE_SUFIJO_EXCEL. Se reconocen los dos.
+SUFIJO_EXCEL = os.environ.get("BDE_SUFIJO_EXCEL", " EXCEL")
+
+
 def nombre_terminado(origen, carpeta):
     """«… EXCEL.xlsx» (como en Cuadros Excel BdE; antes «TERMINADO», petición del usuario, 2026-11-25): «ORIGINALES»
     u «ORIGINAL» pasan a «EXCEL»; si no, « EXCEL» al final."""
@@ -11416,8 +11421,8 @@ def nombre_terminado(origen, carpeta):
         base = re.sub(r'\bORIGINALES\b', "EXCEL", base)
     elif re.search(r'\bORIGINAL\b', base):
         base = re.sub(r'\bORIGINAL\b', "EXCEL", base)
-    elif not re.search(r'\bEXCEL$', base):
-        base += " EXCEL"
+    elif not re.search(r'(?:\b|_)EXCEL$', base):
+        base += SUFIJO_EXCEL
     destino, n = carpeta / f"{base}.xlsx", 2
     while destino.exists():   # nunca se pisa un EXCEL que ya exista
         destino, n = carpeta / f"{base} ({n}).xlsx", n + 1
@@ -11881,7 +11886,7 @@ def buscar_modelo(estado):
         if not carpeta.is_dir():
             continue
         for f in carpeta.glob("*.xlsx"):
-            if f.name.startswith("~$") or not re.search(r'\bEXCEL\b', f.stem) or f.resolve() in vistos:
+            if f.name.startswith("~$") or not re.search(r'(?:\b|_)EXCEL\b', f.stem) or f.resolve() in vistos:
                 continue
             otro = partes_latam(f.name)
             # (el 1 es el mismo gráfico en los dos grupos: los de CARD toman el de Argentina; decisión del usuario,
@@ -12990,7 +12995,7 @@ def clave_traduccion(nombre):
     if p is not None:
         return ("latam", p)
     base = unicodedata.normalize("NFKD", Path(nombre).stem).encode("ascii", "ignore").decode()
-    base = re.sub(r'\s+(EXCEL|maquetado)\b.*$', "", base)
+    base = re.sub(r'(?:\s+|_)(EXCEL|maquetado)\b.*$', "", base)
     base = re.sub(r'(^|[ _\-.])(Ing|esp|en|es)(?=[ _\-.]|$)', r"\1", base, flags=re.I)
     base = re.sub(r'^([GC])Ing_', r"\1_", base)
     return ("nombre", re.sub(r'[ _\-.]+', "_", base).strip("_").lower())
@@ -13015,7 +13020,7 @@ def buscar_traduccion(estado):
         if not carpeta.is_dir():
             continue
         for f in carpeta.glob("*.xlsx"):
-            if (f.name.startswith("~$") or not re.search(r'\bEXCEL\b', f.stem) or f.resolve() in vistos
+            if (f.name.startswith("~$") or not re.search(r'(?:\b|_)EXCEL\b', f.stem) or f.resolve() in vistos
                     or f.resolve() == origen.resolve()):
                 continue
             vistos.add(f.resolve())

@@ -7008,11 +7008,16 @@ def pendiente(nombre):
     return paso
 
 
+# Sufijo del terminado: « EXCEL» (apps Cuadros/Gráficos Excel BdE) o «_EXCEL» (Maquetacion Excels BdE, decisión del
+# usuario 2026-12-16), que la app pide con la variable BDE_SUFIJO_EXCEL. Se reconocen los dos.
+SUFIJO_EXCEL = os.environ.get("BDE_SUFIJO_EXCEL", " EXCEL")
+
+
 def nombre_terminado(origen, carpeta, traducido=False):
     stem = origen.stem
     if traducido:
         # Traducción igualada: «… EXCEL TRADUCIDO» (petición del usuario, 2026-11-25)
-        stem = re.sub(r"\s*\bEXCEL$", "", stem)
+        stem = re.sub(r"(?:\s*\b|_)EXCEL$", "", stem)
     if re.search(r'\bORIGINALES\b', stem):
         base = re.sub(r'\bORIGINALES\b', "EXCEL", stem)
     elif re.search(r'\bORIGINAL\b', stem):
@@ -7020,7 +7025,7 @@ def nombre_terminado(origen, carpeta, traducido=False):
     else:
         # «… EXCEL.xlsx» (petición del usuario, 2026-11-18; antes «TERMINADO(S)»); si ya acaba en EXCEL (una traducción
         # que el autor devuelve con el nombre de nuestro EXCEL), «… EXCEL (2)», no «… EXCEL EXCEL»
-        base = stem if re.search(r"\bEXCEL$", stem) else stem + " EXCEL"
+        base = stem if re.search(r"(?:\b|_)EXCEL$", stem) else stem + SUFIJO_EXCEL
     if traducido:
         base += " TRADUCIDO"
     destino, n = carpeta / f"{base}.xlsx", 2
@@ -7402,7 +7407,7 @@ def terminar(trabajo):
     modelo_usado = estado.get("modelo_usado") if traducida else None
     if modelo_usado and not Path(modelo_usado).exists():
         modelo_usado = None
-    if origen.name and re.search(r"\bEXCEL$", origen.stem) and origen.exists() and not traducida:
+    if origen.name and re.search(r"(?:\b|_)EXCEL$", origen.stem) and origen.exists() and not traducida:
         # Un EXCEL terminado que se reabrió para actualizarlo desde el otro idioma: se guarda en su sitio y el de antes,
         # en «Anteriores» con la fecha (nunca se pierde)
         anteriores = carpeta / "Anteriores"
@@ -7635,7 +7640,7 @@ def pareja_otro_idioma(origen, idioma_):
     """El EXCEL del mismo cuadro en el otro idioma («C_…_Arg_03 … EXCEL» ↔ «CIng_…_Arg_03 … EXCEL»), o None. Sirve en
     los dos sentidos: no se sabe si se traduce primero del español al inglés o al revés (usuario, 2026-11-25)."""
     origen = Path(origen)
-    base = re.sub(r"\s+(ORIGINALES|ORIGINAL|LATAM|EXCEL)\b.*$", "", origen.stem)
+    base = re.sub(r"(?:\s+|_)(ORIGINALES|ORIGINAL|LATAM|EXCEL)\b.*$", "", origen.stem)
     if idioma_ == "en":
         clave, quiere = re.sub(r"^(Rec|[A-Z])_?Ing_", r"\1_", base), "es"
     else:
@@ -7660,7 +7665,7 @@ def pareja_otro_idioma(origen, idioma_):
             r_ = f.resolve()
             if r_ in vistas or r_ == origen.resolve() or f.name.startswith("~$") or idioma(f.name) != quiere:
                 continue
-            if carpeta in otras and not re.search(r"\bEXCEL\b", f.stem):
+            if carpeta in otras and not re.search(r"(?:\b|_)EXCEL\b", f.stem):
                 continue
             if not re.match(re.escape(clave) + r"([\s_.(]|$)", f.stem) or re.search(r"\b(ORIGINALES|ORIGINAL|maquetado)\b", f.stem):
                 continue
@@ -7733,7 +7738,7 @@ def buscar_modelo(trabajo, estado):
         if not carpeta.is_dir():
             continue
         for f in carpeta.glob("*.xlsx"):
-            if f.name.startswith("~$") or f.stem.startswith(base) or (carpeta == origen.parent and " EXCEL" not in f.stem):
+            if f.name.startswith("~$") or f.stem.startswith(base) or (carpeta == origen.parent and not re.search(r"(?:\s|_)EXCEL\b", f.stem)):
                 continue
             candidatos.append(f)
     if not candidatos:
