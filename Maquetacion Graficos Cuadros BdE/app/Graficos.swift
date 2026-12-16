@@ -539,9 +539,18 @@ final class Taller: ObservableObject {
     /// Maquetacion Excels BdE: si el archivo es del otro módulo (G_ ↔ C_), lo abre allí y devuelve true
     static var desviar: ((URL) -> Bool)?
     /// Maquetacion Excels BdE: el último «…_EXCEL.xlsx» guardado o elegido, del que se saca el .ai
-    @Published var terminado: URL?
+    @Published var terminado: URL? {
+        didSet {
+            if terminado != oldValue { comparacionAI = [] }
+            if trabajo == nil, terminado != oldValue { avisosOK = Set(ajustes.stringArray(forKey: claveAvisosOK) ?? []) }
+        }
+    }
     /// Su .ai, si ya se ha generado
     @Published var aiGenerado: URL?
+    /// Comparación de los textos del .ai con el Excel del autor (comparar_ai.py; petición del usuario, 2026-12-16)
+    @Published var comparacionAI: [String] = []
+    /// Avisos de esa comparación sin marcar como revisados: mientras haya, no se sube a Google Drive
+    var avisosAISinRevisar: Int { comparacionAI.filter { $0.hasPrefix("Aviso") && !avisosOK.contains($0) }.count }
     /// Carpeta de Google Drive (para escritorio) a la que se suben el «_EXCEL» y el .ai
     @Published var carpetaDrive: String? = ajustes.string(forKey: "drive") {
         didSet { ajustes.set(carpetaDrive, forKey: "drive") }
@@ -552,7 +561,11 @@ final class Taller: ObservableObject {
     /// Avisos dados por revisados (OK) en esta maquetación: dejan de contar (petición del usuario, 2026-12-16,
     /// como en «Crear publicacion App»). Por su texto, así siguen marcados aunque el paso se repita.
     @Published var avisosOK: Set<String> = []
-    var claveAvisosOK: String { "avisosOK." + (trabajo?.deletingPathExtension().lastPathComponent ?? "") + "|" + (trabajo?.deletingLastPathComponent().path ?? "") }
+    var claveAvisosOK: String {
+        // (sin copia de trabajo, ya guardado el EXCEL: los del .ai, por el EXCEL terminado)
+        guard let trabajo else { return "avisosOK.ai|" + (terminado?.path ?? "") }
+        return "avisosOK." + trabajo.deletingPathExtension().lastPathComponent + "|" + trabajo.deletingLastPathComponent().path
+    }
     func marcarAviso(_ linea: String, _ ok: Bool) {
         if ok { avisosOK.insert(linea) } else { avisosOK.remove(linea) }
         ajustes.set(Array(avisosOK), forKey: claveAvisosOK)
@@ -3824,6 +3837,66 @@ extension Taller {
         excel.deletingLastPathComponent().appendingPathComponent(baseDelOriginal(excel) + ".ai")
     }
 
+    /// El Excel del autor de un «_EXCEL»: en su misma carpeta, con el nombre sin el sufijo
+    func originalDe(_ excel: URL) -> URL {
+        excel.deletingLastPathComponent().appendingPathComponent(baseDelOriginal(excel) + ".xlsx")
+    }
+
+    /// «Comparar con el autor»: los textos del .ai (abierto o guardado) contra los del Excel del autor
+    func compararAI() {
+        guard let excel = terminado else { return }
+        tarea("Comparar el .ai con el autor") { id in await self.compararAIConAutor(id, excel: excel) }
+    }
+
+    func compararAIConAutor(_ id: UUID, excel: URL) async -> Bool {
+        let fm = FileManager.default
+        let ai = rutaAI(excel), original = originalDe(excel)
+        guard fm.fileExists(atPath: ai.path) else { anotar(id, "Aún no hay .ai: «\(ai.lastPathComponent)»"); return false }
+        guard fm.fileExists(atPath: original.path) else {
+            anotar(id, "No encuentro el Excel del autor «\(original.lastPathComponent)» junto al EXCEL: no se puede comparar")
+            return false
+        }
+        let carpeta = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Maquetacion Excels BdE/fichas")
+        try? fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        let textos = carpeta.appendingPathComponent(baseDelOriginal(excel) + " textos ai.json")
+        let jsx = carpeta.appendingPathComponent("textos_ai.jsx")
+        try? fm.removeItem(at: textos)
+        let esc = { (t: String) in t.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
+        let guion = """
+        #target illustrator
+        $.global.BDE_AI = "\(esc(ai.path))";
+        $.global.BDE_TEXTOS = "\(esc(textos.path))";
+        $.evalFile(new File("\(esc(proyectoMaquetacion.appendingPathComponent("textos_ai.jsx").path))"));
+        """
+        guard (try? guion.write(to: jsx, atomically: true, encoding: .utf8)) != nil else { return false }
+        anotar(id, "Comparando los textos del .ai con «\(original.lastPathComponent)»…")
+        let d = await osascript("""
+        on run argv
+            set guion to POSIX file (item 1 of argv)
+            with timeout of 300 seconds
+                tell application "Adobe Illustrator" to return do javascript file guion
+            end timeout
+        end run
+        """, [jsx.path], espera: 320)
+        guard fm.fileExists(atPath: textos.path) else {
+            anotar(id, "No he podido leer los textos del .ai: \(d.texto)")
+            return false
+        }
+        let r = await ejecutar("/usr/bin/python3", ["-I", proyectoMaquetacion.appendingPathComponent("comparar_ai.py").path,
+                                                    original.path, textos.path], espera: 120)
+        struct Resultado: Decodable { let ok: Bool; let error: String?; let comparacion: [String]? }
+        guard let datos = r.texto.split(separator: "\n").last.flatMap({ String($0).data(using: .utf8) }),
+              let res = try? JSONDecoder().decode(Resultado.self, from: datos), res.ok else {
+            anotar(id, "Error al comparar: \(r.texto)")
+            return false
+        }
+        comparacionAI = res.comparacion ?? []
+        let avisos = comparacionAI.filter { $0.hasPrefix("Aviso") }.count
+        anotar(id, avisos > 0 ? "⚠ \(avisos) aviso\(avisos == 1 ? "" : "s") al comparar el .ai con el autor (en «Illustrator y Google Drive»)"
+                              : "✓ El .ai tiene todos los textos del autor, sin cambios")
+        return true
+    }
+
     func elegirTerminado() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "xlsx")!]
@@ -3892,7 +3965,8 @@ extension Taller {
                     return false
                 }
                 self.aiGenerado = ai
-                return true
+                // Y sus textos, comparados con los del Excel del autor
+                return await self.compararAIConAutor(id, excel: excel)
             }
         }
         if FileManager.default.fileExists(atPath: ai.path) {
@@ -3955,7 +4029,7 @@ extension Taller {
 
     /// Copia el «_EXCEL» y su .ai a BdE/‹publicación› en Google Drive (se suben solos con Google Drive para escritorio)
     func subirADrive() {
-        guard let excel = terminado else { return }
+        guard let excel = terminado, avisosAISinRevisar == 0 else { return }
         if carpetaDrive == nil { elegirCarpetaDrive() }
         guard let c = carpetaDrive else { return }
         let bde = URL(fileURLWithPath: c)
@@ -3986,6 +4060,7 @@ extension Taller {
 
 struct BloqueIllustrator: View {
     @ObservedObject var taller: Taller
+    @State private var verComparacion = false
     let color = Color(red: 0.95, green: 0.45, blue: 0.10)
 
     var body: some View {
@@ -4017,10 +4092,40 @@ struct BloqueIllustrator: View {
             .buttonStyle(.borderedProminent).tint(color)
             .disabled(taller.terminado == nil || taller.enCurso != nil)
             .help(taller.terminado.map { "«\(taller.rutaAI($0).lastPathComponent)» junto al original, dibujado desde la ficha sobre la plantilla; se queda abierto en Illustrator" } ?? "")
+            Button { taller.compararAI() } label: {
+                Label("Comparar con el autor", systemImage: "text.magnifyingglass").frame(maxWidth: .infinity)
+            }
+            .disabled(taller.terminado == nil || taller.enCurso != nil)
+            .help("Los textos del .ai (abierto en Illustrator o guardado) contra los del Excel del autor: lo que falta, lo que cambia y lo nuevo")
+            if !taller.comparacionAI.isEmpty {
+                let pendientes = taller.avisosAISinRevisar
+                Button { verComparacion.toggle() } label: {
+                    Label(pendientes > 0 ? "\(pendientes) aviso\(pendientes == 1 ? "" : "s") del .ai" : "Textos del .ai revisados",
+                          systemImage: pendientes > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .frame(maxWidth: .infinity)
+                        .background(Capsule().fill(pendientes > 0 ? Color.red : Color.green))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $verComparacion, arrowEdge: .trailing) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("El .ai comparado con el Excel del autor").font(.system(size: 13, weight: .bold))
+                            Text("Marca la casilla de los avisos que ya has revisado: mientras quede alguno, no se sube a Google Drive.")
+                                .font(.system(size: 10.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            ForEach(taller.comparacionAI, id: \.self) { FilaDetalle(taller: taller, entera: $0, color: color) }
+                        }
+                        .padding(14)
+                    }
+                    .frame(width: 520)
+                    .frame(maxHeight: 460)
+                }
+            }
             Button { taller.subirADrive() } label: {
                 Label("Subir a Google Drive", systemImage: "icloud.and.arrow.up").frame(maxWidth: .infinity)
             }
-            .disabled(taller.terminado == nil || taller.enCurso != nil)
+            .disabled(taller.terminado == nil || taller.enCurso != nil || taller.avisosAISinRevisar > 0)
             .help(taller.carpetaDrive.map { "A «\(URL(fileURLWithPath: $0).lastPathComponent)/\(taller.publicacionActual?.nombre ?? "…")»: el EXCEL y el .ai" } ?? "Elige antes la carpeta «BdE» de Google Drive")
             Text(taller.carpetaDrive.map { "Drive: " + URL(fileURLWithPath: $0).lastPathComponent + "/" + (taller.publicacionActual?.nombre ?? "") } ?? "Sin carpeta «BdE» de Google Drive")
                 .font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)

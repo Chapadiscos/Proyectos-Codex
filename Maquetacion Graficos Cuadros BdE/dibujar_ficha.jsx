@@ -1371,6 +1371,37 @@
         throw new Error("No encuentro el marco de la retícula (172 mm) en la capa «BdeE Reticula Oficial»");
     }
 
+    // Fuera de la mesa de trabajo, nada a la vista (petición del usuario, 2026-12-16): la plantilla trae un gráfico
+    // pegado de un PDF a la izquierda y las guías «Texto+flecha Titulo» de los paneles. Se quita todo lo de las capas
+    // visibles que quede entero fuera de la mesa, y las subcapas que se queden vacías por eso; las capas ocultas de la
+    // plantilla (Colores, Lineas y tramas, RECUADRO) son herramientas y no se ven: se quedan.
+    function limpiarFueraDeMesa(doc) {
+        var ab = doc.artboards[0].artboardRect, quitados = 0;
+        function fuera(b) { return b[2] < ab[0] || b[0] > ab[2] || b[3] > ab[1] || b[1] < ab[3]; }
+        function limpiar(capa) {
+            if (!capa.visible) { return false; }
+            var bloqueada = capa.locked;
+            capa.locked = false;
+            for (var i = capa.pageItems.length - 1; i >= 0; i--) {
+                var it = capa.pageItems[i];
+                if (it.parent !== capa) { continue; }
+                var b;
+                try { b = it.visibleBounds; } catch (e) { continue; }
+                if (fuera(b)) {
+                    try { it.locked = false; it.hidden = false; it.remove(); quitados++; } catch (e2) {}
+                }
+            }
+            for (var j = capa.layers.length - 1; j >= 0; j--) {
+                var sub = capa.layers[j], antes = sub.pageItems.length;
+                if (limpiar(sub) && antes > 0 && sub.pageItems.length === 0 && sub.layers.length === 0) { sub.remove(); }
+            }
+            capa.locked = bloqueada;
+            return true;
+        }
+        for (var k = 0; k < doc.layers.length; k++) { limpiar(doc.layers[k]); }
+        if (quitados) { log("Fuera de la mesa de trabajo: quitados " + quitados + " objetos de la plantilla"); }
+    }
+
     function principal() {
         var rutaFicha = $.global.BDE_FICHA, rutaPlantilla = $.global.BDE_PLANTILLA, rutaSalida = $.global.BDE_SALIDA;
         if (!rutaFicha) { var f = File.openDialog("Elige la ficha (.json) del gráfico", "*.json"); if (!f) { return "cancelado"; } rutaFicha = f.fsName; }
@@ -1383,6 +1414,7 @@
         try { doc.layers.getByName("GRÁFICOS-CUADROS"); esGraficos = true; } catch (eG) {}
         if (esGraficos) {
             var avisosG = principalGraficos(doc, ficha).concat(ficha.avisos || []);
+            limpiarFueraDeMesa(doc);
             var opG = new IllustratorSaveOptions();
             opG.pdfCompatible = true;
             doc.saveAs(new File(rutaSalida), opG);
