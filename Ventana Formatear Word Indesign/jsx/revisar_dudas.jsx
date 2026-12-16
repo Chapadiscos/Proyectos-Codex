@@ -109,10 +109,24 @@
 
     // ---- acciones ------------------------------------------------------------------------
     function quitarMarca(t, tipo) {
-        var cond = R.doc.conditions.itemByName(R.datos.condiciones[tipo][0]), quedan = [];
-        var actuales = t.appliedConditions;
-        for (var i = 0; i < actuales.length; i++) if (actuales[i].id != cond.id) quedan.push(actuales[i]);
-        t.applyConditions(quedan, true);
+        var cond = R.doc.conditions.itemByName(R.datos.condiciones[tipo][0]);
+        quitarCondiciones(t, function (c) { return c.id == cond.id; });
+    }
+
+    // Quita condiciones a un texto tramo a tramo (cada uno conserva las suyas, p. ej. el verde de
+    // «Risk word» de las palabras resaltadas). Aplicar de una vez las de la marca entera, que
+    // InDesign da como las de su primer carácter, extendía ese resaltado a toda la marca.
+    function quitarCondiciones(t, quitar) {
+        var r = t.textStyleRanges, n = r.length, lens = n == 1 ? [r[0].length] : r.everyItem().length;
+        var tramos = [], pos = 0;
+        for (var i = 0; i < n; i++) { if (lens[i]) tramos.push([pos, pos + lens[i] - 1]); pos += lens[i]; }
+        if (!tramos.length) tramos.push(null);
+        for (var i = 0; i < tramos.length; i++) {
+            var x = tramos[i] ? resolve(t.characters.itemByRange(tramos[i][0], tramos[i][1]).toSpecifier()) : t;
+            var cs = x.appliedConditions, quedan = [], cambia = false;
+            for (var k = 0; k < cs.length; k++) { if (quitar(cs[k])) cambia = true; else quedan.push(cs[k]); }
+            if (cambia) x.applyConditions(quedan, true);
+        }
     }
 
     function estiloCaracter(nombre) {

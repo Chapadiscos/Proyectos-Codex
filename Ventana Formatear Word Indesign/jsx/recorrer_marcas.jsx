@@ -101,6 +101,22 @@
         return resolve(m.cont.characters.itemByRange(m.ini, m.fin - 1).toSpecifier());
     }
 
+    // Quita condiciones a un texto tramo a tramo (cada uno conserva las suyas, p. ej. el verde de
+    // «Risk word» de las palabras resaltadas). Aplicar de una vez las de la marca entera, que
+    // InDesign da como las de su primer carácter, extendía ese resaltado a toda la marca.
+    function quitarCondiciones(t, quitar) {
+        var r = t.textStyleRanges, n = r.length, lens = n == 1 ? [r[0].length] : lista(r.everyItem().length);
+        var tramos = [], pos = 0;
+        for (var i = 0; i < n; i++) { if (lens[i]) tramos.push([pos, pos + lens[i] - 1]); pos += lens[i]; }
+        if (!tramos.length) tramos.push(null);
+        for (var i = 0; i < tramos.length; i++) {
+            var x = tramos[i] ? resolve(t.characters.itemByRange(tramos[i][0], tramos[i][1]).toSpecifier()) : t;
+            var cs = x.appliedConditions, quedan = [], cambia = false;
+            for (var k = 0; k < cs.length; k++) { if (quitar(cs[k])) cambia = true; else quedan.push(cs[k]); }
+            if (cambia) x.applyConditions(quedan, true);
+        }
+    }
+
     // ---- motivos -----------------------------------------------------------------------------
     // Cada duda apuntada se asigna a la marca de su condición con el mismo texto (o que lo
     // contiene); las que no casan (el texto ha cambiado desde entonces), por orden a las marcas
@@ -268,9 +284,7 @@
         var f = filtro.selection.index ? filtro.selection.text.replace(/ \(\d+\)$/, "") : "";
         try {
             app.doScript(function () {
-                var t = texto(m), cs = t.appliedConditions, quedan = [];
-                for (var k = 0; k < cs.length; k++) if (f ? cs[k].name != f : IGNORAR[cs[k].name]) quedan.push(cs[k]);
-                t.applyConditions(quedan, true);
+                quitarCondiciones(texto(m), function (c) { return f ? c.name == f : !IGNORAR[c.name]; });
                 for (var k = 0; k < m.nombres.length; k++) {
                     if (f && m.nombres[k] != f) continue;
                     if (!/^(Revisar|Duda) /.test(m.nombres[k])) continue;
