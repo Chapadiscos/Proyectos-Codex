@@ -130,9 +130,9 @@
     {
       "id": "05",
       "numero": 5,
-      "titulo": "",
+      "titulo": "Anomalías del desarrollo. Glaucoma congénito",
       "parte": 2,
-      "autores": "",
+      "autores": "Jesús Téllez Vázquez",
       "fase": "sin_original",
       "fase_confirmada": true,
       "carpetas": {
@@ -146,7 +146,9 @@
         "asuntos": [],
         "hilos": []
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "esperando_autor", "fecha": "2026-12-16", "texto": "Josefina lo enviará a lo largo de esta semana (correo del 15-12 «CAPÍTULO 14 - Cirugía angular»)." }
+      ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
       ]
@@ -171,11 +173,14 @@
         "asuntos": ["capitulo 6", "Capitulo 6 Monografía SEG", "Modificaciones CAP 6", "capitulo 6 completo"],
         "hilos": [17484, 17342, 17632, 17916, 19220]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "esperando_autor", "fecha": "2026-12-16", "texto": "Josefina enviará los vídeos del capítulo en el siguiente correo (falta el enlace del vídeo 6.3)." }
+      ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
-        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" },
+        { "fecha": "2026-12-16", "texto": "Falta el enlace del vídeo 6.3" }
       ]
     },
     {
@@ -212,8 +217,9 @@
       "titulo": "Síndrome de dispersión pigmentaria",
       "parte": 2,
       "autores": "",
-      "fase": "galerada",
+      "fase": "enviado",
       "fase_confirmada": true,
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 8"],
         "correcciones": [],
@@ -223,17 +229,20 @@
       },
       "correo": {
         "asuntos": ["CAPÍTULO 8 - SDP"],
-        "hilos": [20382]
+        "hilos": [20382],
+        "atendido_hasta": "2026-12-15 17:40:40"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Word «CAP 8 - SDP. V8.docx» recibido el 13-12. El Word no trae autores." },
         { "fecha": "2026-12-14", "texto": "Fase: Galerada → Sin original" },
         { "fecha": "2026-12-14", "texto": "Fase: Sin original → Galerada" },
         { "fecha": "2026-12-14", "texto": "Fase: Galerada → En maquetación" },
-        { "fecha": "2026-12-14", "texto": "Fase: En maquetación → Galerada" }
+        { "fecha": "2026-12-14", "texto": "Fase: En maquetación → Galerada" },
+        { "fecha": "2026-12-15", "texto": "Fase: Galerada → Enviado al autor" },
+        { "fecha": "2026-12-15", "texto": "Enviado V1 (08 Monografia SEG 2027.pdf)" },
+        { "fecha": "2026-12-15", "texto": "Resuelto (pendiente mío): Reimportar con Crear Publicación." },
+        { "fecha": "2026-12-16", "texto": "Josefina (15-12): «A primera vista lo veo muy bien. Lo miraremos con calma.» Sigue pendiente su OK." }
       ]
     },
     {
@@ -266,10 +275,10 @@
     {
       "id": "10",
       "numero": 10,
-      "titulo": "",
+      "titulo": "Uveítis",
       "parte": 2,
       "autores": "",
-      "fase": "sin_original",
+      "fase": "word_recibido",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 10"],
@@ -279,12 +288,14 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["CAPÍTULO 10 - Uveítis"],
+        "hilos": [20542]
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
+        { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 «CAPÍTULO 11 V7.docx» (numeración antigua; guardado como «CAPÍTULO 10 V7.docx») y las figuras por Drive (guardadas como 10.x)." }
       ]
     },
     {
@@ -293,9 +304,10 @@
       "titulo": "Traumatismos oculares",
       "parte": 2,
       "autores": "",
-      "fase": "correcciones_enviadas",
+      "fase": "ok_autores",
       "fase_confirmada": true,
       "version_enviada": "V4",
+      "videos_enviados": "2026-12-15 15:51:31",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 11"],
         "correcciones": ["CORRECCIONES/Capitulo 11"],
@@ -310,14 +322,25 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": ["CAPITULO 11.", "cap 11", "Modificaciones CAP 11", "Modificaciones CAP 12 - Traumatismos"],
-        "hilos": [17657, 17796, 17840, 17924]
+        "asuntos": [
+          "CAPITULO 11.",
+          "cap 11",
+          "Modificaciones CAP 11",
+          "Modificaciones CAP 12 - Traumatismos",
+          "CAPÍTULO 12 - Modificaciones"
+        ],
+        "hilos": [17657, 17796, 17840, 17924, 20381],
+        "atendido_hasta": "2026-12-15 17:43:02"
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Los PDFs de septiembre se llamaron «12 Monografia SEG 2027 V1–V4» (numeración antigua). Fase propuesta: V4 enviado el 28-09, sin novedades en el correo." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
-        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" }
+        { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" },
+        { "fecha": "2026-12-15", "texto": "Vídeos dados por subidos (1)" },
+        { "fecha": "2026-12-15", "texto": "Vídeos dados por subidos (1)" },
+        { "fecha": "2026-12-15", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-16", "texto": "OK de Josefina (15-12 17:43): «Ahora está todo correcto. Y el vídeo se ve bien.»" }
       ]
     },
     {
@@ -341,24 +364,25 @@
         ]
       },
       "correo": {
-        "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas", "CAPÍTULO 12 - Modificaciones"],
-        "hilos": [20257, 20381]
+        "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas"],
+        "hilos": [20257]
       },
       "avisos": [
         { "tipo": "pendiente_mio", "fecha": "2026-12-14", "texto": "Reimportar con Crear Publicación." }
       ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" },
+        { "fecha": "2026-12-16", "texto": "Hilo «CAPÍTULO 12 - Modificaciones» pasado al cap. 11: es de Traumatismos (numeración antigua)." }
       ]
     },
     {
       "id": "13",
       "numero": 13,
-      "titulo": "",
+      "titulo": "MIGS (cirugía angular)",
       "parte": 3,
       "autores": "",
-      "fase": "sin_original",
+      "fase": "word_recibido",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 13"],
@@ -368,12 +392,16 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["CAPÍTULO 14 - Cirugía angular"],
+        "hilos": [20543]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-16", "texto": "8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." }
+      ],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
+        { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 como «CAPÍTULO 14 - Cirugía angular» (numeración antigua): Word «amarillo maquetado v3», figuras y 8 vídeos. Proponen una opción de maquetado solo como idea." }
       ]
     },
     {
@@ -427,6 +455,30 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Era el cap. 16 (el hilo de correo sigue con ese número). Fase propuesta: V1 enviado el 20-11; contestaron ese mismo día (¿OK o correcciones?)." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" }
+      ]
+    },
+    {
+      "id": "bibliografia-recomendada",
+      "numero": 16,
+      "titulo": "Bibliografía Recomendada",
+      "sin_numero": true,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": ["REVISADOS/Bibliografía Recomendada"],
+        "correcciones": ["CORRECCIONES/Bibliografía Recomendada"],
+        "indd": "Partes - Capitulos/Bibliografía Recomendada.indd",
+        "pdfs": ["PDFs/Bibliografía Recomendada*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["Bibliografía"],
+        "hilos": [20424]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-15", "texto": "Añadida desde la app; fase propuesta por el disco: Sin original." },
+        { "fecha": "2026-12-15", "texto": "Fase: Sin original → Word recibido" }
       ]
     }
   ]
