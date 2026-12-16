@@ -258,7 +258,7 @@ publicado. Así se compara cómo deja la app cada gráfico/cuadro.
   `G_DO2624_01…05`. AUTOR ← `CopiaSeguridad/29-09-2026/Gráfico_N.xlsx` (hay también un `Gráfico_5_v2`, no
   copiado); TERMINADOS ← `DO26XX_Hess-Posada TERMINADOS/G_DO26XX_0N`; .ai ← `Graficos/`. Inglés: solo el
   terminado traducido (`INGLES/COPIASEGURIDAD/GIng_DO26XX_0N`) y sus .ai: para probar la traducción.
-  El usuario quitó (2026-12-16) los 03, 04 y 05 en español: eran imágenes pegadas en el Excel, no gráficos.
+  El usuario quitó (2026-12-16) los 03, 04 y 05 en español y en inglés: eran imágenes pegadas en el Excel, no gráficos.
   Los AUTOR 01 y 02 de aquí y los 02 y 03 del DO2628 los «reseteó» el usuario (13:01-13:02) para ver qué
   cambia la app.
 - **DO2628 Basso-Denis-García Miralles-Labeaga** (microsimulador de pensiones; `26XX_Basso-…`): los del autor
