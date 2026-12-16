@@ -395,13 +395,12 @@
         "asuntos": ["CAPÍTULO 14 - Cirugía angular"],
         "hilos": [20543]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-16", "texto": "8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
         { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
-        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 como «CAPÍTULO 14 - Cirugía angular» (numeración antigua): Word «amarillo maquetado v3», figuras y 8 vídeos. Proponen una opción de maquetado solo como idea." }
+        { "fecha": "2026-12-16", "texto": "Recibido el 15-12 como «CAPÍTULO 14 - Cirugía angular» (numeración antigua): Word «amarillo maquetado v3», figuras y 8 vídeos. Proponen una opción de maquetado solo como idea." },
+        { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): 8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." }
       ]
     },
     {
