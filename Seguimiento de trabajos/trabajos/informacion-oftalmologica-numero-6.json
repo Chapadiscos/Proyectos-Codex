@@ -12,7 +12,7 @@
       "titulo": "Atlas IPL publi",
       "paginas": "5",
       "publicidad": true,
-      "fase": "publi_colocada",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/Ad 6 2026 Atlas de IPL by Pati.pdf"],
@@ -32,7 +32,8 @@
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." },
         { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" },
-        { "fecha": "2026-12-17", "texto": "Página 5: es la «PUBLI 2 L'ACUITE» del planillo (el .indd ya está como «PAGINA 05 Atlas_IPL_publi.indd»)." }
+        { "fecha": "2026-12-17", "texto": "Página 5: es la «PUBLI 2 L'ACUITE» del planillo (el .indd ya está como «PAGINA 05 Atlas_IPL_publi.indd»)." },
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
       ]
     },
     {
@@ -67,7 +68,7 @@
       "titulo": "BVI publi",
       "paginas": "21",
       "publicidad": true,
-      "fase": "publi_colocada",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/BVI_publi_6-2026.pdf"],
@@ -85,7 +86,8 @@
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." },
-        { "fecha": "2026-12-17", "texto": "Página 21 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+        { "fecha": "2026-12-17", "texto": "Página 21 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
       ]
     },
     {
@@ -122,7 +124,7 @@
       "titulo": "MAESTROS Topcon publi",
       "paginas": "13",
       "publicidad": true,
-      "fase": "publi_colocada",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/ANUNCIO MAESTRO 28x40.pdf"],
@@ -141,7 +143,8 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 MAESTROS_Topcon_publi.indd»; fase propuesta: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Original corregido: «publis/ANUNCIO MAESTRO 28x40.pdf» (apuntaba al de BVI)." },
-        { "fecha": "2026-12-17", "texto": "Página 13 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+        { "fecha": "2026-12-17", "texto": "Página 13 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
       ]
     },
     {
@@ -150,7 +153,7 @@
       "titulo": "TheaLoz publi",
       "paginas": "2",
       "publicidad": true,
-      "fase": "publi_colocada",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/AAFF-anuncio 28x40cm_Thea.pdf"],
@@ -168,7 +171,8 @@
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
-        { "fecha": "2026-12-17", "texto": "Página 2 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+        { "fecha": "2026-12-17", "texto": "Página 2 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
       ]
     },
     {
@@ -230,14 +234,15 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": [20615]
+        "asuntos": ["FOTOS ARTICULO CANARIAS PAGINAS 8 a 10"],
+        "hilos": [20615, 20624, 20625]
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:48 (Juan Manuel, «CANARIAS OFTALMOLOGICA PAGS. 8 A 10»), guardado en textos/." },
-        { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." },
+        { "fecha": "2026-12-17", "texto": "Fotos por WeTransfer (Marilyn, 17-12 16:43): «Fotos IO Canarias Oftal 2026_12_09.pptx», guardadas en la carpeta." }
       ]
     },
     {
@@ -298,14 +303,19 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": [20614]
+        "asuntos": [
+          "FOTOS IN MEMORIAM DR. VILA 3 Y ULTIMO",
+          "FOTO IN MEMORIAM DR. VILA 2",
+          "FOTOS IN MEMORIAM DR. VILA 1"
+        ],
+        "hilos": [20614, 20622, 20621, 20620]
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, «IN MEMORIAM DR. VILA Y RAMÓN CASTELLO pags 14 a 16 y 19»), guardado en textos/." },
-        { "fecha": "2026-12-17", "texto": "Originales en «textos/16 In memoriam Emilio Vila»: Word y 7 fotos rescatados del correo." }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/16 In memoriam Emilio Vila»: Word y 7 fotos rescatados del correo." },
+        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:25-16:34), guardadas en la carpeta: 3 del artículo del Dr. Cosme Lavín; 1 del de Julián García Sánchez, pie: «El Dr. Vila en el 100 Congreso de la SEO celebrado en Madrid en el año 2024»; 2 del de Francisco Muñoz Negrete: foto 1 sin pie (original y recortada), pie de la foto 2: «El Dr. Emilio Vila Mascarell firmando uno de sus libros titulado “Tratamiento quirúrgico de la vía úveo-escleraral en el glaucoma” durante el XII Congreso de la SEG, celebrado en Valencia de 2017»." }
       ]
     },
     {
@@ -313,21 +323,23 @@
       "numero": 14,
       "titulo": "Jornada Refracción",
       "paginas": "17",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/17 Jornada Refracccion"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["FOTOS PAGINA 17"],
+        "hilos": [20626, 20633]
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Texto «PAG. 17.docx» y 5 fotos de Juan Manuel (17-12 17:56) y otras 5 de Marilyn con los pies (16:46): 1. De izquierda a derecha: Dr. José Luis Urcelay Segura, Dr. Julián García-Sánchez, Prof. María del Carmen Vinuesa, Dra. Ariana Fuentes Zamora y Dr. Julio Ortega Usobiaga. 2. La Dra. Marta Cruzado Boix durante la sesión de retinoscopía. 3. El Dr. David López Delgado durante la sesión de introducción a la cirugía refractiva, seguida también en modalidad online. 4. El Dr. Samuel Díaz Fernández durante la sesión práctica de biometría. 5. Participantes de la XXIX edición del Curso Nacional de Iniciación a la Refracción. Créditos: organización del XXIX Curso Nacional de Iniciación a la Refracción." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" }
       ]
     },
     {
@@ -335,8 +347,8 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/18 Jornada Euro"],
         "correcciones": [],
@@ -344,13 +356,15 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["fotos pagina 18", "PAG. 18"],
+        "hilos": [20629, 20632]
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
+        { "fecha": "2026-12-17", "texto": "Texto «PAG. 18.docx» y 2 fotos de Juan Manuel (17-12 17:56); 2 fotos de Marilyn (16:57): «pon los pies de foto que ya están puestos en la fotografía»." }
       ]
     },
     {
@@ -367,14 +381,17 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": [20614]
+        "asuntos": ["IN MEMORIAN RAMON CASTELLO", "IN MEMORIAM RAMON CASTELLO"],
+        "hilos": [20614, 20627, 20623]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Mandar a Marilyn el obituario de Ramón Castelló a lo largo del viernes 18-12: lo envía al Director General de SANTEN para que lo revise y ponga los pies de foto (el lunes 21 es su último día antes de vacaciones)." }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." },
-        { "fecha": "2026-12-17", "texto": "Originales en «textos/19 In memoriam Jose Castello»: Word y 5 fotos rescatados del correo." }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/19 In memoriam Jose Castello»: Word y 5 fotos rescatados del correo." },
+        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:40): en el artículo de Muñoz Negrete solo va la foto que señala; el que firma «El equipo de Santen Iberia» lleva 4 fotos. Solo tiene pie la foto con su nombre." }
       ]
     },
     {
@@ -382,8 +399,8 @@
       "numero": 17,
       "titulo": "Concurso Fernández-Vega",
       "paginas": "20",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/20 Concurso Fdez-Vega"],
         "correcciones": [],
@@ -391,13 +408,15 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["FOTO PAGINA 20", "PAG. 20"],
+        "hilos": [20630, 20634]
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Originales en «textos/20 Concurso Fdez-Vega»: imagen «Resolución Concurso Fotografía IOFV.png», sin texto." }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/20 Concurso Fdez-Vega»: imagen «Resolución Concurso Fotografía IOFV.png», sin texto." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
+        { "fecha": "2026-12-17", "texto": "Texto «PAG. 20.docx» de Juan Manuel (17-12 17:57) e imagen de la resolución de Marilyn (16:59)." }
       ]
     },
     {
@@ -427,21 +446,23 @@
       "numero": 19,
       "titulo": "Fundación Alió + carteles Toledano",
       "paginas": "25",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/25 Fundacion Alio"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["PAG. 25"],
+        "hilos": [20635]
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Texto «PAG. 25.docx» y 2 fotos de Juan Manuel (17-12 17:58), guardados en la carpeta." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" }
       ]
     },
     {

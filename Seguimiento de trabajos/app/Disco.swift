@@ -62,8 +62,8 @@ struct EstadoDisco: Hashable {
     /// Fase que sugiere el disco (nil si el disco no dice nada claro).
     var faseSugerida: Fase? {
         if publicidad {
-            if indd != nil && !inddPlantilla { return .publiColocada }
-            return word != nil ? .publiRecibida : .sinOriginal
+            if indd != nil && !inddPlantilla { return .enMaquetacion }
+            return word != nil ? .wordRecibido : .sinOriginal
         }
         if indd == nil || inddPlantilla { return word == nil ? .sinOriginal : .wordRecibido }
         if !correccionesNuevas.isEmpty || wordNuevo { return .correccionesRecibidas }

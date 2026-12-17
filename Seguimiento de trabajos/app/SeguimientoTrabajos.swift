@@ -45,10 +45,10 @@ enum Fase: String, CaseIterable, Identifiable {
     case publiRecibida = "publi_recibida"
     case publiColocada = "publi_colocada"
 
-    /// Fases que se pueden elegir para una pieza (la publicidad tiene las suyas, abreviadas)
+    /// Fases que se pueden elegir: las mismas para todas las piezas, también la publicidad (usuario, 2026-12-17).
+    /// «Recibido» y «Colocado» quedan solo para leer JSON antiguos (= Word recibido y Maquetado).
     static func para(_ p: Pieza) -> [Fase] {
-        p.publicidad == true ? [.sinOriginal, .publiRecibida, .publiColocada, .terminado]
-                             : allCases.filter { $0 != .publiRecibida && $0 != .publiColocada }
+        allCases.filter { $0 != .publiRecibida && $0 != .publiColocada }
     }
 
     var id: String { rawValue }
@@ -1105,9 +1105,9 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
         let motivo: String
         switch f {
         case .sinOriginal: motivo = "no hay Word y el .indd es la plantilla vacía"
+        case .wordRecibido where p.publicidad == true: motivo = "ha llegado \(d.word?.nombre ?? "el anuncio")"
+        case .enMaquetacion where p.publicidad == true: motivo = "ya hay .indd (\(d.indd?.nombre ?? ""))"
         case .wordRecibido: motivo = "hay Word (\(d.word!.nombre)) y el .indd es la plantilla vacía"
-        case .publiRecibida: motivo = "ha llegado \(d.word?.nombre ?? "el anuncio")"
-        case .publiColocada: motivo = "ya hay .indd (\(d.indd?.nombre ?? ""))"
         default:
             let ref = d.inddCompartido ? "al último PDF de la sección" : "al .indd y al último PDF"
             motivo = d.correccionesNuevas.isEmpty ? "el Word es más nuevo que el .indd y el último PDF"
