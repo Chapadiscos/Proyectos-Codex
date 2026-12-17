@@ -409,7 +409,6 @@ struct Documento: Identifiable {
         revisando.insert(docID)
         let mios = contactos.misCorreos
         let suyos = (contactos.trabajos[docID] ?? []).map(\.correo)
-        let coord = contactos.coordinador(para: t.tipo)
         Task.detached {
             var r: [String: EstadoDisco] = [:]
             let recorrido = leerRecorrido()
@@ -451,11 +450,6 @@ struct Documento: Identifiable {
                                 }
                             }
                         }
-                    }
-                    // Contestaron después de mandarles una versión: ¿con correcciones?
-                    if p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas, ec.sinContestar, let s = ec.ultimoSuyo,
-                       !coord.contains(where: { $0.caseInsensitiveCompare(s.de) == .orderedSame }), let m = motivoCorrecciones(s) {
-                        ec.correcciones = (s.fecha, m)
                     }
                     rc[p.id] = ec
                 }
@@ -501,24 +495,26 @@ struct Documento: Identifiable {
         }
     }
 
-    /// Si el autor contesta a una versión enviada con correcciones (adjuntos, vídeos o texto largo), la pieza pasa
-    /// sola a «Correcciones recibidas», con nota. Una vez por correo: si la devuelves a mano, no vuelve a pasar.
+    /// La fase según el correo (ver cambiosPorCorreo): mi último PDF y lo que contestaron después, con nota.
     func avanzarPorCorreo(_ docID: String, _ rc: [String: EstadoCorreo]) {
         recargarSiCambiaron()
-        guard let i = indice(docID) else { return }
-        func marca(_ f: Date) -> String { "correo del \(diaMesHora(f))" }
-        let cambios = documentos[i].trabajo.piezas.filter { p in
-            guard p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas, let c = rc[p.id]?.correcciones else { return false }
-            return !p.notas.contains { $0.texto.contains(marca(c.fecha)) }
-        }.map(\.id)
+        guard let i = indice(docID), documentos[i].trabajo.tipo != "periodico" else { return }
+        let coord = contactos.coordinador(para: documentos[i].trabajo.tipo)
+        var cambios: [String: [(fase: Fase, version: String?, nota: String)]] = [:]
+        for p in documentos[i].trabajo.piezas where p.publicidad != true {
+            guard let ev = rc[p.id]?.eventos, !ev.isEmpty else { continue }
+            let c = cambiosPorCorreo(p, ev, coordinador: coord)
+            if !c.isEmpty { cambios[p.id] = c }
+        }
         guard !cambios.isEmpty else { return }
         modificar(docID) { t in
-            for j in t.piezas.indices where cambios.contains(t.piezas[j].id) {
-                guard let c = rc[t.piezas[j].id]?.correcciones, let s = rc[t.piezas[j].id]?.ultimoSuyo else { continue }
-                let quien = s.nombre.isEmpty ? s.de : s.nombre
-                t.piezas[j].notas.append(Nota(fecha: hoy(), texto: "Fase: \(t.piezas[j].faseEnum.nombre) → Correcciones recibidas (automático: \(marca(c.fecha)) de \(quien), \(c.motivo))"))
-                t.piezas[j].fase = Fase.correccionesRecibidas.rawValue
-                t.piezas[j].faseConfirmada = true
+            for j in t.piezas.indices {
+                for c in cambios[t.piezas[j].id] ?? [] {
+                    t.piezas[j].notas.append(Nota(fecha: hoy(), texto: c.nota))
+                    t.piezas[j].fase = c.fase.rawValue
+                    t.piezas[j].faseConfirmada = true
+                    if let v = c.version { t.piezas[j].versionEnviada = v }
+                }
             }
         }
     }
@@ -1500,7 +1496,7 @@ struct DetallePieza: View {
                 Section {
                     if let e = estadoCorreo { ResumenCorreo(estado: e) }
                     ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos,
-                                 coordinador: almacen.contactos.miCoordinador ?? [])
+                                 coordinador: almacen.contactos.miCoordinador ?? [], eventos: estadoCorreo?.eventos ?? [])
                 } header: {
                     Text("Correo").help("Hilos: " + c.asuntos.joined(separator: " · "))
                 } footer: {

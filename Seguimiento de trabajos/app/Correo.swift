@@ -169,12 +169,12 @@ struct EstadoCorreo: Hashable {
     var videosAvisados: Date?
     var enlacesRecibidos: Date?
     var videosPorGuardarFecha: Date?
-    /// Su último correo sin contestar trae correcciones (adjuntos, vídeos o texto largo): fecha y motivo
-    var correcciones: (fecha: Date, motivo: String)?
+    /// Historial: los correos de la pieza clasificados, del más antiguo al más nuevo
+    var eventos: [EventoCorreo] = []
     static func == (a: EstadoCorreo, b: EstadoCorreo) -> Bool {
         a.ultimoMio == b.ultimoMio && a.ultimoSuyo == b.ultimoSuyo && a.total == b.total && a.atendido == b.atendido
             && a.enlacesVideos == b.enlacesVideos && a.suyos == b.suyos && a.videosPorGuardar == b.videosPorGuardar
-            && a.videosPorGuardarFecha == b.videosPorGuardarFecha && a.correcciones?.fecha == b.correcciones?.fecha
+            && a.videosPorGuardarFecha == b.videosPorGuardarFecha && a.eventos == b.eventos
             && a.videosAvisados == b.videosAvisados && a.enlacesRecibidos == b.enlacesRecibidos
     }
     func hash(into h: inout Hasher) { h.combine(ultimoMio); h.combine(ultimoSuyo); h.combine(total); h.combine(videosPorGuardar) }
@@ -201,33 +201,34 @@ func estadoCorreo(hilos: [Int], misCorreos: [String], atendido: Date? = nil) thr
     e.ultimoMio = cs.first { mios.contains($0.de.lowercased()) }
     e.ultimoSuyo = cs.first { !mios.contains($0.de.lowercased()) }
     e.suyos = cs.filter { !mios.contains($0.de.lowercased()) }
+    e.eventos = historial(cs, misCorreos: misCorreos)
     return e
 }
 
-/// Lo que escribió el remitente (sin lo citado), del .emlx; con caché (el .emlx ya no cambia)
-private var cacheTexto: [Int: (texto: String, html: String)] = [:]
+/// Lo que escribió el remitente (sin lo citado), del .emlx: texto, HTML (cortado donde empieza la cita) y
+/// nombres de adjuntos (los del .emlx más los enlaces de Drive o de «adjunto grande» de Gmail). Con caché.
+struct ContenidoCorreo { var texto: String; var html: String; var adjuntos: [String] }
+private var cacheTexto: [Int: ContenidoCorreo] = [:]
 private let candadoTexto = NSLock()
-func contenidoPropio(_ m: MensajeCorreo) -> (texto: String, html: String) {
+func contenidoPropio(_ m: MensajeCorreo) -> ContenidoCorreo {
     candadoTexto.lock()
     if let c = cacheTexto[m.id] { candadoTexto.unlock(); return c }
     candadoTexto.unlock()
-    guard let f = archivoEmlx(m), let c = leerEmlx(f) else { return (m.resumen, "") }
-    var t = c.texto ?? (c.html ?? "").replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-    // Fuera lo citado: desde la primera línea «> …» o «El … escribió:» / «On … wrote:»
-    if let r = t.range(of: #"(?m)^(>|El .{0,120}escribió:|On .{0,120}wrote:)"#, options: .regularExpression) {
+    guard let f = archivoEmlx(m), let c = leerEmlx(f) else { return ContenidoCorreo(texto: m.resumen, html: "", adjuntos: m.adjuntos) }
+    var html = c.html ?? ""
+    // Fuera la cita: Gmail, Apple Mail, Outlook
+    for marca in [#"<div[^>]*class="[^"]*gmail_quote"#, #"<blockquote"#, #"<div[^>]*id="(appendonsend|divRplyFwdMsg)""#, #"<hr[^>]*id="stopSpelling""#] {
+        if let r = html.range(of: marca, options: [.regularExpression, .caseInsensitive]) { html = String(html[..<r.lowerBound]) }
+    }
+    var t = c.texto ?? html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        .replacingOccurrences(of: "&nbsp;", with: " ")
+    // Fuera lo citado: desde la primera línea «> …» o «El … escribió:» / «On … wrote:» (puede ocupar dos líneas)
+    if let r = t.range(of: #"(?m)^(>|El [^\n]{0,200}(\n[^\n]{0,200})?escribió:|On [^\n]{0,200}(\n[^\n]{0,200})?wrote:)"#, options: .regularExpression) {
         t = String(t[..<r.lowerBound])
     }
-    let r = (t.trimmingCharacters(in: .whitespacesAndNewlines), c.html ?? "")
-    candadoTexto.lock(); cacheTexto[m.id] = r; candadoTexto.unlock()
-    return r
-}
-
-let extensionesVideo: Set<String> = ["mp4", "avi", "mov", "m4v", "wmv", "mkv", "mpg", "mpeg"]
-
-/// Vídeos que manda un correo: adjuntos y enlaces (Drive) cuyo texto es un nombre de vídeo
-func videosDelCorreo(_ m: MensajeCorreo) -> [String] {
-    var r = m.adjuntos.filter { extensionesVideo.contains(($0 as NSString).pathExtension.lowercased()) }
-    let html = contenidoPropio(m).html
+    var adj = m.adjuntos
+    for a in c.adjuntos where !adj.contains(a) { adj.append(a) }
+    // Enlaces cuyo texto es un nombre de archivo (Drive, adjuntos grandes de Gmail)
     let re = try! NSRegularExpression(pattern: #"<a\b[^>]*>(.*?)</a>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
     let ns = html as NSString
     for x in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
@@ -235,9 +236,19 @@ func videosDelCorreo(_ m: MensajeCorreo) -> [String] {
         n = (CFXMLCreateStringByUnescapingEntities(nil, n as CFString, nil) as String?) ?? n
         n = n.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         if n.hasPrefix("Video ") && n.dropFirst(6).uppercased().hasPrefix("CAP") { n = String(n.dropFirst(6)) }
-        if extensionesVideo.contains((n as NSString).pathExtension.lowercased()), !r.contains(n) { r.append(n) }
+        let e = (n as NSString).pathExtension.lowercased()
+        if !e.isEmpty, e.count <= 4, n.count < 200, !n.contains("/"), !n.lowercased().hasPrefix("http"), !adj.contains(n) { adj.append(n) }
     }
+    let r = ContenidoCorreo(texto: t.trimmingCharacters(in: .whitespacesAndNewlines), html: html, adjuntos: adj)
+    candadoTexto.lock(); cacheTexto[m.id] = r; candadoTexto.unlock()
     return r
+}
+
+let extensionesVideo: Set<String> = ["mp4", "avi", "mov", "m4v", "wmv", "mkv", "mpg", "mpeg"]
+
+/// Vídeos que manda un correo: adjuntos y enlaces (Drive) cuyo texto es un nombre de vídeo (sin lo citado)
+func videosDelCorreo(_ m: MensajeCorreo) -> [String] {
+    contenidoPropio(m).adjuntos.filter { extensionesVideo.contains(($0 as NSString).pathExtension.lowercased()) }
 }
 
 /// Nombre de vídeo para comparar con el disco: sin extensión, minúsculas, NFC, espacios sencillos, sin espacios
@@ -250,22 +261,144 @@ func nombreVideo(_ n: String) -> String {
         .trimmingCharacters(in: .whitespaces)
 }
 
-/// ¿El correo trae correcciones? Adjuntos (no firmas ni invitaciones), vídeos o más de 400 caracteres escritos.
-func motivoCorrecciones(_ m: MensajeCorreo) -> String? {
-    let adj = m.adjuntos.filter { a in
+// MARK: - Historial: qué significa cada correo
+
+enum TipoEvento: String {
+    case version, correcciones, ok, videos, enlaces, avisoVideos, pregunta, mensaje
+    var icono: String {
+        switch self {
+        case .version: "doc.richtext"
+        case .correcciones: "pencil.and.list.clipboard"
+        case .ok: "checkmark.seal.fill"
+        case .videos: "film"
+        case .enlaces: "link"
+        case .avisoVideos: "film.stack"
+        case .pregunta: "questionmark.bubble"
+        case .mensaje: "envelope"
+        }
+    }
+}
+
+struct EventoCorreo: Hashable {
+    let correo: MensajeCorreo
+    let mio: Bool
+    let tipo: TipoEvento
+    /// «Enviado V3», «Correcciones: 2 adjuntos», «OK»…
+    let texto: String
+    var version: String?
+    var fecha: Date { correo.fecha }
+    /// Lo suyo pide cambios (correcciones, o vídeos con correcciones)
+    var pideCambios: Bool { !mio && (tipo == .correcciones || tipo == .videos && texto.hasSuffix("correcciones")) }
+}
+
+/// Lo que el correo hace con la fase de una pieza. Solo cuentan mi último envío de PDF y lo que el autor contestó
+/// después (no el coordinador), si es de los últimos 30 días y no está ya apuntado en las notas («correo del dd-mm-aa hh:mm»):
+/// - Mi PDF (sin respuesta con cambios después): versión nueva → «Enviado al autor» (la primera) o «Correcciones enviadas».
+/// - Su última respuesta tras mi PDF: OK → «OK Autores»; correcciones → «Correcciones recibidas» (desde Enviado / Correcciones enviadas).
+func cambiosPorCorreo(_ p: Pieza, _ eventos: [EventoCorreo], coordinador: [String], ahora: Date = Date())
+    -> [(fase: Fase, version: String?, nota: String)] {
+    var fase = p.faseEnum
+    var r: [(fase: Fase, version: String?, nota: String)] = []
+    let desde = ahora.addingTimeInterval(-30 * 86400)
+    func marca(_ e: EventoCorreo) -> String { "correo del \(diaMesHora(e.fecha))" }
+    func nuevo(_ e: EventoCorreo) -> Bool { e.fecha > desde && !p.notas.contains { $0.texto.contains(marca(e)) } }
+    func pasar(_ f: Fase, _ v: String?, _ e: EventoCorreo) {
+        let quien = e.mio ? "mío" : "de " + (e.correo.nombre.isEmpty ? e.correo.de : e.correo.nombre)
+        r.append((f, v, "Fase: \(fase.nombre) → \(f.nombre) (automático: \(marca(e)) \(quien), \(e.texto))"))
+        fase = f
+    }
+    let orden = eventos.sorted { $0.fecha < $1.fecha }
+    guard let envio = orden.last(where: { $0.mio && $0.tipo == .version }) else { return [] }
+    let respuesta = orden.last { e in
+        !e.mio && e.fecha > envio.fecha && (e.tipo == .ok || e.pideCambios)
+            && !coordinador.contains(where: { $0.caseInsensitiveCompare(e.correo.de) == .orderedSame })
+    }
+    if let a = respuesta {
+        if nuevo(a), fase == .enviado || fase == .correccionesEnviadas {
+            pasar(a.tipo == .ok ? .okAutor : .correccionesRecibidas, nil, a)
+        }
+        return r
+    }
+    guard nuevo(envio), ![.okAutor, .terminado, .sinOriginal, .wordRecibido].contains(fase) else { return r }
+    let ver = p.versionEnviada
+    let pdf = contenidoPropio(envio.correo).adjuntos.contains { $0.lowercased().hasSuffix(".pdf") }
+    if let v = envio.version ?? (ver == nil && pdf ? "V1" : nil) {
+        if numeroVersion(v) > numeroVersion(ver) { pasar(ver == nil && numeroVersion(v) <= 1 ? .enviado : .correccionesEnviadas, v, envio) }
+    } else if [.galerada, .enMaquetacion, .correccionesRecibidas, .correccionesAplicadas].contains(fase) {
+        pasar(ver == nil ? .enviado : .correccionesEnviadas, nil, envio)
+    }
+    return r
+}
+
+private func plano(_ s: String) -> String {
+    s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
+}
+
+/// Qué es un correo, por reglas (sin mandar nada fuera): mi PDF = versión enviada; lo suyo = correcciones
+/// (adjuntos, vídeos, texto largo o con «cambiar / corregir / sustituir…»), OK (corto y de acuerdo), pregunta o mensaje.
+/// `enviado`: ya les había mandado alguna versión (si no, sus adjuntos son el material de partida).
+func clasificar(_ m: MensajeCorreo, mio: Bool, enviado: Bool = true) -> EventoCorreo {
+    let c = contenidoPropio(m)
+    // Sin enlaces (su «?» no es una pregunta)
+    let texto = c.texto.replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
+    let t = plano(m.asunto + "\n" + texto)
+    let cuerpo = plano(texto)      // el asunto se repite en todo el hilo: las pistas, solo en lo escrito
+    let adj = c.adjuntos.filter { a in
         let e = (a as NSString).pathExtension.lowercased()
         return !["ics", "vcf", "p7s", "asc"].contains(e) && a.range(of: #"(?i)^(image|imagen|outlook)[-_]?\d*\.(png|jpe?g|gif)$"#, options: .regularExpression) == nil
     }
-    let v = videosDelCorreo(m)
-    if !v.isEmpty { return "\(v.count) vídeo\(v.count == 1 ? "" : "s")" + (adj.isEmpty ? "" : " y adjuntos") }
-    if !adj.isEmpty { return "\(adj.count) adjunto\(adj.count == 1 ? "" : "s")" }
-    if contenidoPropio(m).texto.count > 400 { return "texto largo" }
-    return nil
+    if mio {
+        let pdfs = adj.filter { ($0 as NSString).pathExtension.lowercased() == "pdf" }
+        let v = pdfs.compactMap(versionEn).max { numeroVersion($0) < numeroVersion($1) }
+        let hablaPDF = t.contains("archivo adjunto disponible hasta") || t.range(of: #"\b(envi[oó]|adjunt[oa]|te paso|os paso|vuelvo a enviar|reenv[ií]o)\b[^.\n]{0,40}\bpdf\b"#, options: .regularExpression) != nil
+            || t.range(of: #"\bpdf\b[^.\n]{0,60}\b(maquetaci|correcci|modificaci|remaquet|revisi)"#, options: .regularExpression) != nil
+        if !pdfs.isEmpty || hablaPDF {
+            return EventoCorreo(correo: m, mio: true, tipo: .version, texto: "Enviado PDF" + (v.map { " " + $0 } ?? ""), version: v)
+        }
+        if t.contains("video") && t.contains("subir") { return EventoCorreo(correo: m, mio: true, tipo: .avisoVideos, texto: "Vídeos listos para subir") }
+        if hablaDeEnlacesDeVideos(m) { return EventoCorreo(correo: m, mio: true, tipo: .enlaces, texto: "Enlaces de los vídeos") }
+        return EventoCorreo(correo: m, mio: true, tipo: t.contains("?") ? .pregunta : .mensaje, texto: t.contains("?") ? "Pregunta" : "Mensaje")
+    }
+    let videos = adj.filter { extensionesVideo.contains(($0 as NSString).pathExtension.lowercased()) }
+    let docs = adj.filter { !extensionesVideo.contains(($0 as NSString).pathExtension.lowercased()) }
+    let pistas = ["cambi", "correg", "correcc", "sustitu", "anadi", "anad", "quitar", "quitamos", "quita ", "elimin", "falta", "error", "fallo",
+                  "modific", "en vez de", "en lugar de", "habria que", "hay que", "debe ", "deberia", "esta mal", "peticion", "pedirte", "te pido", "podrias"]
+    let pide = pistas.contains { cuerpo.contains($0) }
+    if !videos.isEmpty {
+        let extra = pide || texto.count > 400 ? " y correcciones" : ""
+        return EventoCorreo(correo: m, mio: false, tipo: .videos, texto: "\(videos.count) vídeo\(videos.count == 1 ? "" : "s")" + extra)
+    }
+    if !docs.isEmpty {
+        return enviado ? EventoCorreo(correo: m, mio: false, tipo: .correcciones, texto: "Correcciones: \(docs.count) adjunto\(docs.count == 1 ? "" : "s")")
+                       : EventoCorreo(correo: m, mio: false, tipo: .mensaje, texto: "Material: \(docs.count) adjunto\(docs.count == 1 ? "" : "s")")
+    }
+    let reserva = ["pero", "a primera vista", "lo miraremos", "lo revisaremos", "lo miramos", "revisaremos", "con calma", "casi"]
+    let acuerdo = cuerpo.range(of: #"\b(ok|okey|vale|conforme|confirmad[oa]|visto bueno|todo (esta )?(bien|correcto|perfecto)|(lo vemos|esta|queda) (muy )?(bien|perfecto|correcto)|perfect[oa]|adelante|aprobad[oa]|de acuerdo|me parece (bien|perfecto|genial))\b"#,
+                          options: .regularExpression) != nil
+    if acuerdo && !pide && texto.count <= 600 && !reserva.contains(where: { cuerpo.contains($0) }) {
+        return EventoCorreo(correo: m, mio: false, tipo: .ok, texto: "OK")
+    }
+    if pide || texto.count > 400 { return EventoCorreo(correo: m, mio: false, tipo: .correcciones, texto: "Correcciones en el texto") }
+    if texto.contains("?") { return EventoCorreo(correo: m, mio: false, tipo: .pregunta, texto: "Pregunta") }
+    return EventoCorreo(correo: m, mio: false, tipo: .mensaje, texto: "Mensaje")
+}
+
+/// Historial de una pieza: sus correos del más antiguo al más nuevo, clasificados (sabiendo si ya se había enviado algo).
+func historial(_ cs: [MensajeCorreo], misCorreos: [String]) -> [EventoCorreo] {
+    let mios = Set(misCorreos.map { $0.lowercased() })
+    var enviado = false
+    var r: [EventoCorreo] = []
+    for m in cs.sorted(by: { $0.fecha < $1.fecha }) {
+        let e = clasificar(m, mio: mios.contains(m.de.lowercased()), enviado: enviado)
+        if e.tipo == .version { enviado = true }
+        r.append(e)
+    }
+    return r
 }
 
 /// Mi correo habla de los enlaces de los vídeos o de sus QR (solo lo que escribí, sin lo citado)
 func hablaDeEnlacesDeVideos(_ m: MensajeCorreo) -> Bool {
-    var t = m.asunto + "\n" + m.resumen + "\n" + contenidoPropio(m).texto
+    var t = m.asunto + "\n" + contenidoPropio(m).texto
     if let r = t.range(of: #"(?m)^(>|El .{0,120}escribió:|On .{0,120}wrote:)"#, options: .regularExpression) {
         t = String(t[..<r.lowerBound])
     }
@@ -373,6 +506,8 @@ struct ListaCorreos: View {
     let hilos: [Int]
     let misCorreos: [String]
     var coordinador: [String] = []
+    /// Qué significa cada correo (del estado de la pieza)
+    var eventos: [EventoCorreo] = []
     @State private var correos: [MensajeCorreo]?
     @State private var error: String?
     @State private var errorAbrir: String?
@@ -434,6 +569,11 @@ struct ListaCorreos: View {
                         if c.enPapelera { Text("· Papelera").foregroundStyle(.red.opacity(0.8)) }
                     }
                     .font(.caption).foregroundStyle(.secondary)
+                    if let e = eventos.first(where: { $0.correo.id == c.id }), e.tipo != .mensaje || e.texto != "Mensaje" {
+                        Label(e.texto, systemImage: e.tipo.icono)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(e.tipo == .ok ? Color.green : e.pideCambios ? Color.orange : e.tipo == .version ? Color.purple : Color.secondary)
+                    }
                     Text(c.asunto).lineLimit(1)
                     if !c.resumen.isEmpty {
                         Text(c.resumen).font(.caption).foregroundStyle(.secondary).lineLimit(3)
