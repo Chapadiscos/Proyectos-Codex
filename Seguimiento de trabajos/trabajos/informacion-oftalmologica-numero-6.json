@@ -294,12 +294,13 @@
       "numero": 13,
       "titulo": "In memoriam Dr. Vila",
       "paginas": "14-16",
-      "fase": "word_recibido",
-      "fase_confirmada": false,
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/16 In memoriam Emilio Vila"],
-        "correcciones": [],
-        "pdfs": [],
+        "correcciones": ["correcciones/PAGINA * In memoriam Emilio Vila*.pdf"],
+        "indd": "PAGINA * In memoriam Emilio Vila.indd",
+        "pdfs": ["PAGINA * In memoriam Emilio Vila*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -315,7 +316,11 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, «IN MEMORIAM DR. VILA Y RAMÓN CASTELLO pags 14 a 16 y 19»), guardado en textos/." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/16 In memoriam Emilio Vila»: Word y 7 fotos rescatados del correo." },
-        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:25-16:34), guardadas en la carpeta: 3 del artículo del Dr. Cosme Lavín; 1 del de Julián García Sánchez, pie: «El Dr. Vila en el 100 Congreso de la SEO celebrado en Madrid en el año 2024»; 2 del de Francisco Muñoz Negrete: foto 1 sin pie (original y recortada), pie de la foto 2: «El Dr. Emilio Vila Mascarell firmando uno de sus libros titulado “Tratamiento quirúrgico de la vía úveo-escleraral en el glaucoma” durante el XII Congreso de la SEG, celebrado en Valencia de 2017»." }
+        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:25-16:34), guardadas en la carpeta: 3 del artículo del Dr. Cosme Lavín; 1 del de Julián García Sánchez, pie: «El Dr. Vila en el 100 Congreso de la SEO celebrado en Madrid en el año 2024»; 2 del de Francisco Muñoz Negrete: foto 1 sin pie (original y recortada), pie de la foto 2: «El Dr. Emilio Vila Mascarell firmando uno de sus libros titulado “Tratamiento quirúrgico de la vía úveo-escleraral en el glaucoma” durante el XII Congreso de la SEG, celebrado en Valencia de 2017»." },
+        { "fecha": "2026-12-17", "texto": "Referencia de estilo: «In memoriam - Informacion Oftalmologica.pdf» en el Escritorio, con los In memoriam publicados de 2022 a 2026 (36 págs.). Forma habitual: banda gris «IN MEMORIAM: DR. …» arriba de cada página; cada colaboración con su título, texto con capitular y firma en negrita al final; fotos con pie; a veces un módulo en recuadro gris. Se maquetará con Crear Publicación (publicación «Informacion Oftalmologica», en preparación)." },
+        { "fecha": "2026-12-17", "texto": "Ojo: la carpeta de textos se llama «16 In memoriam Emilio Vila», pero el planillo le da las págs. 14-16 (3 páginas); el .indd irá como «PAGINA 14-16 In memoriam …»." },
+        { "fecha": "2026-12-17", "texto": "Vinculada a «PAGINA 14-16 In memoriam Emilio Vila.indd» (maquetada con Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {
@@ -372,12 +377,13 @@
       "numero": 16,
       "titulo": "In memoriam Ramón Castelló",
       "paginas": "19",
-      "fase": "word_recibido",
-      "fase_confirmada": false,
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/19 In memoriam Jose Castello"],
-        "correcciones": [],
-        "pdfs": [],
+        "correcciones": ["correcciones/PAGINA * In memoriam Jose Castello*.pdf"],
+        "indd": "PAGINA * In memoriam Jose Castello.indd",
+        "pdfs": ["PAGINA * In memoriam Jose Castello*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -391,7 +397,10 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/19 In memoriam Jose Castello»: Word y 5 fotos rescatados del correo." },
-        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:40): en el artículo de Muñoz Negrete solo va la foto que señala; el que firma «El equipo de Santen Iberia» lleva 4 fotos. Solo tiene pie la foto con su nombre." }
+        { "fecha": "2026-12-17", "texto": "Fotos de Marilyn (17-12 16:40): en el artículo de Muñoz Negrete solo va la foto que señala; el que firma «El equipo de Santen Iberia» lleva 4 fotos. Solo tiene pie la foto con su nombre." },
+        { "fecha": "2026-12-17", "texto": "Referencia de estilo: «In memoriam - Informacion Oftalmologica.pdf» en el Escritorio, con los In memoriam publicados de 2022 a 2026 (36 págs.). Forma habitual: banda gris «IN MEMORIAM: DR. …» arriba de cada página; cada colaboración con su título, texto con capitular y firma en negrita al final; fotos con pie; a veces un módulo en recuadro gris. Se maquetará con Crear Publicación (publicación «Informacion Oftalmologica», en preparación)." },
+        { "fecha": "2026-12-17", "texto": "Vinculada a «PAGINA 19 In memoriam Jose Castello.indd» (maquetada con Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {

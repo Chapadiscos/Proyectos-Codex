@@ -246,10 +246,19 @@ func leerRecorrido() -> [String: [String: Date]] {
 
 /// Pasos de una pieza: los de su .indd y los de su galerada «Capitulo N.indd» (la fecha más reciente de cada paso).
 /// En una sección del número de una revista, carpetas.indd es su galerada: los pasos se dan sobre ella.
-func pasosDe(_ p: Pieza, _ recorrido: [String: [String: Date]]) -> [String: Date] {
+/// En el periódico solo su .indd, cuyo nombre lleva comodín en la página («PAGINA * In memoriam Emilio Vila.indd»).
+func pasosDe(_ p: Pieza, _ recorrido: [String: [String: Date]], periodico: Bool = false) -> [String: Date] {
+    var r: [String: Date] = [:]
+    if periodico {
+        guard let i = p.carpetas.indd else { return [:] }
+        let pat = (i as NSString).lastPathComponent.precomposedStringWithCanonicalMapping
+        for (n, pasos) in recorrido where fnmatch(pat, n.precomposedStringWithCanonicalMapping, 0) == 0 {
+            for (k, f) in pasos { r[k] = max(r[k] ?? .distantPast, f) }
+        }
+        return r
+    }
     var nombres: [String] = ["Capitulo \(p.numero).indd"]
     if let i = p.carpetas.indd { nombres.insert((i as NSString).lastPathComponent, at: 0) }
-    var r: [String: Date] = [:]
     for n in nombres { for (k, f) in recorrido[n] ?? [:] { r[k] = max(r[k] ?? .distantPast, f) } }
     return r
 }

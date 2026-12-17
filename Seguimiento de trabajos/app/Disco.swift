@@ -158,8 +158,8 @@ private func patron(_ rel: String, base: String) -> [ArchivoDisco] {
 func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: Date]] = [:]) -> EstadoDisco {
     let base = t.carpeta
     var e = EstadoDisco()
-    // El periódico no pasa por Crear publicación (y su número de entrada no es un «Capitulo N.indd»)
-    e.pasos = t.tipo == "periodico" ? [:] : pasosDe(p, recorrido)
+    // El periódico: solo los pasos de su .indd de página (su número de entrada no es un «Capitulo N.indd»)
+    e.pasos = pasosDe(p, recorrido, periodico: t.tipo == "periodico")
 
     // Word vigente: el más reciente de las carpetas de originales
     let originales = p.carpetas.originales.flatMap { patron($0, base: base) }
