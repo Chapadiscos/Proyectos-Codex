@@ -163,8 +163,9 @@
       "titulo": "Cierre angular",
       "parte": 2,
       "autores": "",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-17 15:42:58",
       "version_enviada": "V4",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 6"],
@@ -184,15 +185,15 @@
         "hilos": [17484, 17342, 17632, 17916, 19220, 20589],
         "atendido_hasta": "2026-12-16 23:40:04"
       },
-      "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-16", "texto": "Josefina enviará los vídeos del capítulo en el siguiente correo (falta el enlace del vídeo 6.3)." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" },
         { "fecha": "2026-12-16", "texto": "Falta el enlace del vídeo 6.3" },
-        { "fecha": "2026-12-17", "texto": "Fase: Correcciones enviadas → Correcciones recibidas (automático: correo del 16-12-26 23:40 de Josefina Reñones de Abajo, 5 vídeos y adjuntos)" }
+        { "fecha": "2026-12-17", "texto": "Fase: Correcciones enviadas → Correcciones recibidas (automático: correo del 16-12-26 23:40 de Josefina Reñones de Abajo, 5 vídeos y adjuntos)" },
+        { "fecha": "2026-12-17", "texto": "Resuelto (esperando respuesta del autor): Josefina enviará los vídeos del capítulo en el siguiente correo (falta el enlace del vídeo 6.3)." },
+        { "fecha": "2026-12-17", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -275,7 +276,8 @@
       },
       "correo": {
         "asuntos": ["Capitulo 9, tumores angulares", "capitulo 9 tumores de ángulo"],
-        "hilos": [19841, 19918]
+        "hilos": [19841, 19918],
+        "atendido_hasta": "2026-11-23 14:37:17"
       },
       "avisos": [],
       "notas": [
@@ -290,8 +292,9 @@
       "titulo": "Uveítis",
       "parte": 2,
       "autores": "",
-      "fase": "en_maquetacion",
+      "fase": "galerada",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-17 15:40:52",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 10"],
         "correcciones": [],
@@ -308,7 +311,10 @@
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
         { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
         { "fecha": "2026-12-16", "texto": "Recibido el 15-12 «CAPÍTULO 11 V7.docx» (numeración antigua; guardado como «CAPÍTULO 10 V7.docx») y las figuras por Drive (guardadas como 10.x)." },
-        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" },
+        { "fecha": "2026-12-17", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" }
       ]
     },
     {
@@ -362,8 +368,9 @@
       "titulo": "Lentes gonioscópicas y gonioscopia quirúrgica",
       "parte": 2,
       "autores": "",
-      "fase": "en_maquetacion",
+      "fase": "galerada",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-17 15:41:09",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 12"],
         "correcciones": [],
@@ -386,7 +393,14 @@
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" },
         { "fecha": "2026-12-16", "texto": "Hilo «CAPÍTULO 12 - Modificaciones» pasado al cap. 11: es de Traumatismos (numeración antigua)." },
         { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): Reimportar con Crear Publicación." },
-        { "fecha": "2026-12-16", "texto": "Fase: Galerada → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-16", "texto": "Fase: Galerada → En maquetación (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" },
+        { "fecha": "2026-12-17", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" },
+        { "fecha": "2026-12-17", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" },
+        { "fecha": "2026-12-17", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" }
       ]
     },
     {
@@ -395,8 +409,9 @@
       "titulo": "MIGS (cirugía angular)",
       "parte": 3,
       "autores": "",
-      "fase": "en_maquetacion",
+      "fase": "galerada",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-17 15:42:46",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 13"],
         "correcciones": [],
@@ -414,7 +429,8 @@
         { "fecha": "2026-12-16", "texto": "Fase: Sin original → Word recibido" },
         { "fecha": "2026-12-16", "texto": "Recibido el 15-12 como «CAPÍTULO 14 - Cirugía angular» (numeración antigua): Word «amarillo maquetado v3», figuras y 8 vídeos. Proponen una opción de maquetado solo como idea." },
         { "fecha": "2026-12-16", "texto": "Resuelto (pendiente mío): 8 vídeos en REVISADOS/Capitulo 13/Videos: pasarlos a «Videos SEG (Para subir)» para subirlos y poner sus QR." },
-        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-16", "texto": "Fase: Word recibido → En maquetación (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" }
       ]
     },
     {

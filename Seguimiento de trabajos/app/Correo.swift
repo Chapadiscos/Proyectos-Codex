@@ -301,7 +301,9 @@ func cambiosPorCorreo(_ p: Pieza, _ eventos: [EventoCorreo], coordinador: [Strin
     var r: [(fase: Fase, version: String?, nota: String)] = []
     let desde = ahora.addingTimeInterval(-30 * 86400)
     func marca(_ e: EventoCorreo) -> String { "correo del \(diaMesHora(e.fecha))" }
-    func nuevo(_ e: EventoCorreo) -> Bool { e.fecha > desde && !p.notas.contains { $0.texto.contains(marca(e)) } }
+    // Lo anterior a un cambio de fase a mano ya no cuenta: manda lo manual
+    let mano = p.faseAMano.flatMap { formatoAtendido.date(from: $0) } ?? .distantPast
+    func nuevo(_ e: EventoCorreo) -> Bool { e.fecha > max(desde, mano) && !p.notas.contains { $0.texto.contains(marca(e)) } }
     func pasar(_ f: Fase, _ v: String?, _ e: EventoCorreo) {
         let quien = e.mio ? "mío" : "de " + (e.correo.nombre.isEmpty ? e.correo.de : e.correo.nombre)
         r.append((f, v, "Fase: \(fase.nombre) → \(f.nombre) (automático: \(marca(e)) \(quien), \(e.texto))"))

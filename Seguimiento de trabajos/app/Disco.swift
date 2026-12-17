@@ -49,12 +49,13 @@ struct EstadoDisco: Hashable {
 
     /// Fase a la que la pieza llega sola, sin preguntar: solo el principio del trabajo, que el disco
     /// dice sin dudas (Word recibido → Galerada → Maquetado). Con el motivo, para la nota.
-    var faseMinima: (fase: Fase, motivo: String)? {
+    /// `fecha`: la del paso de Crear publicación (nil si sale del .indd o del Word).
+    var faseMinima: (fase: Fase, motivo: String, fecha: Date?)? {
         if publicidad || inddCompartido { return nil }
-        if pasos["cierre"] != nil { return (.enMaquetacion, "«Finalizar» hecho en Crear publicación") }
-        if pasos["galerada"] != nil { return (.galerada, "galerada hecha en Crear publicación") }
-        if indd != nil && !inddPlantilla { return (.galerada, "el .indd ya está maquetado") }
-        if word != nil { return (.wordRecibido, "hay Word") }
+        if let f = pasos["cierre"] { return (.enMaquetacion, "«Finalizar» hecho en Crear publicación", f) }
+        if let f = pasos["galerada"] { return (.galerada, "galerada hecha en Crear publicación", f) }
+        if indd != nil && !inddPlantilla { return (.galerada, "el .indd ya está maquetado", nil) }
+        if word != nil { return (.wordRecibido, "hay Word", nil) }
         return nil
     }
 

@@ -149,6 +149,9 @@ struct Pieza: Codable, Hashable, Identifiable {
     var seccion: String?
     var fase: String
     var faseConfirmada: Bool?
+    /// Último cambio de fase a mano («2026-12-17 10:05:00»): lo automático (Crear publicación, correo)
+    /// ya no la mueve salvo por algo posterior a esa hora.
+    var faseAMano: String?
     var versionEnviada: String?
     /// Vídeos dados por subidos a mano («2026-12-15 13:43:32»): los de la carpeta «para subir» hasta esa fecha ya no cuentan
     var videosEnviados: String?
@@ -246,6 +249,7 @@ func jsonDe(_ t: Trabajo) -> JV {
         if let x = p.seccion { c.append(("seccion", .str(x))) }
         c.append(("fase", .str(p.fase)))
         c.append(("fase_confirmada", .bool(p.confirmada)))
+        if let x = p.faseAMano { c.append(("fase_a_mano", .str(x))) }
         if let x = p.versionEnviada { c.append(("version_enviada", .str(x))) }
         if let x = p.videosEnviados { c.append(("videos_enviados", .str(x))) }
         if let x = p.videosGuardados { c.append(("videos_guardados", .str(x))) }
@@ -484,7 +488,11 @@ struct Documento: Identifiable {
         for p in documentos[i].trabajo.piezas {
             guard let a = orden.firstIndex(of: p.faseEnum), let m = r[p.id]?.faseMinima,
                   let b = orden.firstIndex(of: m.fase), b > a else { continue }
-            cambios[p.id] = m
+            // Tras un cambio a mano, solo un paso de Crear publicación posterior la vuelve a mover
+            if let mano = p.faseAMano.flatMap({ formatoAtendido.date(from: $0) }) {
+                guard let f = m.fecha, f > mano else { continue }
+            }
+            cambios[p.id] = (m.fase, m.motivo)
         }
         guard !cambios.isEmpty else { return }
         modificar(docID) { t in
@@ -679,6 +687,7 @@ func cambiarFase(_ p: inout Pieza, a nueva: Fase) {
     }
     p.fase = nueva.rawValue
     p.faseConfirmada = true
+    p.faseAMano = formatoAtendido.string(from: Date())
 }
 
 // MARK: - Vistas

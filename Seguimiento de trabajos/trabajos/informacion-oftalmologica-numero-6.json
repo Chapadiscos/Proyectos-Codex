@@ -3,8 +3,8 @@
   "tipo": "periodico",
   "carpeta": "/Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/06-NOVIEMBRE-DICIEMBRE 2026",
   "plantilla": "PAGINA MAQUETA.indd",
-  "paginas": 32,
-  "hilos_ignorados": [20395, 20600, 20566, 20567, 20389, 20388, 20296, 20211],
+  "paginas": 28,
+  "hilos_ignorados": [20395, 20600, 20566, 20567, 20389, 20388, 20296, 20211, 20613],
   "piezas": [
     {
       "id": "atlas-ipl-publi",
@@ -29,13 +29,15 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
-        { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." }
+        { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." },
+        { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" }
       ]
     },
     {
       "id": "bvi-nota-de-prensa",
       "numero": 2,
       "titulo": "BVI Nota de prensa",
+      "paginas": "22",
       "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
@@ -53,13 +55,15 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: En maquetación" },
-        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." }
+        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." },
+        { "fecha": "2026-12-17", "texto": "Página 22 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
       ]
     },
     {
       "id": "bvi-publi",
       "numero": 3,
       "titulo": "BVI publi",
+      "paginas": "21",
       "publicidad": true,
       "fase": "publi_colocada",
       "fase_confirmada": true,
@@ -78,13 +82,15 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
-        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." }
+        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." },
+        { "fecha": "2026-12-17", "texto": "Página 21 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
       ]
     },
     {
       "id": "historia",
       "numero": 4,
       "titulo": "Historia",
+      "paginas": "23",
       "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
       "version_enviada": "V1",
@@ -103,13 +109,15 @@
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor." },
         { "fecha": "2026-12-14", "texto": "En correcciones/ hay un PDF anotado del 23-11 12:16 y el PDF de la raíz es del 23-11 12:18: ¿se enviaron ya las correcciones (fase «Correcciones enviadas»)? No hay correos de la Historia en Mail." },
-        { "fecha": "2026-12-17", "texto": "Fase: Enviado al autor → Correcciones aplicadas" }
+        { "fecha": "2026-12-17", "texto": "Fase: Enviado al autor → Correcciones aplicadas" },
+        { "fecha": "2026-12-17", "texto": "Página 23 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
       ]
     },
     {
       "id": "maestros-topcon-publi",
       "numero": 5,
       "titulo": "MAESTROS Topcon publi",
+      "paginas": "13",
       "publicidad": true,
       "fase": "publi_colocada",
       "fase_confirmada": true,
@@ -129,13 +137,15 @@
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 MAESTROS_Topcon_publi.indd»; fase propuesta: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
-        { "fecha": "2026-12-17", "texto": "Original corregido: «publis/ANUNCIO MAESTRO 28x40.pdf» (apuntaba al de BVI)." }
+        { "fecha": "2026-12-17", "texto": "Original corregido: «publis/ANUNCIO MAESTRO 28x40.pdf» (apuntaba al de BVI)." },
+        { "fecha": "2026-12-17", "texto": "Página 13 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
       ]
     },
     {
       "id": "thealoz-publi",
       "numero": 6,
       "titulo": "TheaLoz publi",
+      "paginas": "2",
       "publicidad": true,
       "fase": "publi_colocada",
       "fase_confirmada": true,
@@ -154,7 +164,375 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." },
-        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
+        { "fecha": "2026-12-17", "texto": "Página 2 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+      ]
+    },
+    {
+      "id": "portada-som-in-memoriam-vila-feliz-2027-sumario",
+      "numero": 7,
+      "titulo": "Portada (SOM + In memoriam Vila + Feliz 2027 + Sumario)",
+      "paginas": "1",
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "som",
+      "numero": 8,
+      "titulo": "SOM",
+      "paginas": "3-4, 6-7",
+      "fase": "galerada",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Galerada (automático: galerada hecha en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "l-acuite-publi",
+      "numero": 9,
+      "titulo": "L'Acuité publi",
+      "paginas": "5",
+      "publicidad": true,
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Publi 2 en el planillo." }
+      ]
+    },
+    {
+      "id": "canarias-oftalmologica",
+      "numero": 10,
+      "titulo": "Canarias Oftalmológica",
+      "paginas": "8-10",
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": ["textos/Artículo IO Fotos Can  Oftalmol  2026_12_09.docx"],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": [20615]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
+        { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:48 (Juan Manuel, «CANARIAS OFTALMOLOGICA PAGS. 8 A 10»), guardado en textos/." },
+        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "congreso-glaucoma",
+      "numero": 11,
+      "titulo": "Congreso Glaucoma",
+      "paginas": "11",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "sesoc",
+      "numero": 12,
+      "titulo": "SESOC",
+      "paginas": "12",
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "in-memoriam-dr-vila",
+      "numero": 13,
+      "titulo": "In memoriam Dr. Vila",
+      "paginas": "14-16",
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": ["textos/IN MEMORIAM EMILIO VILA MASCARELL.docx"],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": [20614]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
+        { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, «IN MEMORIAM DR. VILA Y RAMÓN CASTELLO pags 14 a 16 y 19»), guardado en textos/." },
+        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "jornada-refraccion",
+      "numero": 14,
+      "titulo": "Jornada Refracción",
+      "paginas": "17",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "jornada-neuro-cartel-santonja",
+      "numero": 15,
+      "titulo": "Jornada Neuro + cartel Santonja",
+      "paginas": "18",
+      "fase": "galerada",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Galerada (automático: galerada hecha en Crear publicación)" }
+      ]
+    },
+    {
+      "id": "in-memoriam-ramon-castello",
+      "numero": 16,
+      "titulo": "In memoriam Ramón Castelló",
+      "paginas": "19",
+      "fase": "word_recibido",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["textos/IN_MEMORIAM_Jose_Ramon_Castello.docx"],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": [20614]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
+        { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." }
+      ]
+    },
+    {
+      "id": "concurso-fernandez-vega",
+      "numero": 17,
+      "titulo": "Concurso Fernández-Vega",
+      "paginas": "20",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "noticia-topcon-ofertas-de-empleo",
+      "numero": 18,
+      "titulo": "Noticia Topcon + ofertas de empleo",
+      "paginas": "24",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "fundacion-alio-carteles-toledano",
+      "numero": 19,
+      "titulo": "Fundación Alió + carteles Toledano",
+      "paginas": "25",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "secoir-controversias-plastica-curso-luis-seopp-y-cem",
+      "numero": 20,
+      "titulo": "SECOIR, Controversias, Plástica, Curso Luis, SEOPP y CEM",
+      "paginas": "26",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." }
+      ]
+    },
+    {
+      "id": "calendario",
+      "numero": 21,
+      "titulo": "Calendario",
+      "paginas": "27",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+      ]
+    },
+    {
+      "id": "alcon-publi-contraportada",
+      "numero": 22,
+      "titulo": "Alcon publi (contraportada)",
+      "paginas": "28",
+      "publicidad": true,
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Publi 5 en el planillo." }
       ]
     }
   ]
