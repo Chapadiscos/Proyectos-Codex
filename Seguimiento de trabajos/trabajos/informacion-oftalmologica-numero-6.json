@@ -27,7 +27,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
-        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
+        { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." }
       ]
     },
     {
@@ -50,7 +51,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." },
-        { "fecha": "2026-12-17", "texto": "Fase confirmada: En maquetación" }
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: En maquetación" },
+        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." }
       ]
     },
     {
@@ -74,7 +76,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
-        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
+        { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." }
       ]
     },
     {
@@ -110,7 +113,7 @@
       "fase": "publi_colocada",
       "fase_confirmada": true,
       "carpetas": {
-        "originales": ["publis/BVI_publi_6-2026.pdf"],
+        "originales": ["publis/ANUNCIO MAESTRO 28x40.pdf"],
         "correcciones": ["correcciones/PAGINA * MAESTROS_Topcon_publi*.pdf"],
         "indd": "PAGINA * MAESTROS_Topcon_publi.indd",
         "pdfs": ["PAGINA * MAESTROS_Topcon_publi*.pdf"],
@@ -123,7 +126,31 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 MAESTROS_Topcon_publi.indd»; fase propuesta: Colocado." },
-        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
+        { "fecha": "2026-12-17", "texto": "Original corregido: «publis/ANUNCIO MAESTRO 28x40.pdf» (apuntaba al de BVI)." }
+      ]
+    },
+    {
+      "id": "thealoz-publi",
+      "numero": 6,
+      "titulo": "TheaLoz publi",
+      "publicidad": true,
+      "fase": "publi_colocada",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": ["publis/AAFF-anuncio 28x40cm_Thea.pdf"],
+        "correcciones": ["correcciones/PAGINA * TheaLoz_publi*.pdf"],
+        "indd": "PAGINA * TheaLoz_publi.indd",
+        "pdfs": ["PAGINA * TheaLoz_publi*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["publicidad IO diciembre"],
+        "hilos": [20602]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." }
       ]
     }
   ]
