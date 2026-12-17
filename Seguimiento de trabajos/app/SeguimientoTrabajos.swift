@@ -419,6 +419,11 @@ struct Documento: Identifiable {
             var sueltos: [HiloSuelto] = []
             var errorC: String?
             do {
+                // Avisos míos de vídeos listos para subir (a Macline, en su propio hilo)
+                var avisosVideos: [(aviso: MensajeCorreo, respuesta: MensajeCorreo?)] = []
+                if let cv = carpetaVideos(t) {
+                    avisosVideos = try avisosSubidaVideos(misCorreos: mios, nombres: [(cv as NSString).lastPathComponent, (t.carpeta as NSString).lastPathComponent])
+                }
                 for p in t.piezas {
                     let at = p.correo?.atendidoHasta.flatMap { formatoAtendido.date(from: $0) }
                     var ec = try estadoCorreo(hilos: p.correo?.hilos ?? [], misCorreos: mios, atendido: at)
@@ -426,8 +431,14 @@ struct Documento: Identifiable {
                     if let d = r[p.id], let v = d.videoMasNuevo, let m = ec.ultimoMio, m.fecha > v, hablaDeEnlacesDeVideos(m) {
                         ec.enlacesVideos = m.fecha
                     }
+                    // Vídeos pendientes avisados para subir después del más nuevo: esperando enlaces (o ya recibidos)
+                    if let d = r[p.id], let v = d.videoMasNuevo, !d.videos.isEmpty,
+                       let a = avisosVideos.last(where: { $0.aviso.fecha > v }) {
+                        ec.videosAvisados = a.aviso.fecha
+                        ec.enlacesRecibidos = a.respuesta?.fecha
+                    }
                     // Vídeos mandados por correo (últimos 30 días) que aún no están en el disco
-                    if let dv = t.videos, p.sinNumero != true {
+                    if let dv = carpetaVideos(t), p.sinNumero != true {
                         let marcas = [p.videosEnviados, p.videosGuardados].compactMap { $0.flatMap { formatoAtendido.date(from: $0) } }
                         let desde = max(marcas.max() ?? .distantPast, Date().addingTimeInterval(-30 * 86400))
                         let recientes = ec.suyos.filter { $0.fecha > desde }
@@ -823,7 +834,9 @@ struct VistaTrabajo: View {
                                 enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count,
                                 qr: almacen.indd(docID, p.id)?.videosPendientes ?? [],
                                 sueltos: almacen.sueltos(docID, p.id), docID: docID, pieza: p,
-                                porGuardar: almacen.correo(docID, p.id)?.videosPorGuardar ?? [])
+                                porGuardar: almacen.correo(docID, p.id)?.videosPorGuardar ?? [],
+                                avisados: almacen.correo(docID, p.id)?.videosAvisados,
+                                enlacesRecibidos: almacen.correo(docID, p.id)?.enlacesRecibidos)
                 }
                     .width(min: 140, ideal: 280)
             }
@@ -1182,6 +1195,8 @@ struct CeldaAvisos: View {
     var docID = ""
     var pieza: Pieza?
     var porGuardar: [String] = []
+    var avisados: Date?
+    var enlacesRecibidos: Date?
     var body: some View {
         HStack(spacing: 8) {
             if !porGuardar.isEmpty {
@@ -1198,8 +1213,16 @@ struct CeldaAvisos: View {
                     .help("\(enlaces) referencia\(enlaces == 1 ? "" : "s") a otros capítulos pendiente\(enlaces == 1 ? "" : "s") de enlazar en InDesign")
             }
             if videos > 0 {
-                Label("\(videos)", systemImage: "film").foregroundStyle(.secondary)
-                    .help("\(videos) vídeo\(videos == 1 ? "" : "s") pendiente\(videos == 1 ? "" : "s") de subir")
+                if let r = enlacesRecibidos {
+                    Label("\(videos)", systemImage: "film").foregroundStyle(.green)
+                        .help("Enlaces de los vídeos recibidos el \(diaMes(r)): ponlos en los QR y pulsa «Dar por subidos»")
+                } else if let a = avisados {
+                    Label("\(videos)", systemImage: "film").foregroundStyle(.blue)
+                        .help("\(videos) vídeo\(videos == 1 ? "" : "s") avisado\(videos == 1 ? "" : "s") para subir el \(diaMes(a)): esperando los enlaces")
+                } else {
+                    Label("\(videos)", systemImage: "film").foregroundStyle(.secondary)
+                        .help("\(videos) vídeo\(videos == 1 ? "" : "s") pendiente\(videos == 1 ? "" : "s") de subir")
+                }
             }
             ForEach(Array(avisos.enumerated()), id: \.offset) { _, a in
                 Label(a.texto, systemImage: a.tipoAviso.icono)
@@ -1343,7 +1366,13 @@ struct DetallePieza: View {
                     } else if !d.videos.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
-                                Text("Vídeos pendientes de subir (\(d.videos.count))").font(.caption).foregroundStyle(.secondary)
+                                if let r = estadoCorreo?.enlacesRecibidos {
+                                    Text("Vídeos (\(d.videos.count)): enlaces recibidos el \(diaMes(r))").font(.caption).foregroundStyle(.green)
+                                } else if let a = estadoCorreo?.videosAvisados {
+                                    Text("Vídeos (\(d.videos.count)) avisados para subir el \(diaMes(a)): esperando los enlaces").font(.caption).foregroundStyle(.blue)
+                                } else {
+                                    Text("Vídeos pendientes de subir (\(d.videos.count))").font(.caption).foregroundStyle(.secondary)
+                                }
                                 Spacer()
                                 Button("Dar por subidos") {
                                     pieza.videosEnviados = formatoAtendido.string(from: Date())

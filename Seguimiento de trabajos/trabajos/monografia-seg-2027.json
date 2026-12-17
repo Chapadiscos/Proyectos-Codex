@@ -3,7 +3,7 @@
   "tipo": "libro",
   "carpeta": "/Volumes/MACLINE SERVER/LIBROS/MONOGRAFIA SEG 2027",
   "plantilla": "Maqueta base Monografia SEG 2027.indd",
-  "videos": "Videos SEG (Para subir)",
+  "videos": "Videos SEG (Para subir*)",
   "partes": [
     { "numero": 1, "titulo": "Fundamentos de la gonioscopia" },
     { "numero": 2, "titulo": "Patología clínica" },
@@ -163,7 +163,7 @@
       "titulo": "Cierre angular",
       "parte": 2,
       "autores": "",
-      "fase": "correcciones_enviadas",
+      "fase": "correcciones_recibidas",
       "fase_confirmada": true,
       "version_enviada": "V4",
       "carpetas": {
@@ -181,7 +181,8 @@
           "capitulo 6 completo",
           "Videos capítulo 6"
         ],
-        "hilos": [17484, 17342, 17632, 17916, 19220, 20589]
+        "hilos": [17484, 17342, 17632, 17916, 19220, 20589],
+        "atendido_hasta": "2026-12-16 23:40:04"
       },
       "avisos": [
         { "tipo": "esperando_autor", "fecha": "2026-12-16", "texto": "Josefina enviará los vídeos del capítulo en el siguiente correo (falta el enlace del vídeo 6.3)." }
@@ -190,7 +191,8 @@
         { "fecha": "2026-12-14", "texto": "Fase propuesta por el correo: V4 enviado el 24-11; contestaron esa misma noche (¿OK o correcciones?)." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Enviado al autor" },
         { "fecha": "2026-12-14", "texto": "Fase: Enviado al autor → Correcciones enviadas" },
-        { "fecha": "2026-12-16", "texto": "Falta el enlace del vídeo 6.3" }
+        { "fecha": "2026-12-16", "texto": "Falta el enlace del vídeo 6.3" },
+        { "fecha": "2026-12-17", "texto": "Fase: Correcciones enviadas → Correcciones recibidas (automático: correo del 16-12-26 23:40 de Josefina Reñones de Abajo, 5 vídeos y adjuntos)" }
       ]
     },
     {

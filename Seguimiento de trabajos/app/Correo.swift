@@ -165,6 +165,9 @@ struct EstadoCorreo: Hashable {
     var suyos: [MensajeCorreo] = []
     /// Vídeos que han mandado por correo (adjuntos o enlaces de Drive) y aún no están en el disco
     var videosPorGuardar: [String] = []
+    /// Mi correo (p. ej. a Macline) avisando de que los vídeos pendientes están listos para subir, y su respuesta
+    var videosAvisados: Date?
+    var enlacesRecibidos: Date?
     var videosPorGuardarFecha: Date?
     /// Su último correo sin contestar trae correcciones (adjuntos, vídeos o texto largo): fecha y motivo
     var correcciones: (fecha: Date, motivo: String)?
@@ -172,6 +175,7 @@ struct EstadoCorreo: Hashable {
         a.ultimoMio == b.ultimoMio && a.ultimoSuyo == b.ultimoSuyo && a.total == b.total && a.atendido == b.atendido
             && a.enlacesVideos == b.enlacesVideos && a.suyos == b.suyos && a.videosPorGuardar == b.videosPorGuardar
             && a.videosPorGuardarFecha == b.videosPorGuardarFecha && a.correcciones?.fecha == b.correcciones?.fecha
+            && a.videosAvisados == b.videosAvisados && a.enlacesRecibidos == b.enlacesRecibidos
     }
     func hash(into h: inout Hasher) { h.combine(ultimoMio); h.combine(ultimoSuyo); h.combine(total); h.combine(videosPorGuardar) }
     /// Su último correo es posterior al mío (y no lo he marcado como atendido): falta contestar.
@@ -271,6 +275,46 @@ func hablaDeEnlacesDeVideos(_ m: MensajeCorreo) -> Bool {
 
 /// Hilos recientes con los contactos del trabajo que no están en ninguna pieza ni ignorados.
 /// Devuelve el último correo de cada hilo (para verlo) con su conversation_id.
+/// Mis correos de los últimos días que avisan de vídeos listos para subir (asunto con «vídeo»; el texto habla de
+/// subir y nombra la carpeta o el trabajo), con la primera respuesta de otro en su hilo (los enlaces).
+func avisosSubidaVideos(misCorreos: [String], nombres: [String], dias: Int = 30) throws -> [(aviso: MensajeCorreo, respuesta: MensajeCorreo?)] {
+    guard !misCorreos.isEmpty else { return [] }
+    let ruta = carpetaMail.appendingPathComponent("MailData/Envelope Index").path
+    guard FileManager.default.isReadableFile(atPath: ruta) else { throw ErrorCorreo.sinPermiso }
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(ruta, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); throw ErrorCorreo.sinPermiso }
+    defer { sqlite3_close(db) }
+    sqlite3_busy_timeout(db, 2000)
+    let lista = misCorreos.map { "'" + $0.lowercased().replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
+    let desde = Int(Date().timeIntervalSince1970) - dias * 86400
+    let sql = """
+        SELECT DISTINCT m.conversation_id FROM messages m JOIN subjects s ON s.ROWID = m.subject
+        WHERE m.date_sent > \(desde) AND m.deleted = 0 AND m.conversation_id <> 0
+          AND (s.subject LIKE '%video%' OR s.subject LIKE '%vídeo%' OR s.subject LIKE '%VÍDEO%')
+          AND m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) IN (\(lista)))
+        """
+    var st: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else {
+        throw ErrorCorreo.fallo("Error al buscar avisos de vídeos: \(String(cString: sqlite3_errmsg(db)))")
+    }
+    var hilos: [Int] = []
+    while sqlite3_step(st) == SQLITE_ROW { hilos.append(Int(sqlite3_column_int64(st, 0))) }
+    sqlite3_finalize(st)
+    let mios = Set(misCorreos.map { $0.lowercased() })
+    func plano(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased() }
+    let claves = nombres.map(plano).filter { !$0.isEmpty }
+    var r: [(aviso: MensajeCorreo, respuesta: MensajeCorreo?)] = []
+    for h in hilos {
+        let cs = try leerCorreos(hilos: [h]).reversed()      // del más antiguo al más nuevo
+        for m in cs where mios.contains(m.de.lowercased()) {
+            let t = plano(m.asunto + "\n" + contenidoPropio(m).texto)
+            guard t.contains("subir"), claves.contains(where: { t.contains($0) }) else { continue }
+            r.append((m, cs.first { $0.fecha > m.fecha && !mios.contains($0.de.lowercased()) }))
+        }
+    }
+    return r.sorted { $0.aviso.fecha < $1.aviso.fecha }
+}
+
 func hilosSinAsignar(contactos: [String], excluir: Set<Int>, dias: Int = 120) throws -> [(hilo: Int, ultimo: MensajeCorreo, correos: Int)] {
     guard !contactos.isEmpty else { return [] }
     let ruta = carpetaMail.appendingPathComponent("MailData/Envelope Index").path

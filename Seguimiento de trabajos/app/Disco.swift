@@ -70,6 +70,26 @@ struct EstadoDisco: Hashable {
     }
 }
 
+/// Carpeta de vídeos del trabajo (relativa). Admite comodín en el nombre («Videos SEG (Para subir*)»)
+/// para que siga valiendo si se renombra («… (Para subir-NUEVOS)»); si casan varias, la más reciente.
+func carpetaVideos(_ t: Trabajo) -> String? {
+    guard let v = t.videos else { return nil }
+    guard v.contains("*") || v.contains("?") else { return v }
+    let padre = (v as NSString).deletingLastPathComponent
+    let dir = (t.carpeta as NSString).appendingPathComponent(padre)
+    let pat = (v as NSString).lastPathComponent.precomposedStringWithCanonicalMapping
+    let fm = FileManager.default
+    let casan = ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { n in
+        var esDir: ObjCBool = false
+        return fnmatch(pat, n.precomposedStringWithCanonicalMapping, 0) == 0
+            && fm.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &esDir) && esDir.boolValue
+    }
+    func fecha(_ n: String) -> Date {
+        (try? fm.attributesOfItem(atPath: (dir as NSString).appendingPathComponent(n)))?[.modificationDate] as? Date ?? .distantPast
+    }
+    return casan.max { fecha($0) < fecha($1) }.map { (padre as NSString).appendingPathComponent($0) }
+}
+
 /// Nombres (normalizados, ver nombreVideo) de los vídeos que hay en esas carpetas del trabajo, recursivo
 func nombresEnDisco(_ t: Trabajo, _ rutas: [String]) -> Set<String> {
     var r = Set<String>()
@@ -197,7 +217,7 @@ func leerDisco(trabajo t: Trabajo, pieza p: Pieza, recorrido: [String: [String: 
     }
 
     // Vídeos pendientes de subir: «CAP 4. VIDEO…», «CAP11. VIDEO…» o una subcarpeta «Capitulo 3»
-    if let v = t.videos, p.sinNumero != true {
+    if let v = carpetaVideos(t), p.sinNumero != true {
         let dir = (base as NSString).appendingPathComponent(v)
         let marca = p.videosEnviados.flatMap { formatoAtendido.date(from: $0) }
         // Un vídeo cuenta si es posterior a la marca «dados por subidos»
