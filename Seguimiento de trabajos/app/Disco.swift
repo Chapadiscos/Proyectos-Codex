@@ -70,6 +70,20 @@ struct EstadoDisco: Hashable {
     }
 }
 
+/// Nombres (normalizados, ver nombreVideo) de los vídeos que hay en esas carpetas del trabajo, recursivo
+func nombresEnDisco(_ t: Trabajo, _ rutas: [String]) -> Set<String> {
+    var r = Set<String>()
+    for rel in rutas {
+        let dir = (t.carpeta as NSString).appendingPathComponent(rel)
+        let e = FileManager.default.enumerator(atPath: dir)
+        while let n = e?.nextObject() as? String {
+            let nombre = (n as NSString).lastPathComponent
+            if extensionesVideo.contains((nombre as NSString).pathExtension.lowercased()) { r.insert(nombreVideo(nombre)) }
+        }
+    }
+    return r
+}
+
 /// «CAP 3. V5.docx» → «V5»; sin número → nil
 func versionEn(_ nombre: String) -> String? {
     guard let r = nombre.range(of: #"(?i)(?<![A-Za-z])V ?(\d+)(?!\d)"#, options: .regularExpression) else { return nil }

@@ -161,6 +161,19 @@ struct EstadoCorreo: Hashable {
     var atendido: Date?
     /// Fecha de mi correo que manda los enlaces de los vídeos pendientes (posterior a todos ellos)
     var enlacesVideos: Date?
+    /// Correos de los demás (del más nuevo al más antiguo)
+    var suyos: [MensajeCorreo] = []
+    /// Vídeos que han mandado por correo (adjuntos o enlaces de Drive) y aún no están en el disco
+    var videosPorGuardar: [String] = []
+    var videosPorGuardarFecha: Date?
+    /// Su último correo sin contestar trae correcciones (adjuntos, vídeos o texto largo): fecha y motivo
+    var correcciones: (fecha: Date, motivo: String)?
+    static func == (a: EstadoCorreo, b: EstadoCorreo) -> Bool {
+        a.ultimoMio == b.ultimoMio && a.ultimoSuyo == b.ultimoSuyo && a.total == b.total && a.atendido == b.atendido
+            && a.enlacesVideos == b.enlacesVideos && a.suyos == b.suyos && a.videosPorGuardar == b.videosPorGuardar
+            && a.videosPorGuardarFecha == b.videosPorGuardarFecha && a.correcciones?.fecha == b.correcciones?.fecha
+    }
+    func hash(into h: inout Hasher) { h.combine(ultimoMio); h.combine(ultimoSuyo); h.combine(total); h.combine(videosPorGuardar) }
     /// Su último correo es posterior al mío (y no lo he marcado como atendido): falta contestar.
     var sinContestar: Bool {
         guard let s = ultimoSuyo else { return false }
@@ -183,16 +196,72 @@ func estadoCorreo(hilos: [Int], misCorreos: [String], atendido: Date? = nil) thr
     var e = EstadoCorreo(total: cs.count, atendido: atendido)
     e.ultimoMio = cs.first { mios.contains($0.de.lowercased()) }
     e.ultimoSuyo = cs.first { !mios.contains($0.de.lowercased()) }
+    e.suyos = cs.filter { !mios.contains($0.de.lowercased()) }
     return e
+}
+
+/// Lo que escribió el remitente (sin lo citado), del .emlx; con caché (el .emlx ya no cambia)
+private var cacheTexto: [Int: (texto: String, html: String)] = [:]
+private let candadoTexto = NSLock()
+func contenidoPropio(_ m: MensajeCorreo) -> (texto: String, html: String) {
+    candadoTexto.lock()
+    if let c = cacheTexto[m.id] { candadoTexto.unlock(); return c }
+    candadoTexto.unlock()
+    guard let f = archivoEmlx(m), let c = leerEmlx(f) else { return (m.resumen, "") }
+    var t = c.texto ?? (c.html ?? "").replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+    // Fuera lo citado: desde la primera línea «> …» o «El … escribió:» / «On … wrote:»
+    if let r = t.range(of: #"(?m)^(>|El .{0,120}escribió:|On .{0,120}wrote:)"#, options: .regularExpression) {
+        t = String(t[..<r.lowerBound])
+    }
+    let r = (t.trimmingCharacters(in: .whitespacesAndNewlines), c.html ?? "")
+    candadoTexto.lock(); cacheTexto[m.id] = r; candadoTexto.unlock()
+    return r
+}
+
+let extensionesVideo: Set<String> = ["mp4", "avi", "mov", "m4v", "wmv", "mkv", "mpg", "mpeg"]
+
+/// Vídeos que manda un correo: adjuntos y enlaces (Drive) cuyo texto es un nombre de vídeo
+func videosDelCorreo(_ m: MensajeCorreo) -> [String] {
+    var r = m.adjuntos.filter { extensionesVideo.contains(($0 as NSString).pathExtension.lowercased()) }
+    let html = contenidoPropio(m).html
+    let re = try! NSRegularExpression(pattern: #"<a\b[^>]*>(.*?)</a>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
+    let ns = html as NSString
+    for x in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+        var n = ns.substring(with: x.range(at: 1)).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        n = (CFXMLCreateStringByUnescapingEntities(nil, n as CFString, nil) as String?) ?? n
+        n = n.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        if n.hasPrefix("Video ") && n.dropFirst(6).uppercased().hasPrefix("CAP") { n = String(n.dropFirst(6)) }
+        if extensionesVideo.contains((n as NSString).pathExtension.lowercased()), !r.contains(n) { r.append(n) }
+    }
+    return r
+}
+
+/// Nombre de vídeo para comparar con el disco: sin extensión, minúsculas, NFC, espacios sencillos, sin espacios
+/// antes de un signo y sin el «CAP 14.» del principio (se guardan renumerados: «CAP14.» → «CAP13.»)
+func nombreVideo(_ n: String) -> String {
+    ((n as NSString).deletingPathExtension as String).precomposedStringWithCanonicalMapping.lowercased()
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        .replacingOccurrences(of: #" ([.,;:)])"#, with: "$1", options: .regularExpression)
+        .replacingOccurrences(of: #"^\s*cap\s*\d+\s*[.\-_]?\s*"#, with: "", options: .regularExpression)
+        .trimmingCharacters(in: .whitespaces)
+}
+
+/// ¿El correo trae correcciones? Adjuntos (no firmas ni invitaciones), vídeos o más de 400 caracteres escritos.
+func motivoCorrecciones(_ m: MensajeCorreo) -> String? {
+    let adj = m.adjuntos.filter { a in
+        let e = (a as NSString).pathExtension.lowercased()
+        return !["ics", "vcf", "p7s", "asc"].contains(e) && a.range(of: #"(?i)^(image|imagen|outlook)[-_]?\d*\.(png|jpe?g|gif)$"#, options: .regularExpression) == nil
+    }
+    let v = videosDelCorreo(m)
+    if !v.isEmpty { return "\(v.count) vídeo\(v.count == 1 ? "" : "s")" + (adj.isEmpty ? "" : " y adjuntos") }
+    if !adj.isEmpty { return "\(adj.count) adjunto\(adj.count == 1 ? "" : "s")" }
+    if contenidoPropio(m).texto.count > 400 { return "texto largo" }
+    return nil
 }
 
 /// Mi correo habla de los enlaces de los vídeos o de sus QR (solo lo que escribí, sin lo citado)
 func hablaDeEnlacesDeVideos(_ m: MensajeCorreo) -> Bool {
-    var t = m.asunto + "\n" + m.resumen
-    if let f = archivoEmlx(m), let c = leerEmlx(f) {
-        t += "\n" + (c.texto ?? (c.html ?? "").replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression))
-    }
-    // Fuera lo citado: desde la primera línea «> …» o «El … escribió:» / «On … wrote:»
+    var t = m.asunto + "\n" + m.resumen + "\n" + contenidoPropio(m).texto
     if let r = t.range(of: #"(?m)^(>|El .{0,120}escribió:|On .{0,120}wrote:)"#, options: .regularExpression) {
         t = String(t[..<r.lowerBound])
     }

@@ -4,7 +4,7 @@
   "carpeta": "/Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/06-NOVIEMBRE-DICIEMBRE 2026",
   "plantilla": "PAGINA MAQUETA.indd",
   "paginas": 32,
-  "hilos_ignorados": [20395],
+  "hilos_ignorados": [20395, 20600, 20566, 20567, 20389, 20388, 20296, 20211],
   "piezas": [
     {
       "id": "atlas-ipl-publi",
@@ -12,7 +12,7 @@
       "titulo": "Atlas IPL publi",
       "publicidad": true,
       "fase": "publi_colocada",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/Ad 6 2026 Atlas de IPL by Pati.pdf"],
         "correcciones": ["correcciones/PAGINA * Atlas_IPL_publi*.pdf"],
@@ -26,7 +26,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
       ]
     },
     {
@@ -34,7 +35,7 @@
       "numero": 2,
       "titulo": "BVI Nota de prensa",
       "fase": "en_maquetacion",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/BVI_nota-prensa_6-2026.pdf"],
         "correcciones": ["correcciones/PAGINA * BVI_Nota de prensa*.pdf"],
@@ -48,7 +49,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." },
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: En maquetación" }
       ]
     },
     {
@@ -57,7 +59,7 @@
       "titulo": "BVI publi",
       "publicidad": true,
       "fase": "publi_colocada",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/BVI_publi_6-2026.pdf"],
         "correcciones": ["correcciones/PAGINA * BVI_publi*.pdf"],
@@ -71,15 +73,16 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." }
+        { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
       ]
     },
     {
       "id": "historia",
       "numero": 4,
       "titulo": "Historia",
-      "fase": "enviado",
-      "fase_confirmada": false,
+      "fase": "correcciones_aplicadas",
+      "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/articulo historia"],
@@ -95,7 +98,32 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor." },
-        { "fecha": "2026-12-14", "texto": "En correcciones/ hay un PDF anotado del 23-11 12:16 y el PDF de la raíz es del 23-11 12:18: ¿se enviaron ya las correcciones (fase «Correcciones enviadas»)? No hay correos de la Historia en Mail." }
+        { "fecha": "2026-12-14", "texto": "En correcciones/ hay un PDF anotado del 23-11 12:16 y el PDF de la raíz es del 23-11 12:18: ¿se enviaron ya las correcciones (fase «Correcciones enviadas»)? No hay correos de la Historia en Mail." },
+        { "fecha": "2026-12-17", "texto": "Fase: Enviado al autor → Correcciones aplicadas" }
+      ]
+    },
+    {
+      "id": "maestros-topcon-publi",
+      "numero": 5,
+      "titulo": "MAESTROS Topcon publi",
+      "publicidad": true,
+      "fase": "publi_colocada",
+      "fase_confirmada": true,
+      "carpetas": {
+        "originales": ["publis/BVI_publi_6-2026.pdf"],
+        "correcciones": ["correcciones/PAGINA * MAESTROS_Topcon_publi*.pdf"],
+        "indd": "PAGINA * MAESTROS_Topcon_publi.indd",
+        "pdfs": ["PAGINA * MAESTROS_Topcon_publi*.pdf"],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": ["ANUNCIO NUM. 6 (DIC.): MAESTRO3"],
+        "hilos": [20593]
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 MAESTROS_Topcon_publi.indd»; fase propuesta: Colocado." },
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
       ]
     }
   ]

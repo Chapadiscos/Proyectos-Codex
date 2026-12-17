@@ -152,6 +152,8 @@ struct Pieza: Codable, Hashable, Identifiable {
     var versionEnviada: String?
     /// Vídeos dados por subidos a mano («2026-12-15 13:43:32»): los de la carpeta «para subir» hasta esa fecha ya no cuentan
     var videosEnviados: String?
+    /// Fecha hasta la que los vídeos recibidos por correo se dan por guardados en el disco
+    var videosGuardados: String?
     var carpetas: Carpetas
     var correo: Correo?
     var avisos: [Aviso] = []
@@ -246,6 +248,7 @@ func jsonDe(_ t: Trabajo) -> JV {
         c.append(("fase_confirmada", .bool(p.confirmada)))
         if let x = p.versionEnviada { c.append(("version_enviada", .str(x))) }
         if let x = p.videosEnviados { c.append(("videos_enviados", .str(x))) }
+        if let x = p.videosGuardados { c.append(("videos_guardados", .str(x))) }
         var k: [(String, JV)] = [("originales", ss(p.carpetas.originales)), ("correcciones", ss(p.carpetas.correcciones))]
         if let x = p.carpetas.indd { k.append(("indd", .str(x))) }
         k.append(("pdfs", ss(p.carpetas.pdfs)))
@@ -406,6 +409,7 @@ struct Documento: Identifiable {
         revisando.insert(docID)
         let mios = contactos.misCorreos
         let suyos = (contactos.trabajos[docID] ?? []).map(\.correo)
+        let coord = contactos.coordinador(para: t.tipo)
         Task.detached {
             var r: [String: EstadoDisco] = [:]
             let recorrido = leerRecorrido()
@@ -422,6 +426,26 @@ struct Documento: Identifiable {
                     if let d = r[p.id], let v = d.videoMasNuevo, let m = ec.ultimoMio, m.fecha > v, hablaDeEnlacesDeVideos(m) {
                         ec.enlacesVideos = m.fecha
                     }
+                    // Vídeos mandados por correo (últimos 30 días) que aún no están en el disco
+                    if let dv = t.videos, p.sinNumero != true {
+                        let marcas = [p.videosEnviados, p.videosGuardados].compactMap { $0.flatMap { formatoAtendido.date(from: $0) } }
+                        let desde = max(marcas.max() ?? .distantPast, Date().addingTimeInterval(-30 * 86400))
+                        let recientes = ec.suyos.filter { $0.fecha > desde }
+                        if !recientes.isEmpty {
+                            let enDisco = nombresEnDisco(t, [dv] + p.carpetas.originales)
+                            for m in recientes {
+                                for n in videosDelCorreo(m) where !enDisco.contains(nombreVideo(n)) && !ec.videosPorGuardar.contains(n) {
+                                    ec.videosPorGuardar.append(n)
+                                    ec.videosPorGuardarFecha = max(ec.videosPorGuardarFecha ?? .distantPast, m.fecha)
+                                }
+                            }
+                        }
+                    }
+                    // Contestaron después de mandarles una versión: ¿con correcciones?
+                    if p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas, ec.sinContestar, let s = ec.ultimoSuyo,
+                       !coord.contains(where: { $0.caseInsensitiveCompare(s.de) == .orderedSame }), let m = motivoCorrecciones(s) {
+                        ec.correcciones = (s.fecha, m)
+                    }
                     rc[p.id] = ec
                 }
                 let asignados = Set(t.piezas.flatMap { $0.correo?.hilos ?? [] } + (t.hilosIgnorados ?? []))
@@ -437,6 +461,7 @@ struct Documento: Identifiable {
                 self.revisando.remove(docID)
                 self.ultimaRevision[docID] = Date()
                 self.avanzarFases(docID, r)
+                self.avanzarPorCorreo(docID, rc)
                 self.releerInDesign(docID)
             }
         }
@@ -460,6 +485,28 @@ struct Documento: Identifiable {
                 guard let m = cambios[t.piezas[j].id] else { continue }
                 t.piezas[j].notas.append(Nota(fecha: hoy(), texto: "Fase: \(t.piezas[j].faseEnum.nombre) → \(m.fase.nombre) (automático: \(m.motivo))"))
                 t.piezas[j].fase = m.fase.rawValue
+                t.piezas[j].faseConfirmada = true
+            }
+        }
+    }
+
+    /// Si el autor contesta a una versión enviada con correcciones (adjuntos, vídeos o texto largo), la pieza pasa
+    /// sola a «Correcciones recibidas», con nota. Una vez por correo: si la devuelves a mano, no vuelve a pasar.
+    func avanzarPorCorreo(_ docID: String, _ rc: [String: EstadoCorreo]) {
+        recargarSiCambiaron()
+        guard let i = indice(docID) else { return }
+        func marca(_ f: Date) -> String { "correo del \(diaMesHora(f))" }
+        let cambios = documentos[i].trabajo.piezas.filter { p in
+            guard p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas, let c = rc[p.id]?.correcciones else { return false }
+            return !p.notas.contains { $0.texto.contains(marca(c.fecha)) }
+        }.map(\.id)
+        guard !cambios.isEmpty else { return }
+        modificar(docID) { t in
+            for j in t.piezas.indices where cambios.contains(t.piezas[j].id) {
+                guard let c = rc[t.piezas[j].id]?.correcciones, let s = rc[t.piezas[j].id]?.ultimoSuyo else { continue }
+                let quien = s.nombre.isEmpty ? s.de : s.nombre
+                t.piezas[j].notas.append(Nota(fecha: hoy(), texto: "Fase: \(t.piezas[j].faseEnum.nombre) → Correcciones recibidas (automático: \(marca(c.fecha)) de \(quien), \(c.motivo))"))
+                t.piezas[j].fase = Fase.correccionesRecibidas.rawValue
                 t.piezas[j].faseConfirmada = true
             }
         }
@@ -507,6 +554,13 @@ struct Documento: Identifiable {
     }
 
     func disco(_ doc: String, _ pieza: String) -> EstadoDisco? { discos[doc]?[pieza] }
+
+    /// Correos sin asignar cuyo asunto apunta a esta pieza (no se asignan solos: se avisan en su fila)
+    func sueltos(_ doc: String, _ pieza: String) -> [HiloSuelto] {
+        guard let i = indice(doc) else { return [] }
+        let ps = documentos[i].trabajo.piezas
+        return (sinAsignar[doc] ?? []).filter { piezaSugerida($0.ultimo.asunto, ps)?.id == pieza }
+    }
     func correo(_ doc: String, _ pieza: String) -> EstadoCorreo? { correos[doc]?[pieza] }
 
     /// Cambia el trabajo entero (p. ej. ignorar un hilo) y lo guarda.
@@ -767,7 +821,9 @@ struct VistaTrabajo: View {
                     CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
                                                           : almacen.disco(docID, p.id)?.videos.count ?? 0,
                                 enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count,
-                                qr: almacen.indd(docID, p.id)?.videosPendientes ?? [])
+                                qr: almacen.indd(docID, p.id)?.videosPendientes ?? [],
+                                sueltos: almacen.sueltos(docID, p.id), docID: docID, pieza: p,
+                                porGuardar: almacen.correo(docID, p.id)?.videosPorGuardar ?? [])
                 }
                     .width(min: 140, ideal: 280)
             }
@@ -796,7 +852,7 @@ struct VistaTrabajo: View {
                     DetallePieza(pieza: b, carpetaBase: t.carpeta, periodico: periodico,
                                  titulos: Dictionary(t.piezas.filter { $0.sinNumero != true }.map { ($0.numero, $0.titulo) }, uniquingKeysWith: { a, _ in a }),
                                  disco: almacen.disco(docID, e),
-                                 estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e)).id(e)
+                                 estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e), docID: docID).id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
                 }
@@ -959,11 +1015,14 @@ struct CeldaFase: View {
                         Button(pr.titulo) { pr.aplicar(&pieza) }
                     }
                 } label: {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(.yellow)
+                    HStack(spacing: 3) {
+                        Image(systemName: "lightbulb.fill").foregroundStyle(.yellow)
+                        Text(ps[0].titulo + (ps.count > 1 ? " (+\(ps.count - 1))" : ""))
+                            .font(.caption).foregroundStyle(.orange).lineLimit(1).truncationMode(.tail)
+                    }
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
-                .fixedSize()
                 .help(ps.map(\.titulo).joined(separator: "\n"))
             }
         }
@@ -1119,8 +1178,17 @@ struct CeldaAvisos: View {
     var videos = 0
     var enlaces = 0
     var qr: [VideoIndd] = []
+    var sueltos: [HiloSuelto] = []
+    var docID = ""
+    var pieza: Pieza?
+    var porGuardar: [String] = []
     var body: some View {
         HStack(spacing: 8) {
+            if !porGuardar.isEmpty {
+                Label("\(porGuardar.count)", systemImage: "film.stack").foregroundStyle(.orange)
+                    .help("Vídeos recibidos por correo que aún no están en el disco:\n" + porGuardar.joined(separator: "\n"))
+            }
+            ForEach(sueltos) { h in AvisoSuelto(h: h, docID: docID, pieza: pieza) }
             if !qr.isEmpty {
                 Label("\(qr.count)", systemImage: "qrcode").foregroundStyle(.red)
                     .help("Enlace de vídeo pendiente:\n" + qr.map { "Vídeo \($0.video) (pág. \($0.pagina)): \($0.motivo)" }.joined(separator: "\n"))
@@ -1143,6 +1211,45 @@ struct CeldaAvisos: View {
     }
 }
 
+/// Correo de un hilo sin asignar que, por su asunto, parece de esta pieza: verlo o asignarlo
+struct AvisoSuelto: View {
+    @Environment(Almacen.self) private var almacen
+    @Environment(\.openWindow) private var openWindow
+    let h: HiloSuelto
+    let docID: String
+    let pieza: Pieza?
+    var enDetalle = false
+    var nombre: String {
+        guard let p = pieza else { return "" }
+        return p.sinNumero == true ? "«\(p.titulo)»" : "cap. \(p.numero)"
+    }
+    var body: some View {
+        if enDetalle {
+            VStack(alignment: .leading, spacing: 3) {
+                Label("\(diaMesHora(h.ultimo.fecha)) · \(h.ultimo.nombre.isEmpty ? h.ultimo.de : h.ultimo.nombre)", systemImage: "envelope.badge")
+                    .foregroundStyle(.orange)
+                Text(h.ultimo.asunto).font(.callout)
+                HStack {
+                    Button("Ver el correo") { almacen.correoAbierto = h.ultimo; openWindow(id: "correo") }
+                    if let p = pieza { Button("Asignar al \(nombre)") { almacen.asignar(h, a: p.id, en: docID) } }
+                }
+                .controlSize(.small)
+            }
+        } else {
+            Menu {
+                Button("Ver el correo") { almacen.correoAbierto = h.ultimo; openWindow(id: "correo") }
+                if let p = pieza { Button("Asignar al \(nombre)") { almacen.asignar(h, a: p.id, en: docID) } }
+            } label: {
+                Label("Sin asignar: \(h.ultimo.asunto)", systemImage: "envelope.badge")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .foregroundStyle(.orange)
+            .help("Correo sin asignar del \(diaMesHora(h.ultimo.fecha)) que, por el asunto, parece de este capítulo. Ojo con la numeración antigua: compruébalo antes de asignarlo.")
+        }
+    }
+}
+
 struct DetallePieza: View {
     @Environment(Almacen.self) private var almacen
     @Binding var pieza: Pieza
@@ -1152,6 +1259,7 @@ struct DetallePieza: View {
     let disco: EstadoDisco?
     let estadoCorreo: EstadoCorreo?
     let indd: EstadoIndd?
+    var docID = ""
     @State private var notaNueva = ""
 
     var body: some View {
@@ -1328,6 +1436,35 @@ struct DetallePieza: View {
                     FilaRutas(titulo: "InDesign", rutas: pieza.carpetas.indd.map { [$0] } ?? [], base: carpetaBase)
                 }
                 FilaRutas(titulo: "PDFs", rutas: pieza.carpetas.pdfs, base: carpetaBase)
+            }
+
+            if let e = estadoCorreo, !e.videosPorGuardar.isEmpty {
+                Section {
+                    ForEach(e.videosPorGuardar, id: \.self) { v in
+                        Label(v, systemImage: "film").lineLimit(1).truncationMode(.middle).font(.callout)
+                    }
+                    Button("Ya están guardados") {
+                        pieza.videosGuardados = formatoAtendido.string(from: Date())
+                        pieza.notas.append(Nota(fecha: hoy(), texto: "Vídeos recibidos por correo dados por guardados (\(e.videosPorGuardar.count))"))
+                    }
+                    .controlSize(.small)
+                    .help("Si los guardaste con otro nombre. Un vídeo que llegue después volverá a salir")
+                } header: {
+                    Text("Vídeos recibidos por correo sin guardar (\(e.videosPorGuardar.count))")
+                } footer: {
+                    Text("Adjuntos o enlaces de Drive del \(e.videosPorGuardarFecha.map(diaMes) ?? "") que no encuentro, por su nombre, en la carpeta de vídeos ni en la del original.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            let sueltos = almacen.sueltos(docID, pieza.id)
+            if !sueltos.isEmpty {
+                Section {
+                    ForEach(sueltos) { h in AvisoSuelto(h: h, docID: docID, pieza: pieza, enDetalle: true) }
+                } header: { Text("Correo sin asignar") } footer: {
+                    Text("Por el asunto parece de este capítulo; no se asigna solo (ojo con la numeración antigua).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             if let c = pieza.correo, !(c.asuntos.isEmpty && c.hilos.isEmpty) {
