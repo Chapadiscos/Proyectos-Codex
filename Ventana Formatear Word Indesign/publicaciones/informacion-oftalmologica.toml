@@ -127,3 +127,10 @@ negritas_con_vineta = "auto"
 # título, texto con capitular y firma de cada colaboración, ladillos, notas en mayúsculas y pies
 # de foto sugeridos). Solo actúa si el Word empieza por «IN MEMORIAM».
 in_memoriam = true
+
+[paginas]
+# Revista con un .indd por página: en la app, «Guardar en el libro…» guarda la galerada como
+# «PAGINA NN[-MM] Tema.indd» en la carpeta del número («06-NOVIEMBRE-DICIEMBRE 2026») y la añade
+# a su libro en orden de página (si no hay libro, lo crea con este nombre).
+por_paginas = true
+libro = "Informacion Oftalmologica n.{numero} {año}.indb"
