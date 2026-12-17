@@ -17,11 +17,26 @@ struct ReferenciaCap: Codable, Hashable {
 private let reCap = try! NSRegularExpression(
     pattern: #"(?i)\b(cap[íi]tulos?|cap\.)\s+(\d+)((\s*(,|y|e|-|–|a)\s*\d+)*)"#)
 
-/// Referencias a capítulos en un texto (sin los títulos «CAPÍTULO 3» en mayúsculas)
+/// ¿Es una cita bibliográfica? Lo de antes en el mismo párrafo acaba en un año («Springer; 2006. Capítulo 2»)
+/// o lleva «En:» / «In:» / «Ed.» / «pp.» (libros citados en la bibliografía, no capítulos de este libro).
+func esCitaBibliografica(_ antes: String) -> Bool {
+    let linea = antes.components(separatedBy: .newlines).last ?? antes
+    let cerca = String(linea.suffix(160))
+    if cerca.range(of: #"\b(1[89]|20)\d{2}[a-z]?\s*[.;:,)]\s*$"#, options: .regularExpression) != nil { return true }
+    return cerca.range(of: #"(?i)(\bEn:|\bIn:|\bEds?\.|\bpp\.|\bed\.)"#, options: .regularExpression) != nil
+}
+
+/// Encabezado del apartado de bibliografía (lo que va detrás no son referencias del autor)
+private let reBibliografia = try! NSRegularExpression(
+    pattern: #"(?im)^\s*(bibliograf[ií]a( recomendada)?|referencias( bibliogr[aá]ficas)?|lecturas recomendadas|bibliography|references)\s*:?\s*$"#)
+
+/// Referencias a capítulos en un texto (sin los títulos «CAPÍTULO 3» en mayúsculas ni la bibliografía)
 func referenciasEnTexto(_ t: String) -> [ReferenciaCap] {
     let ns = t as NSString
     var r: [ReferenciaCap] = []
-    for m in reCap.matches(in: t, range: NSRange(location: 0, length: ns.length)) {
+    let finTexto = reBibliografia.matches(in: t, range: NSRange(location: 0, length: ns.length)).last?.range.location ?? ns.length
+    for m in reCap.matches(in: t, range: NSRange(location: 0, length: finTexto)) {
+        if esCitaBibliografica(ns.substring(to: m.range.location)) { continue }
         let palabra = ns.substring(with: m.range(at: 1))
         if palabra == palabra.uppercased() && palabra.count > 4 { continue }
         let texto = ns.substring(with: m.range)
@@ -62,9 +77,11 @@ struct EstadoReferencias {
     var pendientes: [ReferenciaCap] { lista.filter { !$0.enlazado } }
 }
 
-func estadoReferencias(_ d: EstadoDisco?, _ x: EstadoIndd?) -> EstadoReferencias {
+/// Solo en los libros: en una revista o un periódico no hay «otros capítulos» que enlazar.
+func estadoReferencias(_ d: EstadoDisco?, _ x: EstadoIndd?, libro: Bool = true) -> EstadoReferencias {
+    guard libro else { return EstadoReferencias() }
     if let x, x.error == nil, let rs = x.referencias, let d, d.indd != nil, !d.inddPlantilla {
-        return EstadoReferencias(lista: rs, desdeInDesign: true)
+        return EstadoReferencias(lista: rs.filter { !esCitaBibliografica($0.contexto.components(separatedBy: $0.texto).first ?? "") }, desdeInDesign: true)
     }
     return EstadoReferencias(lista: d?.referenciasWord ?? [], desdeInDesign: false)
 }

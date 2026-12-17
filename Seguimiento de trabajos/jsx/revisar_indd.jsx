@@ -298,6 +298,10 @@
             RE_CAP.lastIndex = 0;
             while ((m = RE_CAP.exec(texto)) !== null) {
                 if (m[1] == m[1].toUpperCase() && m[1].length > 4) continue;   // «CAPÍTULO 3»: un título
+                // Citas de la bibliografía («Springer; 2006. Capítulo 2», «En: …»): no son capítulos de este libro
+                var antes = texto.substring(Math.max(0, m.index - 160), m.index).split(/[\r\n]/).pop();
+                if (/\b(1[89]|20)\d{2}[a-z]?\s*[.;:,)]\s*$/.test(antes) || /(\bEn:|\bIn:|\bEds?\.|\bpp\.|\bed\.)/i.test(antes)) continue;
+                try { if (/biblio|referenc|lectura/i.test(cont.characters[m.index].appliedParagraphStyle.name)) continue; } catch (e) {}
                 var nums = (m[2] + m[3]).match(/\d+/g), pgr = "?", enl = false, mr = null;
                 try {
                     mr = cont.characters[m.index].parentTextFrames[0];

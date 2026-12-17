@@ -827,7 +827,7 @@ struct VistaTrabajo: View {
                 TableColumn("Avisos") { p in
                     CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
                                                           : almacen.disco(docID, p.id)?.videos.count ?? 0,
-                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id)).pendientes.count,
+                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id), libro: t.tipo == "libro").pendientes.count,
                                 qr: almacen.indd(docID, p.id)?.videosPendientes ?? [],
                                 sueltos: almacen.sueltos(docID, p.id), docID: docID, pieza: p,
                                 porGuardar: almacen.correo(docID, p.id)?.videosPorGuardar ?? [],
@@ -861,7 +861,7 @@ struct VistaTrabajo: View {
                     DetallePieza(pieza: b, carpetaBase: t.carpeta, periodico: periodico,
                                  titulos: Dictionary(t.piezas.filter { $0.sinNumero != true }.map { ($0.numero, $0.titulo) }, uniquingKeysWith: { a, _ in a }),
                                  disco: almacen.disco(docID, e),
-                                 estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e), docID: docID).id(e)
+                                 estadoCorreo: almacen.correo(docID, e), indd: almacen.indd(docID, e), docID: docID, libro: t.tipo == "libro").id(e)
                 } else {
                     ContentUnavailableView("Elige un capítulo", systemImage: "sidebar.right")
                 }
@@ -1279,6 +1279,7 @@ struct DetallePieza: View {
     let estadoCorreo: EstadoCorreo?
     let indd: EstadoIndd?
     var docID = ""
+    var libro = true
     @State private var notaNueva = ""
 
     var body: some View {
@@ -1387,7 +1388,7 @@ struct DetallePieza: View {
 
             if let x = indd { SeccionInDesign(x: x, actual: x.fechaArchivo == disco?.indd?.fecha, marcasRecorridas: disco?.pasos["marcas"] != nil) }
 
-            let refs = estadoReferencias(disco, indd)
+            let refs = estadoReferencias(disco, indd, libro: libro)
             if !refs.lista.isEmpty {
                 SeccionReferencias(estado: refs, titulos: titulos, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero)
             }

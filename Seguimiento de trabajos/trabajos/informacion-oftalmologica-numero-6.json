@@ -121,7 +121,8 @@
       },
       "correo": {
         "asuntos": ["ANUNCIO NUM. 6 (DIC.): MAESTRO3"],
-        "hilos": [20593]
+        "hilos": [20593],
+        "atendido_hasta": "2026-12-17 12:12:37"
       },
       "avisos": [],
       "notas": [
@@ -136,7 +137,7 @@
       "titulo": "TheaLoz publi",
       "publicidad": true,
       "fase": "publi_colocada",
-      "fase_confirmada": false,
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/AAFF-anuncio 28x40cm_Thea.pdf"],
         "correcciones": ["correcciones/PAGINA * TheaLoz_publi*.pdf"],
@@ -150,7 +151,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." },
+        { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" }
       ]
     }
   ]
