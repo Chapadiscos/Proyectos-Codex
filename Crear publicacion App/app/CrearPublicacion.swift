@@ -1513,8 +1513,8 @@ final class Taller: ObservableObject {
             pila.frame = NSRect(x: 0, y: 0, width: 420, height: 110)
             alerta.accessoryView = pila
             alerta.informativeText = "\(paginas) página\(paginas == 1 ? "" : "s"). Se guarda en «\(num.url.lastPathComponent)» y se añade, en orden de página, al libro «\(libro.lastPathComponent)»"
-                + (FileManager.default.fileExists(atPath: libro.path) ? "." : " (no existe: se crea con las páginas que ya hay en la carpeta, sin paginación automática).")
-                + "\nLa primera página queda fija en el documento. Comprueba los folios con el planillo."
+                + (FileManager.default.fileExists(atPath: libro.path) ? "." : " (no existe: se crea con las páginas que ya hay en la carpeta).")
+                + "\nLa numeración es automática (la del libro); la primera página es la del planillo y da el nombre: al guardar se avisa de los folios del libro que no coinciden con su nombre."
             alerta.addButton(withTitle: "Guardar en el libro")
             alerta.addButton(withTitle: "Cancelar")
             let observador = NotificationCenter.default.addObserver(forName: NSControl.textDidChangeNotification, object: nil, queue: .main) { _ in
@@ -1531,7 +1531,7 @@ final class Taller: ObservableObject {
 
     /// Guarda (Guardar como) el documento en `destino`; si allí había otro, antes deja una copia en
     /// la Papelera. Los pasos, avisos e informes del documento pasan a su nombre nuevo. Con `libro`
-    /// (revista por páginas), además fija la primera página y lo añade a ese libro.
+    /// (revista por páginas), además lo añade a ese libro con numeración automática.
     func guardar(_ doc: String, en destino: String, libro: String? = nil, primera: Int = 1) {
         guard enCurso == nil else {
             aviso = Aviso(titulo: "Hay un paso en marcha", texto: "Espera a que termine «\(ejecucionEnCurso?.titulo ?? "")».")
@@ -1598,9 +1598,11 @@ final class Taller: ObservableObject {
             renombrarRegistros(doc, a: nuevo)
             anotar(nuevo, .cierre, "Guardado en el libro", true)
             if libro != nil {
-                fin(true, "Guardado como «\(nuevo)» (desde la página \(primera)); sigue abierto en InDesign con ese nombre.\n" +
+                fin(true, "Guardado como «\(nuevo)»; sigue abierto en InDesign con ese nombre.\n" +
                     "Añadido al libro «\(campos[2])»." +
                     (campos.count > 3 && !campos[3].isEmpty ? "\nAviso: quitados del libro (ocupaban los mismos folios; los archivos siguen en la carpeta): \(campos[3])" : "") +
+                    (campos.count > 4 && !campos[4].isEmpty ? "\nAviso: folios del libro distintos de su nombre (el planillo; normal mientras falten páginas): \(campos[4])"
+                                                            : "\nFolios del libro = planillo en todas las páginas.") +
                     (doc == nuevo ? "" : "\nLos pasos y avisos de «\(doc)» pasan a «\(nuevo)»."))
             } else {
             fin(true, "Guardado como «\(nuevo)»; sigue abierto en InDesign con ese nombre.\n" +

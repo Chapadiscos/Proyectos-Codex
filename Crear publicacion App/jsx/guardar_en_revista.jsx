@@ -3,12 +3,12 @@
 // Argumentos:
 //   «paginas», nombre del documento → «|ok<TAB>nº de páginas|»
 //   «guardar», nombre del documento, destino (.indd), libro (.indb), primera página
-//     → «|ok<TAB>nombre nuevo<TAB>libro<TAB>quitados del libro (separados por «, »)|» o «ERROR: …»
-// La primera página queda fija en el documento (sección con «Iniciar numeración de páginas en»),
-// así el folio es el bueno aunque falten páginas anteriores en el libro. Si el libro no existe se
-// crea con las «PAGINA NN …» que ya haya en la carpeta y SIN paginación automática (no renumera
-// ni guarda las páginas de otros). Del libro se quitan (solo del libro: el archivo no se toca) las
-// páginas con otro nombre que ocupen los mismos folios.
+//     → «|ok<TAB>nombre nuevo<TAB>libro<TAB>quitados del libro<TAB>folios distintos del nombre|» o «ERROR: …»
+// Numeración automática (usuario 2026-12-17: por si cambia el orden a última hora): el documento
+// sigue la del libro y el libro pagina solo; al final los folios tienen que coincidir con el
+// planillo, que es el nombre «PAGINA NN-MM»: se devuelven los que no coinciden. Si el libro no
+// existe se crea con las «PAGINA NN …» que ya haya en la carpeta. Del libro se quitan (solo del
+// libro: el archivo no se toca) las páginas con otro nombre que ocupen los mismos folios.
 
 var ARGS = arguments;      // dentro de una función, «arguments» son los de la función
 
@@ -31,10 +31,8 @@ function folios(nombre) {
                 return "ERROR: «" + o.name + "» está abierto en InDesign: ciérralo antes de sustituirlo";
         } catch (e) {}
     }
-    // Folio fijo desde la primera página
-    var s = d.sections[0];
-    s.continueNumbering = false;
-    s.pageNumberStart = primera;
+    // Numeración automática: la del libro
+    try { d.sections[0].continueNumbering = true; } catch (e) {}
     d.save(destino);
 
     var libro = null, nuevo = false;
@@ -43,7 +41,7 @@ function folios(nombre) {
     if (!libro) {
         libro = app.books.add(fLibro);
         nuevo = true;
-        libro.automaticPagination = false;
+        libro.automaticPagination = true;
         libro.insertBlankPage = false;
         var otras = Folder(fLibro.path).getFiles(function (f) {
             return f instanceof File && /\.indd$/i.test(f.name) && folios(decodeURI(f.name)) && f.fsName != destino.fsName;
@@ -61,15 +59,27 @@ function folios(nombre) {
         if (f && f[0] <= mios[1] && f[1] >= mios[0]) { quitados.push(c.name); c.remove(); }
     }
     // En su sitio: delante de la primera página que empiece después
-    var esta = null;
+    var hay = false;
     for (var i = 0; i < libro.bookContents.length; i++)
-        if (libro.bookContents[i].fullName.fsName == destino.fsName) esta = libro.bookContents[i];
-    if (!esta) esta = libro.bookContents.add(destino);
-    for (var i = 0; i < libro.bookContents.length; i++) {
-        var c = libro.bookContents[i], f = folios(c.name);
-        if (c.fullName.fsName == destino.fsName) break;       // ya va antes de las que empiezan después
-        if (f && f[0] > mios[0]) { esta.move(LocationOptions.BEFORE, c); break; }
+        if (libro.bookContents[i].fullName.fsName == destino.fsName) hay = true;
+    if (!hay) libro.bookContents.add(destino);
+    // (referencias recién sacadas: tras añadir, las de antes ya no valen para move)
+    var cs = libro.bookContents.everyItem().getElements(), esta = null, antes = null;
+    for (var i = 0; i < cs.length; i++) {
+        if (cs[i].fullName.fsName == destino.fsName) { esta = cs[i]; if (!antes) break; continue; }
+        var f = folios(cs[i].name);
+        if (!antes && f && f[0] > mios[0]) antes = cs[i];
     }
+    if (esta && antes) esta.move(LocationOptions.BEFORE, antes);
+    try { libro.repaginate(); } catch (e) {}
     libro.save();
-    return "|ok\t" + d.name + "\t" + libro.name + (nuevo ? " (nuevo)" : "") + "\t" + quitados.reverse().join(", ") + "|";
+    // Folios del libro que no coinciden con el nombre (el planillo)
+    var distintos = [];
+    for (var i = 0; i < libro.bookContents.length; i++) {
+        var c = libro.bookContents[i], f = folios(c.name), r = String(c.documentPageRange);
+        if (!f) continue;
+        var esperado = f[0] == f[1] ? String(f[0]) : f[0] + "-" + f[1];
+        if (r != esperado) distintos.push(c.name.replace(/\.indd$/i, "") + " (sale " + r + ")");
+    }
+    return "|ok\t" + d.name + "\t" + libro.name + (nuevo ? " (nuevo)" : "") + "\t" + quitados.reverse().join(", ") + "\t" + distintos.join("; ") + "|";
 })();
