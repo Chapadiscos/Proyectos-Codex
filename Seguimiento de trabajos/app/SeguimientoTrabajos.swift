@@ -57,7 +57,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .sinOriginal: "Sin original"
         case .wordRecibido: "Word recibido"
         case .galerada: "Galerada"
-        case .enMaquetacion: "En maquetación"
+        case .enMaquetacion: "Maquetado"
         case .enviado: "Enviado al autor"
         case .correccionesRecibidas: "Correcciones recibidas"
         case .correccionesAplicadas: "Correcciones aplicadas"
@@ -473,7 +473,7 @@ struct Documento: Identifiable {
     }
 
     /// Lleva sola cada pieza a la fase que el disco dice sin dudas (solo hacia delante y solo entre
-    /// Sin original, Word recibido, Galerada y En maquetación) y lo apunta en sus notas.
+    /// Sin original, Word recibido, Galerada y Maquetado) y lo apunta en sus notas.
     func avanzarFases(_ docID: String, _ r: [String: EstadoDisco]) {
         let orden: [Fase] = [.sinOriginal, .wordRecibido, .galerada, .enMaquetacion]
         recargarSiCambiaron()
