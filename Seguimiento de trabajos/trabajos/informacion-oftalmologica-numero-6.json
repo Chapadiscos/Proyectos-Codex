@@ -22,7 +22,8 @@
       },
       "correo": {
         "asuntos": ["Anuncio 6 para Información Oftslmológica"],
-        "hilos": [20422]
+        "hilos": [20422],
+        "atendido_hasta": "2026-12-17 10:31:25"
       },
       "avisos": [],
       "notas": [
@@ -147,7 +148,8 @@
       },
       "correo": {
         "asuntos": ["publicidad IO diciembre"],
-        "hilos": [20602]
+        "hilos": [20602],
+        "atendido_hasta": "2026-12-17 12:54:23"
       },
       "avisos": [],
       "notas": [

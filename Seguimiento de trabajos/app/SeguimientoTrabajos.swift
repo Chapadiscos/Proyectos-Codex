@@ -408,6 +408,8 @@ struct Documento: Identifiable {
         let t = documentos[i].trabajo
         revisando.insert(docID)
         let mios = contactos.misCorreos
+        // Hilos ya asignados en otros trabajos (un correo de otra publicación no es «sin asignar» aquí)
+        let deOtros = Set(documentos.filter { $0.id != docID }.flatMap { $0.trabajo.piezas.flatMap { $0.correo?.hilos ?? [] } })
         let suyos = (contactos.trabajos[docID] ?? []).map(\.correo)
         Task.detached {
             var r: [String: EstadoDisco] = [:]
@@ -453,7 +455,7 @@ struct Documento: Identifiable {
                     }
                     rc[p.id] = ec
                 }
-                let asignados = Set(t.piezas.flatMap { $0.correo?.hilos ?? [] } + (t.hilosIgnorados ?? []))
+                let asignados = Set(t.piezas.flatMap { $0.correo?.hilos ?? [] } + (t.hilosIgnorados ?? [])).union(deOtros)
                 sueltos = try hilosSinAsignar(contactos: suyos, excluir: asignados)
                     .map { HiloSuelto(hilo: $0.hilo, ultimo: $0.ultimo, correos: $0.correos) }
             } catch { errorC = error.localizedDescription }
@@ -587,7 +589,7 @@ struct Documento: Identifiable {
             if !asunto.isEmpty, !c.asuntos.contains(asunto) { c.asuntos.append(asunto) }
             t.piezas[j].correo = c
         }
-        sinAsignar[doc]?.removeAll { $0.hilo == h.hilo }
+        for k in sinAsignar.keys { sinAsignar[k]?.removeAll { $0.hilo == h.hilo } }
         revisar(doc)
     }
 
@@ -655,8 +657,14 @@ struct Documento: Identifiable {
             set: { [self] nueva in
                 guard let i = indice(doc), let j = documentos[i].trabajo.piezas.firstIndex(where: { $0.id == pieza }),
                       documentos[i].trabajo.piezas[j] != nueva else { return }
+                let vieja = documentos[i].trabajo.piezas[j]
                 documentos[i].trabajo.piezas[j] = nueva
                 guardar(i)
+                // Lo que cambia lo que se ve del disco o del correo: revisar ya, sin esperar al minuto
+                if vieja.correo != nueva.correo || vieja.videosEnviados != nueva.videosEnviados
+                    || vieja.videosGuardados != nueva.videosGuardados || vieja.fase != nueva.fase || vieja.versionEnviada != nueva.versionEnviada {
+                    revisar(doc)
+                }
             })
     }
 }
@@ -1049,7 +1057,8 @@ func numeroVersion(_ v: String?) -> Int { Int((v ?? "").filter(\.isNumber)) ?? 0
 
 func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta] {
     var r: [Propuesta] = []
-    if let c, c.sinContestar, let s = c.ultimoSuyo {
+    let atendido = p.correo?.atendidoHasta.flatMap { formatoAtendido.date(from: $0) }
+    if let c, c.sinContestar, let s = c.ultimoSuyo, s.fecha > (atendido ?? .distantPast) {
         let dia = diaMes(s.fecha)
         if p.faseEnum == .enviado || p.faseEnum == .correccionesEnviadas {
             r.append(Propuesta(id: "c-corr", titulo: "Contestaron el \(dia): pasar a «Correcciones recibidas»") { p in
@@ -1668,6 +1677,23 @@ struct ListaSueltos: View {
                     }
                 }
                 .fixedSize()
+                let otros = almacen.documentos.filter { $0.id != docID }
+                if !otros.isEmpty {
+                    Menu("Otro trabajo…") {
+                        ForEach(otros, id: \.id) { d in
+                            Menu(d.trabajo.nombre) {
+                                ForEach(d.trabajo.piezas) { p in
+                                    Button(p.sinNumero == true || d.trabajo.tipo == "periodico" ? (p.titulo.isEmpty ? "—" : p.titulo)
+                                           : "\(p.numero). \(p.titulo.isEmpty ? "—" : p.titulo)") {
+                                        almacen.asignar(h, a: p.id, en: d.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .fixedSize()
+                    .help("El correo es de otra publicación: se asigna allí y deja de salir aquí")
+                }
                 Spacer()
                 Button("Ignorar") { almacen.ignorar(h, en: docID) }
                     .help("No es de ningún capítulo: no volverá a salir")

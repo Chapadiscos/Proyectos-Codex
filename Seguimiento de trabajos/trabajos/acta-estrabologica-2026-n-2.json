@@ -182,7 +182,8 @@
       },
       "correo": {
         "asuntos": ["COMETARIOS ACTA"],
-        "hilos": [20152]
+        "hilos": [20152],
+        "atendido_hasta": "2026-12-09 17:21:13"
       },
       "avisos": [],
       "notas": [
