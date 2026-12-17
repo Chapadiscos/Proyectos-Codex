@@ -58,6 +58,7 @@ def leer_words(docxs, conf):
                     claves_minusculas=r.get('claves_minusculas', False),
                     enlaces_con_url=r.get('enlaces_con_url', False),
                     sustituciones=r.get('sustituciones', {}),
+                    in_memoriam=r.get('in_memoriam', False),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
@@ -355,6 +356,12 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                 # [portadilla] filete: grosor (pt) del filete negro bajo la cabecera (borde de abajo de la tabla)
                 'filete': float(conf['portadilla'].get('filete') or 0),
             }
+    # In memoriam: la banda «IN MEMORIAM: DR. …» no va en el texto sino en los marcos «banda» de la
+    # maqueta (en la maestra, arriba de cada página: Información Oftalmológica).
+    b = next((e for e in elementos if e.datos.get('banda')), None)
+    banda = b.texto.strip() if b else ''
+    if b:
+        elementos = [e for e in elementos if e is not b]
     historia = escribir('historia.icml', gen.historia(elementos))
 
     cap = next((e for e in elementos if e.papel == 'capitulo'), None)
@@ -378,7 +385,10 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             # Pie sin número: el archivo suelto por el nombre (en el pie o, si no, en el texto de
             # alrededor de la imagen).
             pie_entero = ' '.join([e.texto] + [x.texto for x in f['extra']])
-            archivos, avisos = por_nombre([pie_entero, texto_vecino(f['k'] - 1, -1), texto_vecino(f['k'], 1)])
+            # El archivo que dice el Word para este pie («Foto 1 (…): Foto_1_….jpg», In memoriam)
+            archivos, avisos = por_nombre([e.datos['archivo']]) if e.datos.get('archivo') else ([], [])
+            if not archivos:
+                archivos, avisos = por_nombre([pie_entero, texto_vecino(f['k'] - 1, -1), texto_vecino(f['k'], 1)])
         for fid in ids:
             encontrados, aviso = figuras.buscar_archivos(fid, e.texto, por_id)
             archivos += [os.path.join(carpeta, a) for a in encontrados if os.path.join(carpeta, a) not in archivos]
@@ -446,6 +456,28 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             'avisos': avisos,
         })
 
+    # [figuras] fotos_de_la_carpeta = true (Información Oftalmológica): las fotos de la carpeta que
+    # no se han usado van también a la mesa, para colocarlas a mano. Si su nombre lleva el
+    # apellido de quien firma una colaboración («FOTO EN EL OBITUARIO DE J. GARCIA SANCHEZ»),
+    # junto a esa firma; si no, en la última página.
+    if conf.get('figuras', {}).get('fotos_de_la_carpeta'):
+        def sin_tildes(x):
+            return unicodedata.normalize('NFKD', x).encode('ascii', 'ignore').decode().lower()
+        firmas = [e.texto.strip() for e in elementos if e.papel == 'autores' and e.texto.strip()]
+        for a in sorted(libres):
+            if not re.search(r'(?i)\.(jpe?g|png|tiff?|psd|pdf)$', a):
+                continue
+            nombre_foto = sin_tildes(os.path.splitext(a)[0])
+            firma = next((f for f in firmas
+                          if sum(1 for w in re.findall(r'[a-z]{4,}', sin_tildes(f)) if w not in ('prof', 'dres', 'dras') and w in nombre_foto) >= 2), '')
+            sueltas.append({
+                'archivos': [os.path.join(carpeta, a)],
+                'buscar_texto': firma[:40],
+                'avisos': ['Foto de la carpeta sin pie en el Word: colócala a mano' +
+                           (' (por su nombre, de la colaboración que firma «%s»)' % firma if firma else '')],
+            })
+        libres[:] = []
+
     # Tablas: título + tabla + notas.
     salida_tab = []
     for k, e in enumerate(elementos):
@@ -487,6 +519,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
         'historia': historia,
+        'banda': banda,
         'capitulo': {
             'numero': cap.datos['numero'] if cap else '',
             'titulo': cap.datos['titulo'] if cap else '',

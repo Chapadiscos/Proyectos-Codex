@@ -1,0 +1,129 @@
+# Configuración de «Informacion Oftalmologica», creada el 2026-12-17 a partir de su último maquetado:
+#   /Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 16-17 In memoriam.indd
+# Revisa las líneas con «⚠». Para rehacer la maqueta desde un número más reciente:
+#   python3 nueva_publicacion.py <último .indd> --nombre "Informacion Oftalmologica"
+# Los estilos dentro de grupos se escriben «Grupo/Estilo», como en el panel de InDesign.
+
+maqueta   = "publicaciones/maquetas/Informacion Oftalmologica.indd"
+# Biblioteca de la revista (cabecera, módulo a 2 columnas, caja de color, foto con pie, sumario,
+# autor y cargo): /Volumes/DATOS/Clientes/MacLine/Informacion Oftalmologica (Periodico)/Maqueta de siempre/Biblioteca 2012.indl
+maquetado = "/Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 16-17 In memoriam.indd"
+
+[parrafo]
+# Galerada: el texto de cada página entra con estos estilos en las dos columnas; antetítulo,
+# título, recuadros y fotos se colocan a mano (la revista es de diseño libre, tipo periódico).
+capitulo_titulo     = "02-TITULO"   # título; en los In memoriam, la banda «IN MEMORIAM: DR. …» (a mano: blanco sobre gris)
+autores             = "12-autor"   # firma
+ladillo1            = "11-titulo"   # título de cada colaboración (In memoriam)
+ladillo2            = "06-LADILLO"
+ladillo3            = "06-LADILLO"   # no hay estilo propio: el de ladillo2
+texto               = "05-TEXTO"
+texto_vineta        = "05-TEXTO"   # no hay estilo propio: el de texto
+vineta1             = "05-TEXTO"   # no hay estilo de viñeta: el de texto
+vineta2             = "05-TEXTO"   # no hay estilo de viñeta: el de texto
+vineta3             = "05-TEXTO"   # no hay estilo de viñeta: el de texto
+vineta4             = "05-TEXTO"   # no hay estilo de viñeta: el de texto
+# Las listas numeradas de Word van con el estilo de viñeta de su nivel y numeración local.
+titulo_ideas        = "06-LADILLO"   # no hay estilo propio: el de ladillo2
+texto_ideas         = "05-TEXTO"   # no hay estilo propio: el de texto
+titulo_bibliografia = "06-LADILLO"   # no hay estilo propio: el de ladillo2
+bibliografia        = "05-TEXTO"   # no hay estilo propio: el de texto
+titulo_tabla        = "07-PIE DE FOTO"   # no hay estilo propio: el de pie_figura
+pie_tabla           = "07-PIE DE FOTO"   # no hay estilo propio: el de pie_figura
+pie_figura          = "07-PIE DE FOTO"
+celda_cabecera      = "05-TEXTO"   # no hay estilo propio: el de texto
+celda               = "05-TEXTO"   # no hay estilo propio: el de texto
+primer_texto        = "15-CAPITULAR"   # primer párrafo de cada texto (capitular de 3 líneas)
+
+[caracter]
+negrita         = "Negrita"   # creado en la maqueta: Helvetica Neue 75 Bold
+cursiva         = "Cursiva"   # creado en la maqueta: Helvetica Neue 46 Light Italic
+negrita_cursiva = "Negrita cursiva"   # creado en la maqueta: Helvetica Neue 76 Bold Italic
+superindice     = "Superindice"   # creado en la maqueta
+no_partir       = ""   # no hay estilo en la maqueta: no se aplica
+etiqueta_figura = ""   # no hay estilo en la maqueta: no se aplica
+simbolos        = "→←↔⇒"       # caracteres que la fuente del texto no tiene
+estilo_simbolos = ""   # no hay estilo en la maqueta: no se aplica
+simbolos_superindice = "™®℠℗"   # al importar van con el estilo de superíndice (Super); © no, va a tamaño normal
+
+# Estilos de párrafo cuya fuente no es la del texto: sus equivalentes de negrita y cursiva
+# (por grupo de estilos o nombre de estilo sin grupo). "" = no aplicar ese formato.
+[caracter_por_grupo]
+# Los grupos de estilos con otra fuente que necesiten su negrita y cursiva propias.
+# Firma: el cargo, debajo del nombre, en Helvetica Neue 56 Italic (elemento «autor y cargo» de la
+# Biblioteca); estilo «Cargo» creado en la maqueta.
+[caracter_por_grupo."12-autor"]
+cursiva = "Cargo"
+
+[tabla]
+estilo         = ""   # no hay estilo en la maqueta: no se aplica
+celda_titulo   = ""   # no hay estilo en la maqueta: no se aplica
+celda_cabecera = ""   # no hay estilo en la maqueta: no se aplica
+celda          = ""   # no hay estilo en la maqueta: no se aplica
+celda_pie      = ""   # no hay estilo en la maqueta: no se aplica
+ancho          = 230      # mm: el ancho de la caja de texto (280 − 25 − 25)
+
+[figuras]
+estilo_objeto = ""   # no hay estilo de objeto: no se aplica
+ancho         = 111       # mm: el ancho de una columna
+filete        = 0.5       # pt: filete blanco entre las imágenes de una figura compuesta
+# Fotos y tablas en la mesa de trabajo, junto a la página donde se citan: la revista es de diseño
+# libre (módulos, recuadros) y las fotos se colocan a mano.
+colocar       = "mesa"
+# Las fotos de la carpeta del Word que no tienen pie también van a la mesa (junto a la firma de
+# su colaboración si su nombre lleva su apellido).
+fotos_de_la_carpeta = true
+ancho_pagina  = 230       # mm: las dos columnas (compuestas en fila, muy apaisadas, tablas anchas)
+separacion    = 9.5       # mm entre la pieza y el texto
+alto_minimo_imagen = 40   # mm: a una columna, una figura más baja va a todo el ancho
+alto_minimo_texto  = 25   # mm: lo que queda de una columna acortada, como poco
+columnas_tabla_estrecha = 3   # tablas de hasta 3 columnas, a una columna
+
+[resaltar]
+# Al importar se resaltan estas palabras con la condición indicada, para ver dónde se cita cada
+# figura, tabla, algoritmo… al colocarlos. Palabra entera y sin distinguir mayúsculas.
+# Para repetirlo en los documentos abiertos tras cambiar la lista: python3 resaltar.py
+condicion = "Risk word"           # la maqueta ya la trae; si no, se crea con este color
+color     = "GREEN"               # UIColors de InDesign
+palabras  = [
+    "Tabla",
+    "Figura",
+    "Fig.",
+    "Figs.",
+    "Vídeo",
+    "Video",
+    "Tablas",
+    "Figuras",
+    "Figure",
+    "Table",
+    "Algoritmo",
+    "Cuadro",
+    "Grafico",
+    "Gráfico",
+    "Graficos",
+    "gráficos",
+    "Tables",
+    "Cuadros",
+    "Imagen",
+    "Imágenes"
+]
+
+[dudas]
+notas = false     # además del texto condicional, una nota de InDesign con el motivo
+
+[citas]
+rango_minimo = 3      # 3,4,5 → 3-5 ; 3,4 → 3,4
+guion        = "–"    # raya corta (norma para todas las publicaciones)
+
+[reglas]
+# Autores: solo nombre y apellidos; las filiaciones (llamadas voladas, centro de trabajo,
+# párrafos de filiación de debajo) se quitan. Es la norma para todas las publicaciones.
+quitar_filiaciones = true
+# Negritas cortas que en Word llevan viñeta: "auto" decide por capítulo (ladillo si
+# detrás suele ir texto corrido, viñeta en negrita si detrás suelen ir viñetas);
+# "ladillo" o "vineta" lo fuerzan para toda la publicación.
+negritas_con_vineta = "auto"
+# In memoriam: el Word llega sin formato; se estructura por su texto (banda «IN MEMORIAM: DR. …»,
+# título, texto con capitular y firma de cada colaboración, ladillos, notas en mayúsculas y pies
+# de foto sugeridos). Solo actúa si el Word empieza por «IN MEMORIAM».
+in_memoriam = true

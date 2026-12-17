@@ -340,7 +340,7 @@ class Generador:
                 attrs += ' SpaceAfter="%s"' % tras_bib       # en puntos
             if e.papel in NIVEL_LADILLO:
                 trozos = sangrar_tras_numero(trozos)
-            quitar = e.papel in SIN_NEGRITA
+            quitar = e.papel in SIN_NEGRITA and not e.datos.get('cargo')   # el cargo de una firma, en cursiva
             partes.append(self.parrafo_xml(estilo, trozos, e.dudas, attrs, ultimo=k == len(visibles) - 1,
                                            quitar_negrita=quitar, numerada=e.papel == 'lista_num'))
             anterior = e

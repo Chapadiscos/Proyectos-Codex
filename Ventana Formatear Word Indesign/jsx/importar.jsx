@@ -255,6 +255,26 @@ function importar(m) {
             }
         }
 
+        // ---- banda de la maestra (In memoriam de Información Oftalmológica) -----
+        // Marcos «banda» de la maestra: las columnas de la maqueta empiezan debajo si hay banda
+        // (al final, en cada página, la banda con su texto); sin banda se quitan.
+        var bandas = [];
+        for (var i = 0; i < d.masterSpreads.length; i++) {
+            var its = d.masterSpreads[i].pageItems.everyItem().getElements();
+            for (var j = 0; j < its.length; j++) if (its[j].label == "banda") bandas.push(its[j]);
+        }
+        if (bandas.length && m.banda) {
+            var bajo = 0;
+            for (var i = 0; i < bandas.length; i++) bajo = Math.max(bajo, bandas[i].geometricBounds[2]);
+            for (var pg = 0; pg < d.pages.length; pg++) {
+                var tf = d.pages[pg].textFrames.everyItem().getElements();
+                for (var j = 0; j < tf.length; j++) {
+                    var g = tf[j].geometricBounds;
+                    if (!tf[j].label && g[0] < bajo + 8) tf[j].geometricBounds = [bajo + 8, g[1], g[2], g[3]];
+                }
+            }
+        } else if (m.banda) res.push("Aviso: la maqueta no tiene marcos «banda» en la maestra: la banda «" + m.banda + "» no se ha colocado");
+
         // ---- texto -------------------------------------------------------------
         var plantilla = [];          // columnas de la página de interior, relativas a la página
         var estilosCol = [];         // y su estilo de objeto («Justificar vertical» en Acta)
@@ -822,6 +842,20 @@ function importar(m) {
         }
         if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
         res.push("Figuras: " + m.figuras.length + " · Tablas: " + m.tablas.length + " · Imágenes sin pie: " + m.sueltas.length);
+
+        // Banda en cada página (sobrescrita de la maestra), con el texto del Word; sin banda, fuera.
+        if (bandas.length) {
+            for (var pg = 0; pg < d.pages.length; pg++) {
+                var pag = d.pages[pg];
+                for (var i = 0; i < bandas.length; i++) {
+                    if (bandas[i].parentPage == null || !pag.appliedMaster || pag.appliedMaster.name != bandas[i].parent.name) continue;
+                    if (bandas[i].parentPage.side != pag.side && pag.side != PageSideOptions.SINGLE_SIDED) continue;
+                    var ov = bandas[i].override(pag);
+                    if (m.banda) ov.contents = m.banda; else ov.remove();
+                }
+            }
+            if (m.banda) res.push("Banda: «" + m.banda + "» arriba de cada página");
+        }
 
         // El ICML no admite espacios en los nombres de condición: «Duda-estilo» → «Duda estilo».
         for (var i = 0; i < d.conditions.length; i++) {

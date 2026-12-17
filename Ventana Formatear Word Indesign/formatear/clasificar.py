@@ -133,7 +133,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                capitulo_a_titulo=False, ladillos_sin_numero=False, casos_por_columnas=False,
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
-               enlaces_con_url=False, partes_en_pagina=False, sustituciones=None):
+               enlaces_con_url=False, partes_en_pagina=False, sustituciones=None,
+               in_memoriam=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -169,7 +170,10 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     portadilla, la discusión de los recuadros del Word (tablas de una celda) como texto, con
     las preguntas y los nombres de los panelistas de ladillo, y las figuras numeradas.
     enlaces_con_url: un párrafo con hipervínculo («Enlace a vídeo cover test») va seguido de
-    la dirección, en su párrafo (en papel no se puede pinchar: así en 2026 N.1)."""
+    la dirección, en su párrafo (en papel no se puede pinchar: así en 2026 N.1).
+    in_memoriam: un Word que empieza por «IN MEMORIAM: DR. …» (Información Oftalmológica) se
+    estructura por su texto, porque llega sin formato: banda, colaboraciones con su título y su
+    firma, ladillos, notas para la maquetación y pies de foto sugeridos (_in_memoriam)."""
     elementos = []
     zona = 'texto'          # 'texto' | 'ideas' | 'bibliografia' | 'material'
     bloques = _expandir_figuras(doc.bloques)
@@ -286,6 +290,9 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     if quitar_filiaciones:
         _quitar_filiaciones(elementos)
     _titulo_capitulo(elementos)
+    if in_memoriam:
+        _in_memoriam(elementos, {b.indice for b in doc.bloques if isinstance(b, Parrafo)
+                                 and re.match(r'(?i)\s*(heading|t[ií]tulo)\s*[1-9]', b.estilo_word or '')})
     if casos_por_columnas:
         _casos_por_columnas(elementos)
     if casos_por_figuras:
@@ -387,6 +394,145 @@ def _notas_de_maquetacion(elementos):
             e.papel = 'texto'
             e.datos['nota_maqueta'] = True
             e.dudas.append('nota del autor para la maquetación: ¿qué hay que poner aquí?')
+
+
+RE_IN_MEMORIAM = re.compile(r'(?i)^\s*in\s+memori[ae][mn]\b')
+RE_ARCHIVO_FOTO = re.compile(r'(?i)^\s*foto\b[^:]*:\s*(\S.*?\.(?:jpe?g|png|tiff?|psd|pdf))\s*$')
+
+
+def _in_memoriam(elementos, encabezados=()):
+    """In memoriam de Información Oftalmológica (2026-12-17). El Word llega sin formato (todo en
+    «Normal»), así que se estructura por el texto y la posición, como se maqueta en la revista:
+    - «IN MEMORIAM: DR. …» del principio es la banda (título); las que repite el Word al empezar
+      otra colaboración («In Memoriam: Dr. …», «In Memoriam») se quitan, con aviso: en la
+      maqueta la banda va arriba de cada página.
+    - Cada colaboración: título (línea corta sin punto, detrás de la banda o de la firma
+      anterior), texto (el primer párrafo con capitular) y firma (las líneas cortas del final:
+      nombre y cargo). Una línea corta suelta entre párrafos (o con estilo de título en Word)
+      es un ladillo.
+    - Líneas en mayúsculas («HAY 5 FOTOS», «FALTAN PIES DE FOTO…»): notas para la maquetación,
+      con duda.
+    - «PIES DE FOTO SUGERIDOS…» al final: cada «Foto N (…): archivo.jpg» + «Pie de foto
+      sugerido:» + pie pasa a pie de foto de ese archivo (con duda); el resto del bloque se quita."""
+    textos = [e for e in elementos if e.texto.strip()]
+    if not any(RE_IN_MEMORIAM.match(e.texto) for e in textos[:3]):
+        return
+    LINEA = ('texto', 'ladillo1', 'ladillo2', 'ladillo3', 'titulo', 'autores')
+
+    def nota(e):
+        t = e.texto.strip()
+        return mayusculas(t) > 0.8 and len(re.findall(r'[^\W\d_]{2,}', t)) >= 2 and not RE_IN_MEMORIAM.match(t)
+
+    def corta(e):
+        t = e.texto.strip()
+        return e.papel in LINEA and 0 < len(t) <= 120 and not re.search(r'[.:;,]$', t) and not nota(e)
+
+    # Pies de foto sugeridos, al final
+    k_pies = next((k for k, e in enumerate(elementos) if nota(e) and re.search(r'(?i)\bpies?\s+de\s+fotos?\b', e.texto)), None)
+    if k_pies is not None:
+        cabecera, archivo, rotulo, nuevos, quitados = elementos[k_pies].texto.strip(), None, '', [], 0
+        for e in elementos[k_pies + 1:]:
+            t = e.texto.strip()
+            m = RE_ARCHIVO_FOTO.match(t)
+            if m:
+                archivo, rotulo = m.group(1), t[:m.start(1)].rstrip(' :')
+                quitados += 1
+            elif not t or re.fullmatch(r'[=_\-–—*·.\s]+', t) or re.fullmatch(r'(?i)pies?\s+de\s+fotos?(\s+sugeridos?)?\s*:?', t):
+                quitados += 1
+            elif nota(e) or archivo is None:
+                nuevos.append(e)            # notas sueltas («FALTAN PIES…»): siguen como notas
+            else:
+                e.papel = 'pie_figura'
+                e.datos['sin_numero'] = True
+                e.datos['archivo'] = archivo
+                e.dudas.append('pie sugerido en el Word («%s», %s: %s): colócalo con su foto' % (cabecera, rotulo, archivo))
+                nuevos.append(e)
+                archivo = None
+        n = sum(1 for e in nuevos if e.papel == 'pie_figura')
+        elementos[k_pies:] = nuevos
+        if nuevos or quitados:
+            (nuevos or textos)[0].datos.setdefault('avisos', []).append(
+                'In memoriam: «%s» del final del Word: %d pies de foto con su archivo; quitados el rótulo y %d líneas de '
+                'indicaciones («Foto 1 (…): archivo», «Pie de foto sugerido:», «====»)' % (cabecera, n, quitados))
+    # Notas para la maquetación
+    for e in elementos:
+        if e.papel in LINEA and nota(e):
+            e.papel = 'texto'
+            e.datos['nota_maqueta'] = True
+            e.dudas.append('nota para la maquetación: ¿qué hay que hacer?')
+    # Banda: la primera; las repetidas se quitan (cortan una colaboración de la siguiente)
+    bandas = [k for k, e in enumerate(elementos) if e.papel in LINEA and RE_IN_MEMORIAM.match(e.texto)
+              and len(e.texto.strip()) <= 120]
+    if not bandas:
+        return
+    banda = elementos[bandas[0]]
+    banda.papel = 'titulo'
+    banda.datos['mantener_caja'] = True         # va en mayúsculas, como en la revista
+    banda.datos['banda'] = True                 # el importador la lleva a los marcos «banda» de la maqueta
+    if banda.texto != banda.texto.upper():
+        banda.trozos = [replace(t, texto=t.texto.upper()) for t in banda.trozos]
+        banda.notas.append('In memoriam: banda en mayúsculas, como en la revista')
+    banda.notas.append('In memoriam: banda «IN MEMORIAM: …» (en la maqueta, blanco sobre gris arriba de cada página)')
+    cortes = set()
+    for k in reversed(bandas[1:]):
+        e = elementos[k]
+        banda.datos.setdefault('avisos', []).append(
+            'In memoriam: quitada la banda repetida «%s» (párrafo %d del Word): en la maqueta va arriba de cada página'
+            % (e.texto.strip(), e.origen))
+        del elementos[k]
+        cortes = {c - 1 if c > k else c for c in cortes} | {k}
+    # Tramos entre la banda, las bandas quitadas y el final (o los pies): títulos, ladillos y firmas
+    limites = [bandas[0] + 1] + sorted(cortes) + [len(elementos)]
+    for ini, fin in zip(limites, limites[1:]):
+        tramo = [e for e in elementos[ini:fin] if e.papel not in FUERA_DEL_TEXTO_CLASIF and not e.datos.get('nota_maqueta')
+                 and e.texto.strip()]
+        k = 0
+        while k < len(tramo):
+            if not corta(tramo[k]):
+                k += 1
+                continue
+            j = k
+            while j < len(tramo) and corta(tramo[j]):
+                j += 1
+            serie = tramo[k:j]
+            al_principio, al_final = k == 0, j == len(tramo)
+            if al_final and not al_principio:
+                _firma_con_cargo(serie)
+            elif al_principio:
+                for e in serie:
+                    e.papel = 'ladillo1'
+                    e.notas.append('In memoriam: título de la colaboración')
+            elif len(serie) == 1 or all(e.origen in encabezados for e in serie):
+                for e in serie:
+                    e.papel = 'ladillo2'
+                    e.notas.append('In memoriam: ladillo')
+            else:
+                _firma_con_cargo(serie[:-1])
+                serie[-1].papel = 'ladillo1'
+                serie[-1].notas.append('In memoriam: título de la colaboración siguiente')
+            k = j
+    # Primer párrafo de cada colaboración: con capitular
+    previo = None
+    for e in elementos:
+        if e.papel == 'texto' and previo == 'ladillo1' and not e.datos.get('nota_maqueta'):
+            e.papel = 'primer_texto'
+        if e.texto.strip() and e.papel not in FUERA_DEL_TEXTO_CLASIF:
+            previo = e.papel
+
+
+def _firma_con_cargo(lineas):
+    """Firma de una colaboración (In memoriam): el nombre y, debajo, el cargo en cursiva, como el
+    elemento «autor y cargo» de la Biblioteca de Información Oftalmológica."""
+    for n, e in enumerate(lineas):
+        e.papel = 'autores'
+        e.notas.append('In memoriam: firma (final de la colaboración)')
+        if n:
+            e.trozos = [replace(t, b=False, i=True) for t in e.trozos]
+            e.datos['cargo'] = True
+            e.notas.append('In memoriam: cargo de la firma, en cursiva')
+
+
+FUERA_DEL_TEXTO_CLASIF = ('pie_figura', 'imagen', 'rotulo_material', 'etiqueta_imagen', 'titulo_tabla', 'tabla', 'pie_tabla')
 
 
 def _capitulo_a_titulo(elementos):
@@ -2729,7 +2875,7 @@ def _caja_ladillos(elementos):
         if e.papel == 'capitulo' and mayusculas(e.datos['titulo']) > 0.8:
             e.datos['titulo'] = frase(e.datos['titulo'], True)
         if e.papel not in ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'titulo', 'titulo_ing') \
-                or mayusculas(e.texto) <= 0.6:
+                or mayusculas(e.texto) <= 0.6 or e.datos.get('mantener_caja'):
             continue
         nuevos, primero = [], True
         for t in e.trozos:
