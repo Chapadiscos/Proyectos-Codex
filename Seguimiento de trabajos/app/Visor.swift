@@ -121,12 +121,26 @@ private func nombreAdjunto(_ cab: [String: String]) -> String? {
         let s = f.components(separatedBy: "''").last ?? f
         return s.removingPercentEncoding ?? s
     }
-    // RFC 2231 troceado: filename*0*, filename*1*…
-    let trozos = disp.keys.filter { $0.hasPrefix("filename*") }.sorted()
-    if !trozos.isEmpty {
-        let s = trozos.map { disp[$0]! }.joined()
-        let t = s.components(separatedBy: "''").last ?? s
-        return t.removingPercentEncoding ?? t
+    // RFC 2231 troceado: filename*0*, filename*1*… (o name*0…), ordenado por número (*10 va tras *2).
+    // Los trozos con «*» final van en %XX; Outlook mete además «=?UTF-8?Q?…?=» dentro de los trozos sin «*».
+    for (ps, base) in [(disp, "filename*"), (tipo, "name*")] {
+        let trozos = ps.keys.compactMap { k -> (Int, String)? in
+            guard k.hasPrefix(base) else { return nil }
+            let resto = k.dropFirst(base.count)
+            guard let n = Int(resto.hasSuffix("*") ? resto.dropLast() : resto) else { return nil }
+            return (n, k)
+        }.sorted { $0.0 < $1.0 }
+        guard !trozos.isEmpty else { continue }
+        var s = ""
+        for (i, (_, k)) in trozos.enumerated() {
+            var v = ps[k]!
+            if k.hasSuffix("*") {
+                if i == 0, let r = v.range(of: "''") { v = String(v[r.upperBound...]) }
+                v = v.removingPercentEncoding ?? v
+            }
+            s += v
+        }
+        return decodificarCabecera(s)
     }
     return (disp["filename"] ?? tipo["name"]).map(decodificarCabecera)
 }

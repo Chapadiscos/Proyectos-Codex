@@ -10,6 +10,7 @@
       "id": "atlas-ipl-publi",
       "numero": 1,
       "titulo": "Atlas IPL publi",
+      "paginas": "5",
       "publicidad": true,
       "fase": "publi_colocada",
       "fase_confirmada": true,
@@ -30,7 +31,8 @@
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Colocado." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." },
-        { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" }
+        { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" },
+        { "fecha": "2026-12-17", "texto": "Página 5: es la «PUBLI 2 L'ACUITE» del planillo (el .indd ya está como «PAGINA 05 Atlas_IPL_publi.indd»)." }
       ]
     },
     {
@@ -95,7 +97,7 @@
       "fase_confirmada": true,
       "version_enviada": "V1",
       "carpetas": {
-        "originales": ["textos/articulo historia"],
+        "originales": ["textos/23 articulo historia"],
         "correcciones": ["correcciones/PAGINA * Historia*.pdf"],
         "indd": "PAGINA * Historia.indd",
         "pdfs": ["PAGINA * Historia*.pdf"],
@@ -110,7 +112,8 @@
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: Enviado al autor." },
         { "fecha": "2026-12-14", "texto": "En correcciones/ hay un PDF anotado del 23-11 12:16 y el PDF de la raíz es del 23-11 12:18: ¿se enviaron ya las correcciones (fase «Correcciones enviadas»)? No hay correos de la Historia en Mail." },
         { "fecha": "2026-12-17", "texto": "Fase: Enviado al autor → Correcciones aplicadas" },
-        { "fecha": "2026-12-17", "texto": "Página 23 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+        { "fecha": "2026-12-17", "texto": "Página 23 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/23 articulo historia»: carpeta renombrada con la página." }
       ]
     },
     {
@@ -173,54 +176,6 @@
       "numero": 7,
       "titulo": "Portada (SOM + In memoriam Vila + Feliz 2027 + Sumario)",
       "paginas": "1",
-      "fase": "en_maquetacion",
-      "fase_confirmada": true,
-      "carpetas": {
-        "originales": [],
-        "correcciones": [],
-        "pdfs": [],
-        "excluir_pdfs": []
-      },
-      "correo": {
-        "asuntos": [],
-        "hilos": []
-      },
-      "avisos": [],
-      "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
-      ]
-    },
-    {
-      "id": "som",
-      "numero": 8,
-      "titulo": "SOM",
-      "paginas": "3-4, 6-7",
-      "fase": "galerada",
-      "fase_confirmada": true,
-      "carpetas": {
-        "originales": [],
-        "correcciones": [],
-        "pdfs": [],
-        "excluir_pdfs": []
-      },
-      "correo": {
-        "asuntos": [],
-        "hilos": []
-      },
-      "avisos": [],
-      "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Galerada (automático: galerada hecha en Crear publicación)" }
-      ]
-    },
-    {
-      "id": "l-acuite-publi",
-      "numero": 9,
-      "titulo": "L'Acuité publi",
-      "paginas": "5",
-      "publicidad": true,
       "fase": "sin_original",
       "fase_confirmada": false,
       "carpetas": {
@@ -236,7 +191,29 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Publi 2 en el planillo." }
+        { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." }
+      ]
+    },
+    {
+      "id": "som",
+      "numero": 8,
+      "titulo": "SOM",
+      "paginas": "3-4, 6-7",
+      "fase": "sin_original",
+      "fase_confirmada": false,
+      "carpetas": {
+        "originales": [],
+        "correcciones": [],
+        "pdfs": [],
+        "excluir_pdfs": []
+      },
+      "correo": {
+        "asuntos": [],
+        "hilos": []
+      },
+      "avisos": [],
+      "notas": [
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
       ]
     },
     {
@@ -244,10 +221,10 @@
       "numero": 10,
       "titulo": "Canarias Oftalmológica",
       "paginas": "8-10",
-      "fase": "en_maquetacion",
-      "fase_confirmada": true,
+      "fase": "word_recibido",
+      "fase_confirmada": false,
       "carpetas": {
-        "originales": ["textos/Artículo IO Fotos Can  Oftalmol  2026_12_09.docx"],
+        "originales": ["textos/08-10 Canarias Oftalmologia"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
@@ -260,7 +237,7 @@
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:48 (Juan Manuel, «CANARIAS OFTALMOLOGICA PAGS. 8 A 10»), guardado en textos/." },
-        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." }
       ]
     },
     {
@@ -290,8 +267,8 @@
       "numero": 12,
       "titulo": "SESOC",
       "paginas": "12",
-      "fase": "en_maquetacion",
-      "fase_confirmada": true,
+      "fase": "sin_original",
+      "fase_confirmada": false,
       "carpetas": {
         "originales": [],
         "correcciones": [],
@@ -304,8 +281,7 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
       ]
     },
     {
@@ -313,10 +289,10 @@
       "numero": 13,
       "titulo": "In memoriam Dr. Vila",
       "paginas": "14-16",
-      "fase": "en_maquetacion",
-      "fase_confirmada": true,
+      "fase": "word_recibido",
+      "fase_confirmada": false,
       "carpetas": {
-        "originales": ["textos/IN MEMORIAM EMILIO VILA MASCARELL.docx"],
+        "originales": ["textos/16 In memoriam Emilio Vila"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
@@ -329,7 +305,7 @@
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, «IN MEMORIAM DR. VILA Y RAMÓN CASTELLO pags 14 a 16 y 19»), guardado en textos/." },
-        { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/16 In memoriam Emilio Vila»: Word y 7 fotos rescatados del correo." }
       ]
     },
     {
@@ -359,10 +335,10 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "galerada",
-      "fase_confirmada": true,
+      "fase": "sin_original",
+      "fase_confirmada": false,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/18 Jornada Euro"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
@@ -374,7 +350,7 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Galerada (automático: galerada hecha en Crear publicación)" }
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." }
       ]
     },
     {
@@ -385,7 +361,7 @@
       "fase": "word_recibido",
       "fase_confirmada": false,
       "carpetas": {
-        "originales": ["textos/IN_MEMORIAM_Jose_Ramon_Castello.docx"],
+        "originales": ["textos/19 In memoriam Jose Castello"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
@@ -397,7 +373,8 @@
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
-        { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." }
+        { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." },
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/19 In memoriam Jose Castello»: Word y 5 fotos rescatados del correo." }
       ]
     },
     {
@@ -408,7 +385,7 @@
       "fase": "sin_original",
       "fase_confirmada": false,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/20 Concurso Fdez-Vega"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
@@ -419,7 +396,8 @@
       },
       "avisos": [],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-17", "texto": "Originales en «textos/20 Concurso Fdez-Vega»: imagen «Resolución Concurso Fotografía IOFV.png», sin texto." }
       ]
     },
     {
