@@ -325,6 +325,16 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             k += paso
         return ''
 
+    def misma_en_carpeta(ruta):
+        """El archivo suelto de la carpeta idéntico (byte a byte) a una imagen sacada del Word."""
+        import hashlib
+        def md5(r):
+            with open(r, 'rb') as fh:
+                return hashlib.md5(fh.read()).hexdigest()
+        h = md5(ruta)
+        return next((x for x in libres if os.path.getsize(os.path.join(carpeta, x)) == os.path.getsize(ruta)
+                     and md5(os.path.join(carpeta, x)) == h), None)
+
     def foto_numerada(n, rotulo):
         """Pie «Fotografía 3. …» (Información Oftalmológica): la foto de la carpeta con ese número
         en el nombre («Fotografía 3.jpg»); si hay varias, la que lleva la palabra del pie."""
@@ -337,12 +347,20 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             cand = [a for a in cand if r in plano(a)] or cand
         if not cand:
             return [], []
-        a = sorted(cand)[0]
-        libres.remove(a)
-        aviso = 'Foto elegida por el número del pie (%s): compruébala' % a
-        if len(cand) > 1:
-            aviso += '; había otras con el mismo número (%s)' % ', '.join(x for x in sorted(cand) if x != a)
-        return [os.path.join(carpeta, a)], [aviso]
+        # Foto compuesta: «Foto 6a», «Foto 6b»… (mismo nombre salvo la letra final) → todas, en orden
+        bases = {re.sub(r'(?i)(?<=\d)\s*[a-h]$', '', os.path.splitext(x)[0]).strip().lower() for x in cand}
+        if len(cand) > 1 and len(bases) == 1:
+            elegidas = sorted(cand)
+        else:
+            elegidas = [sorted(cand)[0]]
+        for a in elegidas:
+            libres.remove(a)
+        aviso = 'Foto elegida por el número del pie (%s): compruébala' % ', '.join(elegidas)
+        if len(elegidas) > 1:
+            aviso = 'Foto compuesta elegida por el número del pie (%s): compruébala' % ', '.join(elegidas)
+        elif len(cand) > 1:
+            aviso += '; había otras con el mismo número (%s)' % ', '.join(x for x in sorted(cand) if x != elegidas[0])
+        return [os.path.join(carpeta, a) for a in elegidas], [aviso]
 
     def por_nombre(textos):
         archivos, empate = figuras.por_nombre(libres, textos)
@@ -431,7 +449,14 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             vecinas = [x for x in elementos[max(f['k'] - 1, 0):f['k'] + 2] if x.papel == 'imagen']
             if vecinas:
                 archivos = extraer(vecinas[0], 'figura_%s' % (ids[0] if ids else 'p%d' % e.origen))
-            if archivos:
+            iguales = [misma_en_carpeta(a) for a in archivos]
+            if archivos and all(iguales):
+                # La misma imagen está suelta en la carpeta (fotos sacadas de un PowerPoint): esa
+                for x in iguales:
+                    libres.remove(x)
+                archivos = [os.path.join(carpeta, x) for x in iguales]
+                avisos.append('Imagen del Word = %s de la carpeta: se usa el archivo' % ', '.join(iguales))
+            elif archivos:
                 avisos.append('Sin archivo suelto: imagen sacada del Word (puede tener poca resolución)')
             else:
                 avisos.append('No se ha encontrado ninguna imagen para esta figura')

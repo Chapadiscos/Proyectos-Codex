@@ -529,7 +529,7 @@ RE_INDICACION = re.compile(r'(?i)\b(hay|lleva[ns]?|va[ns]?|ir|deber[ií]a|fotos?
                            r'sumarios?|cartel|logos?|p[aá]gina|recuadros?|cuadros?|cintillo|noticias?|te\s+he|entiendo|'
                            r'archivo|maquet\w*|staff)\b')
 RE_PIES_RO = re.compile(r'(?i)^\s*pi[eé]s?\s+de\s+(foto|fotograf[ií]a|imagen)\w*\s*:?\s*$')
-RE_PIE_NUM = re.compile(r'(?i)^\s*(?:(foto(?:graf[ií]a)?|fig(?:ura)?|imagen)\.?\s*)?(\d{1,2})\s*(?:\.-|[.:)\-–—])\s*(\S.*)$')
+RE_PIE_NUM = re.compile(r'(?i)^\s*(?:(foto(?:graf[ií]a)?|fig(?:ura)?|imagen)\.?\s*[-–]?\s*)?(\d{1,2})\s*(?:\.-|[.:)\-–—])\s*(\S.*)$')
 RE_HUECO_FOTO = re.compile(r'(?i)^\s*(foto(?:graf[ií]a)?|fig(?:ura)?)\.?\s*[-–]?\s*\d{1,2}\s*$')
 RE_SUMARIO = re.compile(r'(?i)^\s*sumarios?\s*:?\s*$')
 _MINUSCULAS_NOMBRE = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'e', 'van', 'von', 'da', 'do', 'dos'}
@@ -640,9 +640,27 @@ def _noticias(elementos):
         aviso('«%s»: los párrafos de detrás son pies de foto' % rotulo)
     # Pies sueltos en el texto («Foto 3: Carlos Bermúdez durante…»)
     for e in elementos:
-        m = e.papel in LINEA + LISTA_PIES and RE_PIE_NUM.match(txt(e))
+        ya_pie = e.papel == 'pie_figura' and not e.datos.get('numero_foto')     # «Fig-9: …» ya visto como pie
+        m = (e.papel in LINEA + LISTA_PIES or ya_pie) and RE_PIE_NUM.match(txt(e))
         if m and m.group(1) and not e.datos.get('nota_maqueta'):
+            e.datos.pop('figuras', None)
             pie(e, m.group(1), m.group(2), m.group(3))
+    # «Fig-10: Fig-9:» (rótulos repetidos del Word): fuera lo que queda del pie si es solo otro rótulo
+    for e in elementos:
+        if e.papel == 'pie_figura' and e.datos.get('numero_foto') and \
+                re.fullmatch(r'(?i)\s*(foto(graf[ií]a)?|fig(ura)?)\.?\s*[-–]?\s*\d{1,2}\s*[:.]?\s*', e.texto):
+            e.trozos = []
+            e.notas.append('Noticias: rótulo repetido del Word quitado del pie')
+    # «Foto de la izquierda: …», «Foto de la derecha: …» detrás de un pie: siguen ese pie
+    previo = None
+    for e in elementos:
+        if e.papel in LINEA and previo is not None and \
+                re.match(r'(?i)\s*fotos?\s+de\s+(la\s+|arriba|abajo)', txt(e)):
+            e.papel = 'pie_figura'
+            e.notas.append('Noticias: sigue el pie de la foto %s' % previo.datos.get('numero_foto'))
+            continue
+        if txt(e) or e.papel == 'pie_figura':
+            previo = e if e.papel == 'pie_figura' and e.datos.get('numero_foto') else None
     # Sumario
     for k in range(len(elementos) - 1, -1, -1):
         e = elementos[k]
