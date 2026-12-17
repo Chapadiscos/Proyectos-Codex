@@ -597,6 +597,12 @@ final class Taller: ObservableObject {
         return DatosPublicacion(maqueta: maqueta, maquetado: primerGrupo("^maquetado\\s*=\\s*\"([^\"]*)\"", t).map(quitarEscapes) ?? "")
     }
 
+    /// Revista con un .indd por página ([paginas] por_paginas = true: Información Oftalmológica):
+    /// «Guardar en el libro…» la guarda como «PAGINA NN[-MM] Tema.indd» en la carpeta del número
+    var porPaginas: Bool {
+        !publicacion.isEmpty && leer(URL(fileURLWithPath: publicacion)).range(of: "(?m)^por_paginas\\s*=\\s*true", options: .regularExpression) != nil
+    }
+
     /// Revista con foliación por números ([numero] en su .toml: Acta Estrabológica)
     var tieneNumero: Bool {
         !publicacion.isEmpty && leer(URL(fileURLWithPath: publicacion)).range(of: "(?m)^\\[numero\\]", options: .regularExpression) != nil
@@ -1357,6 +1363,7 @@ final class Taller: ObservableObject {
     /// Propone guardar el documento en su sitio del libro. Automático = tras terminar el cierre:
     /// entonces calla si no hay libro o si ya está en su sitio.
     func proponerGuardar(_ doc: String, automatico: Bool) {
+        if porPaginas { proponerPagina(doc, automatico: automatico); return }
         if tieneNumero {
             if !automatico { aviso = Aviso(titulo: "Esta publicación va por números", texto: "Sus secciones se llevan al número con «Llevar al número…».") }
             return
@@ -1407,9 +1414,125 @@ final class Taller: ObservableObject {
         }
     }
 
+    // MARK: Revista por páginas
+
+    /// Carpeta del número («06-NOVIEMBRE-DICIEMBRE 2026»): la primera, de la del Word hacia arriba,
+    /// con nombre «NN-… AAAA»; con su número y año
+    nonisolated static func carpetaDelNumero(_ carpetaWord: URL) -> (url: URL, numero: Int, año: String)? {
+        var c = carpetaWord
+        for _ in 0..<5 {
+            let n = c.lastPathComponent
+            if let num = primerGrupo("^(\\d+)\\s*-", n).flatMap({ Int($0) }), let año = primerGrupo("(\\d{4})\\s*$", n) {
+                return (c, num, año)
+            }
+            let arriba = c.deletingLastPathComponent()
+            if arriba.path == c.path || arriba.path == "/Volumes" { break }
+            c = arriba
+        }
+        return nil
+    }
+
+    /// Folios de un nombre «PAGINA 14-16 …» → (14, 16)
+    nonisolated static func foliosDe(_ nombre: String) -> (Int, Int)? {
+        guard let a = primerGrupo("(?i)^PAGINA\\s+(\\d+)", nombre).flatMap({ Int($0) }) else { return nil }
+        return (a, primerGrupo("(?i)^PAGINA\\s+\\d+\\s*-\\s*(\\d+)", nombre).flatMap { Int($0) } ?? a)
+    }
+
+    nonisolated static func nombrePagina(_ primera: Int, _ paginas: Int, _ tema: String) -> String {
+        let a = String(format: "%02d", primera)
+        let rango = paginas > 1 ? "\(a)-\(String(format: "%02d", primera + paginas - 1))" : a
+        return "PAGINA \(rango)\(tema.isEmpty ? "" : " " + tema).indd"
+    }
+
+    /// Propone guardar la galerada como «PAGINA NN[-MM] Tema.indd» en la carpeta del número y
+    /// añadirla a su libro. La primera página y el tema salen de la carpeta del Word
+    /// («16 In memoriam Emilio Vila»); se pueden corregir antes de guardar (el planillo manda).
+    func proponerPagina(_ doc: String, automatico: Bool) {
+        guard let ruta = documentos.first(where: { $0.nombre == doc })?.ruta, !ruta.isEmpty else {
+            if !automatico { aviso = Aviso(titulo: "Documento sin guardar", texto: "«\(doc)» no está guardado en ningún sitio todavía.") }
+            return
+        }
+        var words = importaciones[doc]?.words ?? []
+        if words.isEmpty,
+           let datos = try? Data(contentsOf: URL(fileURLWithPath: ruta).deletingLastPathComponent().appendingPathComponent("manifiesto.json")),
+           let m = try? JSONSerialization.jsonObject(with: datos) as? [String: Any], let w = m["words"] as? [String] { words = w }
+        guard let word = words.first, let num = Taller.carpetaDelNumero(URL(fileURLWithPath: word).deletingLastPathComponent()) else {
+            if !automatico { aviso = Aviso(titulo: "No sé de qué número es", texto: "El Word de «\(doc)» no está dentro de la carpeta de un número («06-NOVIEMBRE-DICIEMBRE 2026»).") }
+            return
+        }
+        if URL(fileURLWithPath: ruta).deletingLastPathComponent().path == num.url.path && Taller.foliosDe(doc) != nil {
+            if !automatico { aviso = Aviso(titulo: "Ya está en su sitio", texto: "«\(doc)» ya está en la carpeta del número.") }
+            return
+        }
+        let carpetaWord = URL(fileURLWithPath: word).deletingLastPathComponent().lastPathComponent
+        let primera = Taller.numeroEn(carpetaWord, alPrincipio: true) ?? 1
+        let tema = carpetaWord.replacingOccurrences(of: "^\\s*\\d+(\\s*-\\s*\\d+)?\\s*", with: "", options: .regularExpression)
+        let plantilla = primerGrupo("(?m)^libro\\s*=\\s*\"([^\"]*)\"", leer(URL(fileURLWithPath: publicacion))) ?? "Revista n.{numero} {año}.indb"
+        let existente = ((try? FileManager.default.contentsOfDirectory(atPath: num.url.path)) ?? []).first { $0.lowercased().hasSuffix(".indb") }
+        let libro = num.url.appendingPathComponent(existente ?? plantilla
+            .replacingOccurrences(of: "{numero}", with: String(num.numero)).replacingOccurrences(of: "{año}", with: num.año))
+        let jsx = proyecto.appendingPathComponent("jsx/guardar_en_revista.jsx").path
+        Task {
+            let r = await osascript("""
+            with timeout of 60 seconds
+            tell application id "com.adobe.InDesign" to do script (POSIX file \(cadenaAS(jsx))) language javascript with arguments {"paginas", \(cadenaAS(doc))}
+            end timeout
+            """, espera: 60)
+            let campos = r.texto.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "\t")
+            guard r.ok, campos.count >= 2, campos[0] == "ok", let paginas = Int(campos[1]) else {
+                aviso = Aviso(titulo: "InDesign no responde", texto: r.texto)
+                return
+            }
+            // Ventana para confirmar (o corregir) la primera página y el tema
+            let alerta = NSAlert()
+            alerta.messageText = "¿Guardar «\(doc)» en el número \(num.numero) (\(num.año))?"
+            let campoPagina = NSTextField(string: String(primera)), campoTema = NSTextField(string: tema)
+            let resultado = NSTextField(labelWithString: "")
+            resultado.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+            let enCarpeta = (try? FileManager.default.contentsOfDirectory(atPath: num.url.path)) ?? []
+            func actualizar() {
+                let p = Int(campoPagina.stringValue.trimmingCharacters(in: .whitespaces)) ?? primera
+                let nombre = Taller.nombrePagina(p, paginas, campoTema.stringValue.trimmingCharacters(in: .whitespaces))
+                let ocupan = enCarpeta.filter { n in
+                    guard n != nombre, n.lowercased().hasSuffix(".indd"), let f = Taller.foliosDe(n) else { return false }
+                    return f.0 <= p + paginas - 1 && f.1 >= p
+                }
+                resultado.stringValue = "→ \(nombre)" + (enCarpeta.contains(nombre) ? "  (sustituye al que hay: copia en la Papelera)" : "")
+                    + (ocupan.isEmpty ? "" : "\nOcupan esos folios: \(ocupan.joined(separator: ", ")) (se quitan del libro; los archivos no se tocan)")
+            }
+            actualizar()
+            let rejilla = NSGridView(views: [
+                [NSTextField(labelWithString: "Primera página:"), campoPagina],
+                [NSTextField(labelWithString: "Tema:"), campoTema],
+            ])
+            campoPagina.widthAnchor.constraint(equalToConstant: 60).isActive = true
+            campoTema.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            let pila = NSStackView(views: [rejilla, resultado])
+            pila.orientation = .vertical
+            pila.alignment = .leading
+            pila.frame = NSRect(x: 0, y: 0, width: 420, height: 110)
+            alerta.accessoryView = pila
+            alerta.informativeText = "\(paginas) página\(paginas == 1 ? "" : "s"). Se guarda en «\(num.url.lastPathComponent)» y se añade, en orden de página, al libro «\(libro.lastPathComponent)»"
+                + (FileManager.default.fileExists(atPath: libro.path) ? "." : " (no existe: se crea con las páginas que ya hay en la carpeta, sin paginación automática).")
+                + "\nLa primera página queda fija en el documento. Comprueba los folios con el planillo."
+            alerta.addButton(withTitle: "Guardar en el libro")
+            alerta.addButton(withTitle: "Cancelar")
+            let observador = NotificationCenter.default.addObserver(forName: NSControl.textDidChangeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { actualizar() }
+            }
+            let respuesta = alerta.runModal()
+            NotificationCenter.default.removeObserver(observador)
+            guard respuesta == .alertFirstButtonReturn,
+                  let p = Int(campoPagina.stringValue.trimmingCharacters(in: .whitespaces)), p > 0 else { return }
+            let nombre = Taller.nombrePagina(p, paginas, campoTema.stringValue.trimmingCharacters(in: .whitespaces))
+            guardar(doc, en: num.url.appendingPathComponent(nombre).path, libro: libro.path, primera: p)
+        }
+    }
+
     /// Guarda (Guardar como) el documento en `destino`; si allí había otro, antes deja una copia en
-    /// la Papelera. Los pasos, avisos e informes del documento pasan a su nombre nuevo.
-    func guardar(_ doc: String, en destino: String) {
+    /// la Papelera. Los pasos, avisos e informes del documento pasan a su nombre nuevo. Con `libro`
+    /// (revista por páginas), además fija la primera página y lo añade a ese libro.
+    func guardar(_ doc: String, en destino: String, libro: String? = nil, primera: Int = 1) {
         guard enCurso == nil else {
             aviso = Aviso(titulo: "Hay un paso en marcha", texto: "Espera a que termine «\(ejecucionEnCurso?.titulo ?? "")».")
             return
@@ -1456,10 +1579,12 @@ final class Taller: ObservableObject {
                 return
             }
         }
-        let jsx = proyecto.appendingPathComponent("jsx/guardar_en_libro.jsx").path
+        let jsx = proyecto.appendingPathComponent(libro == nil ? "jsx/guardar_en_libro.jsx" : "jsx/guardar_en_revista.jsx").path
+        let argumentos = libro.map { "\"guardar\", \(cadenaAS(doc)), \(cadenaAS(destino)), \(cadenaAS($0)), \"\(primera)\"" }
+            ?? "\(cadenaAS(doc)), \(cadenaAS(destino))"
         let guion = """
         with timeout of 600 seconds
-        tell application id "com.adobe.InDesign" to do script (POSIX file \(cadenaAS(jsx))) language javascript with arguments {\(cadenaAS(doc)), \(cadenaAS(destino))}
+        tell application id "com.adobe.InDesign" to do script (POSIX file \(cadenaAS(jsx))) language javascript with arguments {\(argumentos)}
         end timeout
         """
         Task {
@@ -1472,10 +1597,17 @@ final class Taller: ObservableObject {
             let nuevo = campos[1]
             renombrarRegistros(doc, a: nuevo)
             anotar(nuevo, .cierre, "Guardado en el libro", true)
+            if libro != nil {
+                fin(true, "Guardado como «\(nuevo)» (desde la página \(primera)); sigue abierto en InDesign con ese nombre.\n" +
+                    "Añadido al libro «\(campos[2])»." +
+                    (campos.count > 3 && !campos[3].isEmpty ? "\nAviso: quitados del libro (ocupaban los mismos folios; los archivos siguen en la carpeta): \(campos[3])" : "") +
+                    (doc == nuevo ? "" : "\nLos pasos y avisos de «\(doc)» pasan a «\(nuevo)»."))
+            } else {
             fin(true, "Guardado como «\(nuevo)»; sigue abierto en InDesign con ese nombre.\n" +
                 (campos[2].isEmpty ? "Aviso: ningún libro abierto en InDesign lo tiene: si va en un libro, añádelo allí."
                                    : "Está en el libro «\(campos[2])».") +
                 (doc == nuevo ? "" : "\nLos pasos y avisos de «\(doc)» pasan a «\(nuevo)»."))
+            }
             if case .documento(let n) = self.destino, n == doc { self.destino = .documento(nuevo) }
             leyendo = false
             actualizarDocumentos()
