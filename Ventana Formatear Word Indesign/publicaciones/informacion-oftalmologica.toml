@@ -34,6 +34,16 @@ pie_figura          = "07-PIE DE FOTO"
 celda_cabecera      = "05-TEXTO"   # no hay estilo propio: el de texto
 celda               = "05-TEXTO"   # no hay estilo propio: el de texto
 primer_texto        = "15-CAPITULAR"   # primer párrafo de cada texto (capitular de 3 líneas)
+# Noticias ([reglas] noticias)
+antetitulo          = "01-ANTETITULO"
+entradilla          = "03-ENTRADILLA"
+autor_noticia       = "09-autor filetes"   # autor de un artículo («Carlos Lozano Trotonda y Carmen Manzanares López»)
+sumario             = "08-SUMARIO"   # destacado; en la revista, entre comillas Times (elemento «SUMARIO» de la Biblioteca)
+
+[columnas]
+# La maqueta tiene un marco a 2 columnas por página; estos estilos van sobre las dos (cabecera de
+# las noticias, como en la revista)
+abarcan = ["01-ANTETITULO", "02-TITULO", "03-ENTRADILLA", "09-autor filetes"]
 
 [caracter]
 negrita         = "Negrita"   # creado en la maqueta: Helvetica Neue 75 Bold
@@ -127,6 +137,9 @@ negritas_con_vineta = "auto"
 # título, texto con capitular y firma de cada colaboración, ladillos, notas en mayúsculas y pies
 # de foto sugeridos). Solo actúa si el Word empieza por «IN MEMORIAM».
 in_memoriam = true
+# Noticias: antetítulo, título, entradilla, autor, ladillos, sumario, pies de foto y notas para
+# la maquetación de un Word sin formato (todo lo que no es In memoriam)
+noticias = true
 
 [paginas]
 # Revista con un .indd por página: en la app, «Guardar en el libro…» guarda la galerada como

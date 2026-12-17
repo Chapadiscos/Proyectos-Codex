@@ -41,7 +41,8 @@ ESTILO_DE = {'titulo': 'capitulo_titulo'}
 # En ladillos y títulos la negrita la pone el estilo.
 SIN_NEGRITA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'titulo_ideas', 'titulo_caso', 'autores',
                'titulo', 'titulo_ing', 'titulo_resumen', 'centro', 'comunicacion',
-               'comentarista', 'titulo_comentario', 'autor_comentario')
+               'comentarista', 'titulo_comentario', 'autor_comentario', 'antetitulo', 'entradilla', 'autor_noticia',
+               'sumario')
 
 
 def partes_estilo(nombre):
@@ -116,7 +117,9 @@ class Generador:
         for papel, otro in (('texto_vineta', 'texto'), ('texto_ideas', 'texto'), ('titulo_ideas', 'ladillo2'),
                             ('titulo_caso', 'ladillo2'), ('texto_caso', 'texto'), ('pie_figura_caso', 'pie_figura'),
                             ('ladillo_comentario', 'texto'), ('pie_video', 'pie_figura'),
-                            ('palabras_clave_en', 'palabras_clave'), ('filiacion', 'centro')):
+                            ('palabras_clave_en', 'palabras_clave'), ('filiacion', 'centro'),
+                            ('antetitulo', 'texto'), ('entradilla', 'texto'), ('sumario', 'texto'),
+                            ('autor_noticia', 'autores')):
             if not self.parrafo.get(papel) and otro in self.parrafo:
                 self.parrafo[papel] = self.parrafo[otro]
         self.caracter = conf['caracter']

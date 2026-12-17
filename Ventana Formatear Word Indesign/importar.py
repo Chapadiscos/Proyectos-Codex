@@ -59,6 +59,7 @@ def leer_words(docxs, conf):
                     enlaces_con_url=r.get('enlaces_con_url', False),
                     sustituciones=r.get('sustituciones', {}),
                     in_memoriam=r.get('in_memoriam', False),
+                    noticias=r.get('noticias', False),
                     pie_filiaciones=bool(conf.get('portadilla', {}).get('tabla')))
     if r.get('varios_words') == 'seguidos':
         return words_seguidos(docxs, conf, opciones)
@@ -308,6 +309,12 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     # (Sin el PDF del propio Word, que suele venir en la carpeta.)
     propios = [os.path.splitext(os.path.basename(d))[0].strip() for d in docxs]
     libres = [a for a in por_id.get(None, []) if os.path.splitext(a)[0].strip() not in propios]
+    # Información Oftalmológica: «image.png», «image001.png» son logos de la firma del correo con
+    # el que llegó el Word (el de la agencia, «inese»): no son fotos de la noticia.
+    logos_correo = []
+    if conf.get('figuras', {}).get('fotos_de_la_carpeta'):
+        logos_correo = [a for a in libres if re.fullmatch(r'(?i)image\d*\.(png|jpe?g|gif)', a)]
+        libres = [a for a in libres if a not in logos_correo]
 
     def texto_vecino(k, paso):
         """El párrafo de texto anterior (paso -1) o siguiente (+1) al elemento k."""
@@ -317,6 +324,25 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                 return elementos[k].texto.strip()
             k += paso
         return ''
+
+    def foto_numerada(n, rotulo):
+        """Pie «Fotografía 3. …» (Información Oftalmológica): la foto de la carpeta con ese número
+        en el nombre («Fotografía 3.jpg»); si hay varias, la que lleva la palabra del pie."""
+        def plano(x):
+            return unicodedata.normalize('NFKD', x).encode('ascii', 'ignore').decode().lower()
+        cand = [a for a in libres if re.search(r'(?i)\.(jpe?g|png|tiff?|psd|pdf|webp)$', a)
+                and re.search(r'(?<!\d)0*%d(?!\d)' % n, os.path.splitext(a)[0])]
+        if len(cand) > 1 and rotulo:
+            r = plano(rotulo)[:4]
+            cand = [a for a in cand if r in plano(a)] or cand
+        if not cand:
+            return [], []
+        a = sorted(cand)[0]
+        libres.remove(a)
+        aviso = 'Foto elegida por el número del pie (%s): compruébala' % a
+        if len(cand) > 1:
+            aviso += '; había otras con el mismo número (%s)' % ', '.join(x for x in sorted(cand) if x != a)
+        return [os.path.join(carpeta, a)], [aviso]
 
     def por_nombre(textos):
         archivos, empate = figuras.por_nombre(libres, textos)
@@ -334,6 +360,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     # abreviados y el título.
     # Avisos del clasificador (lo que ha cambiado del Word: «Aviso: …» en la salida)
     avisos_texto = [a for e in elementos for a in e.datos.get('avisos', [])]
+    if logos_correo:
+        avisos_texto.append('sin usar %s: parece el logo de la firma del correo, no una foto' % ', '.join(logos_correo))
     portadilla = None
     if conf.get('portadilla', {}).get('tabla'):
         cab = [e for e in elementos if e.papel in CABECERA]
@@ -387,6 +415,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             pie_entero = ' '.join([e.texto] + [x.texto for x in f['extra']])
             # El archivo que dice el Word para este pie («Foto 1 (…): Foto_1_….jpg», In memoriam)
             archivos, avisos = por_nombre([e.datos['archivo']]) if e.datos.get('archivo') else ([], [])
+            if not archivos and e.datos.get('numero_foto'):
+                archivos, avisos = foto_numerada(e.datos['numero_foto'], e.datos.get('rotulo_foto', ''))
             if not archivos:
                 archivos, avisos = por_nombre([pie_entero, texto_vecino(f['k'] - 1, -1), texto_vecino(f['k'], 1)])
         for fid in ids:
@@ -520,6 +550,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'destino': nombre_indd,
         'historia': historia,
         'banda': banda,
+        'abarcan': list(conf.get('columnas', {}).get('abarcan', [])),
         'capitulo': {
             'numero': cap.datos['numero'] if cap else '',
             'titulo': cap.datos['titulo'] if cap else '',

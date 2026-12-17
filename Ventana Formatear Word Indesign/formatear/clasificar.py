@@ -134,7 +134,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
                enlaces_con_url=False, partes_en_pagina=False, sustituciones=None,
-               in_memoriam=False):
+               in_memoriam=False, noticias=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -173,7 +173,9 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     la dirección, en su párrafo (en papel no se puede pinchar: así en 2026 N.1).
     in_memoriam: un Word que empieza por «IN MEMORIAM: DR. …» (Información Oftalmológica) se
     estructura por su texto, porque llega sin formato: banda, colaboraciones con su título y su
-    firma, ladillos, notas para la maquetación y pies de foto sugeridos (_in_memoriam)."""
+    firma, ladillos, notas para la maquetación y pies de foto sugeridos (_in_memoriam).
+    noticias: Word de noticias de Información Oftalmológica, sin formato: antetítulo, título,
+    entradilla, autor, ladillos, sumario, notas para la maquetación y pies de foto (_noticias)."""
     elementos = []
     zona = 'texto'          # 'texto' | 'ideas' | 'bibliografia' | 'material'
     bloques = _expandir_figuras(doc.bloques)
@@ -293,6 +295,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     if in_memoriam:
         _in_memoriam(elementos, {b.indice for b in doc.bloques if isinstance(b, Parrafo)
                                  and re.match(r'(?i)\s*(heading|t[ií]tulo)\s*[1-9]', b.estilo_word or '')})
+    if noticias and not any(e.datos.get('banda') for e in elementos):
+        _noticias(elementos)
     if casos_por_columnas:
         _casos_por_columnas(elementos)
     if casos_por_figuras:
@@ -518,6 +522,214 @@ def _in_memoriam(elementos, encabezados=()):
             e.papel = 'primer_texto'
         if e.texto.strip() and e.papel not in FUERA_DEL_TEXTO_CLASIF:
             previo = e.papel
+
+
+RE_PAG_WORD = re.compile(r'(?i)^\s*(textos?\s+)?p[a-zá]{0,4}[.,]?\s*\d+(\s*[-y]\s*\d+)*\s*$')
+RE_INDICACION = re.compile(r'(?i)\b(hay|lleva[ns]?|va[ns]?|ir|deber[ií]a|fotos?|fotograf[ií]as?|im[aá]gen(es)?|pi[eé]s?|'
+                           r'sumarios?|cartel|logos?|p[aá]gina|recuadros?|cuadros?|cintillo|noticias?|te\s+he|entiendo|'
+                           r'archivo|maquet\w*|staff)\b')
+RE_PIES_RO = re.compile(r'(?i)^\s*pi[eé]s?\s+de\s+(foto|fotograf[ií]a|imagen)\w*\s*:?\s*$')
+RE_PIE_NUM = re.compile(r'(?i)^\s*(?:(foto(?:graf[ií]a)?|fig(?:ura)?|imagen)\.?\s*)?(\d{1,2})\s*(?:\.-|[.:)\-–—])\s*(\S.*)$')
+RE_HUECO_FOTO = re.compile(r'(?i)^\s*(foto(?:graf[ií]a)?|fig(?:ura)?)\.?\s*[-–]?\s*\d{1,2}\s*$')
+RE_SUMARIO = re.compile(r'(?i)^\s*sumarios?\s*:?\s*$')
+_MINUSCULAS_NOMBRE = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'e', 'van', 'von', 'da', 'do', 'dos'}
+
+
+def _es_persona(t):
+    """«Dr. José Augusto Abreu», «Carlos Lozano Trotonda. Carmen Manzanares López»"""
+    t = t.strip()
+    if re.match(r'(?i)(dr|dra|dres|dras|prof|profa|profs?)\.?\s', t):
+        return True
+    pal = re.findall(r"[^\s.,;]+", t)
+    if len(pal) < 3 or re.search(r'\d', t):
+        return False
+    return all(w.lower() in _MINUSCULAS_NOMBRE or re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ'’]+(-[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)?|[A-Z]\.?|M\.ª", w)
+               for w in pal)
+
+
+def _noticias(elementos):
+    """Noticias de Información Oftalmológica (2026-12-17). El Word llega sin formato («PAG. 17»,
+    notas en mayúsculas, antetítulo, título, entradilla, texto, ladillos, «SUMARIO» y «Pies de
+    foto» al final). Como en la revista:
+    - Cabecera de cada noticia (líneas cortas sin punto seguidas de un párrafo largo): con dos,
+      antetítulo y título, y el párrafo largo es la entradilla; con una, título y el texto empieza
+      ya con capitular. Una línea «(Jueves, 24 de septiembre…)» bajo el título es entradilla; un
+      nombre («Dr. …», «Carlos Lozano Trotonda. Carmen Manzanares López»), el autor.
+    - Primer párrafo de cada noticia con capitular; línea corta suelta entre párrafos, ladillo.
+    - «SUMARIO»: el párrafo siguiente es el sumario (destacado); el rótulo se quita.
+    - «Pies de foto» / «Foto 3: …»: pies de foto, con su número para buscar la foto.
+    - «PAG. 17» del principio se quita; notas para la maquetación (en mayúsculas o, al principio,
+      «5 fotos con los pies debajo»), texto con duda."""
+    LINEA = ('texto', 'ladillo1', 'ladillo2', 'ladillo3', 'titulo', 'autores', 'capitulo')
+    LISTA_PIES = ('vineta', 'lista_num', 'texto_vineta')     # pies como lista en el Word
+
+    def txt(e):
+        return e.texto.strip()
+
+    def aviso(m):
+        primero = next((e for e in elementos if txt(e)), None)
+        if primero is not None:
+            primero.datos.setdefault('avisos', []).append('Noticias: ' + m)
+
+    def es_nota(e, al_principio):
+        t = txt(e)
+        if e.papel not in LINEA or not t or RE_SUMARIO.match(t) or RE_PIES_RO.match(t):
+            return False
+        if mayusculas(t) > 0.8 and len(re.findall(r'[^\W\d_]{2,}', t)) >= 2:
+            return bool(RE_INDICACION.search(t))
+        return al_principio and len(t) <= 150 and not re.search(r'[.;]$', t) and bool(RE_INDICACION.search(t)) \
+            and bool(re.search(r'(?i)\b(fotos?|sumario|pi[eé]s?|cartel|logo)\b', t))
+
+    # «PAG. 17» al principio
+    vistos = 0
+    for k, e in enumerate(list(elementos)):
+        if not txt(e):
+            continue
+        vistos += 1
+        if vistos > 3:
+            break
+        if e.papel in LINEA and RE_PAG_WORD.match(txt(e)):
+            aviso('quitado «%s» del principio del Word (la página va en el nombre del documento)' % txt(e))
+            elementos.remove(e)
+            break
+    # Notas para la maquetación: al principio (hasta la primera línea que no lo es) y en mayúsculas
+    al_principio = True
+    for e in elementos:
+        if not txt(e):
+            continue
+        if es_nota(e, al_principio):
+            e.papel = 'texto'
+            e.datos['nota_maqueta'] = True
+            e.dudas.append('nota para la maquetación: ¿qué hay que hacer?')
+        else:
+            al_principio = False
+    # Huecos de foto sueltos («Foto 2», «Fig-1»): fuera
+    for e in [e for e in elementos if e.papel in LINEA and RE_HUECO_FOTO.match(txt(e))]:
+        aviso('quitado «%s» (hueco de la foto en el Word)' % txt(e))
+        elementos.remove(e)
+
+    def pie(e, rotulo, n, resto):
+        e.papel = 'pie_figura'
+        e.datos['sin_numero'] = True
+        e.datos['numero_foto'] = int(n)
+        e.datos['rotulo_foto'] = rotulo or ''
+        quitar = len(e.texto) - len(e.texto.lstrip()) + (len(txt(e)) - len(resto))
+        if quitar > 0:
+            e.trozos = _quitar_principio(e.trozos, quitar)
+        e.notas.append('Noticias: pie de la foto %s' % n)
+
+    # Bloque «Pies de foto»: hasta el final (o el sumario)
+    k_pies = next((k for k, e in enumerate(elementos) if e.papel in LINEA and RE_PIES_RO.match(txt(e))), None)
+    if k_pies is not None:
+        rotulo = txt(elementos[k_pies])
+        del elementos[k_pies]
+        n_pies = 0
+        for e in elementos[k_pies:]:
+            if e.papel not in LINEA + LISTA_PIES or e.datos.get('nota_maqueta') or not txt(e):
+                continue
+            if RE_SUMARIO.match(txt(e)):
+                break
+            m = RE_PIE_NUM.match(txt(e))
+            if m:
+                pie(e, m.group(1), m.group(2), m.group(3))
+            else:
+                n_pies += 1
+                pie(e, '', n_pies, txt(e)) if not re.match(r'(?i)cr[eé]ditos?\b', txt(e)) else None
+                continue
+            n_pies = int(m.group(2))
+        aviso('«%s»: los párrafos de detrás son pies de foto' % rotulo)
+    # Pies sueltos en el texto («Foto 3: Carlos Bermúdez durante…»)
+    for e in elementos:
+        m = e.papel in LINEA + LISTA_PIES and RE_PIE_NUM.match(txt(e))
+        if m and m.group(1) and not e.datos.get('nota_maqueta'):
+            pie(e, m.group(1), m.group(2), m.group(3))
+    # Sumario
+    for k in range(len(elementos) - 1, -1, -1):
+        e = elementos[k]
+        if e.papel in LINEA and RE_SUMARIO.match(txt(e)):
+            sig = next((x for x in elementos[k + 1:] if txt(x)), None)
+            if sig is not None and sig.papel in LINEA:
+                sig.papel = 'sumario'
+                sig.notas.append('Noticias: sumario (destacado entre comillas en la maqueta)')
+                del elementos[k]
+                aviso('«%s»: el párrafo siguiente es el sumario' % txt(e))
+
+    # Cabeceras, ladillos y primer párrafo
+    cuerpo = [e for e in elementos if e.papel in LINEA and txt(e) and not e.datos.get('nota_maqueta')]
+
+    def corta(e):
+        t = txt(e)
+        return len(t) <= 160 and not re.search(r'[.:;,]$', t) and not t[:1].islower()
+
+    k, inicio = 0, True
+    while k < len(cuerpo):
+        if not corta(cuerpo[k]):
+            k += 1
+            inicio = False
+            continue
+        j = k
+        while j < len(cuerpo) and corta(cuerpo[j]):
+            j += 1
+        grupo = cuerpo[k:j]
+        sigue = cuerpo[j] if j < len(cuerpo) else None
+        if len(grupo) == 1 and not inicio:
+            grupo[0].papel = 'ladillo2'
+            grupo[0].notas.append('Noticias: ladillo')
+            k = j
+            continue
+        # Cabecera: título(s), entradilla entre paréntesis, autor(es)
+        lineas, entradilla, autores = list(grupo), [], []
+        while len(lineas) > 1 and (_es_persona(txt(lineas[-1])) or txt(lineas[-1]).startswith('(')):
+            x = lineas.pop()
+            if txt(x).startswith('(') and len(txt(x)) <= 10:
+                lineas.append(x)         # «(y V)»: parte del título
+                break
+            (autores if _es_persona(txt(x)) else entradilla).insert(0, x)
+        cortos = [x for x in lineas if txt(x).startswith('(') and len(txt(x)) <= 10]
+        lineas = [x for x in lineas if x not in cortos]
+        for x in cortos:                  # «(y V)» al final del título
+            lineas[-1].trozos = lineas[-1].trozos + [replace(lineas[-1].trozos[-1], texto=' ' + txt(x))]
+            elementos.remove(x)
+        for x in lineas[:-1]:
+            x.papel = 'antetitulo'
+            x.notas.append('Noticias: antetítulo')
+        lineas[-1].papel = 'titulo'
+        lineas[-1].notas.append('Noticias: título')
+        for x in lineas:                  # la caja, la del Word (la revista tiene títulos en mayúsculas)
+            x.datos['mantener_caja'] = True
+            if mayusculas(txt(x)) > 0.8 and x.papel == 'titulo':
+                x.dudas.append('título en mayúsculas en el Word: ¿va así o en minúsculas?')
+        for x in entradilla:
+            x.papel = 'entradilla'
+            x.notas.append('Noticias: entradilla')
+        for x in autores:
+            x.papel = 'autor_noticia'
+            x.notas.append('Noticias: autor')
+        k = j
+        if sigue is not None and len(lineas) > 1 and not entradilla and not autores:
+            sigue.papel = 'entradilla'
+            sigue.notas.append('Noticias: entradilla (párrafo detrás de antetítulo y título)')
+            k += 1
+            if k < len(cuerpo) and corta(cuerpo[k]) and _es_persona(txt(cuerpo[k])):
+                cuerpo[k].papel = 'autor_noticia'
+                cuerpo[k].notas.append('Noticias: autor')
+                k += 1
+        if k < len(cuerpo) and not corta(cuerpo[k]) and cuerpo[k].papel == 'texto':
+            cuerpo[k].papel = 'primer_texto'
+            k += 1
+        inicio = False
+
+
+def _quitar_principio(trozos, n):
+    """Quita los n primeros caracteres de los trozos."""
+    nuevos = []
+    for t in trozos:
+        if n >= len(t.texto):
+            n -= len(t.texto)
+            continue
+        nuevos.append(replace(t, texto=t.texto[n:]) if n else t)
+        n = 0
+    return nuevos
 
 
 def _firma_con_cargo(lineas):

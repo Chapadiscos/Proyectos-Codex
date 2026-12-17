@@ -278,6 +278,7 @@ function importar(m) {
         // ---- texto -------------------------------------------------------------
         var plantilla = [];          // columnas de la página de interior, relativas a la página
         var estilosCol = [];         // y su estilo de objeto («Justificar vertical» en Acta)
+        var columnasCol = [];        // y sus columnas (Información Oftalmológica: un marco a 2 columnas)
         var pInt = d.pages[1], bi = pInt.bounds;
         var cols = [];
         var fijos = [];              // marcos con nombre de la página de interior (la cornisa): se copian
@@ -290,12 +291,26 @@ function importar(m) {
             var g = cols[i].geometricBounds;
             plantilla.push([g[0] - bi[0], g[1] - bi[1], g[2] - bi[0], g[3] - bi[1]]);
             estilosCol.push(cols[i].appliedObjectStyle);
+            columnasCol.push([cols[i].textFramePreferences.textColumnCount, cols[i].textFramePreferences.textColumnGutter]);
         }
         var maestra = pInt.appliedMaster;
 
         var primero = primerMarco(p1) || primerMarco(d.pages[1]);
         var historia = colocarICML(primero, m.historia);
         espacioInterlineado(historia);
+        // Cabecera de las noticias (antetítulo, título, entradilla…: [columnas] abarcan) sobre las
+        // columnas del marco
+        if (m.abarcan && m.abarcan.length) {
+            var nAb = 0, psH = historia.paragraphs.everyItem().getElements();
+            for (var i = 0; i < psH.length; i++) {
+                var nom = psH[i].appliedParagraphStyle.name;
+                for (var j = 0; j < m.abarcan.length; j++) if (nom == m.abarcan[j]) {
+                    try { psH[i].spanColumnType = SpanColumnTypeOptions.SPAN_COLUMNS; psH[i].spanColumnMinSpaceAfter = 5; nAb++; } catch (e) {}
+                    break;
+                }
+            }
+            if (nAb) res.push("Cabeceras sobre las dos columnas: " + nAb + " párrafos");
+        }
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
         // columnas al colocar figuras y tablas en las páginas)
@@ -317,6 +332,10 @@ function importar(m) {
                 var t = plantilla[c];
                 var nf = np.textFrames.add({ geometricBounds: [bn[0] + t[0], bn[1] + t[1], bn[0] + t[2], bn[1] + t[3]] });
                 try { nf.appliedObjectStyle = estilosCol[c]; } catch (e) {}
+                if (columnasCol[c][0] > 1) {
+                    nf.textFramePreferences.textColumnCount = columnasCol[c][0];
+                    nf.textFramePreferences.textColumnGutter = columnasCol[c][1];
+                }
                 ultimo.nextTextFrame = nf;
                 ultimo = nf;
             }
