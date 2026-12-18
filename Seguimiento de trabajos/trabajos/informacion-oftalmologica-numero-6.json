@@ -180,22 +180,28 @@
       "numero": 7,
       "titulo": "Portada (SOM + In memoriam Vila + Feliz 2027 + Sumario)",
       "paginas": "1",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
+      "fase_a_mano": "2026-12-18 12:37:13",
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/Portada"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": [],
-        "hilos": []
+        "hilos": [20680],
+        "atendido_hasta": "2026-12-18 12:17:40"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el Christmas: lo envía Carlota (Marilyn, 18-12 12:16)." }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." }
+        { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." },
+        { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-18", "texto": "Fotos de portada de Marilyn (18-12 12:16), en «textos/Portada»: 1) Junta Directiva de la SOM; 2) Dr. Emilio Vila Mascarell, 2 fotos para poner la que mejor quede." }
       ]
     },
     {
@@ -206,21 +212,23 @@
       "fase": "sin_original",
       "fase_confirmada": false,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/03-07 SOM"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20659],
-        "atendido_hasta": "2026-12-18 09:52:14"
+        "hilos": [20659, 20681, 20682, 20683],
+        "atendido_hasta": "2026-12-18 12:38:37"
       },
       "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Fotos: Marilyn dice (18-12 09:52, a Juan Manuel) que las de la Madrileña las manda hoy; las demás ya están todas." }
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6: llegados «FOTOS SOM 1/3» y «2/3»; falta el «3/3» de Marilyn." }
       ],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-18", "texto": "Pág. 7, premios de la Reunión de la SOM (Marilyn, 18-12 12:22): «premios som.docx» y 5 fotos (Mejor caso clínico, Zeiss, Facoelche, NOAPS, SOM), en «textos/03-07 SOM/07 Premios». Faltan los originales de las págs. 3-4 y 6." },
+        { "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6 (Marilyn, «FOTOS SOM 1/3» 12:34 y «2/3» 12:37), en «textos/03-07 SOM/03-06 Fotos», por orden del programa: 1) Ventana del Residente; 2) MR Oftalmología Digital; 3) MR Controversias actuales (las fotos de la Dra. Muriel y el Dr. Andrée van juntas donde dice «Por el Bloque de Retina participaron los Dres. Aurora Muriel y Oscar Andrée»); 4) Conferencia SOM; 5) Reconocimiento SOM Semblanza. La foto de la discusión de paneles puede ir en cualquier página menos la 7. Los nombres de las fotos son los pies." }
       ]
     },
     {
@@ -233,7 +241,8 @@
       "carpetas": {
         "originales": ["textos/08-10 Canarias Oftalmologia"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Canarias Oftalmologia.indd",
+        "pdfs": ["PAGINA * Canarias Oftalmologia*.pdf", "PDFs/PAGINA * Canarias Oftalmologia*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -245,7 +254,8 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:48 (Juan Manuel, «CANARIAS OFTALMOLOGICA PAGS. 8 A 10»), guardado en textos/." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." },
-        { "fecha": "2026-12-17", "texto": "Fotos por WeTransfer (Marilyn, 17-12 16:43): «Fotos IO Canarias Oftal 2026_12_09.pptx», guardadas en la carpeta." }
+        { "fecha": "2026-12-17", "texto": "Fotos por WeTransfer (Marilyn, 17-12 16:43): «Fotos IO Canarias Oftal 2026_12_09.pptx», guardadas en la carpeta." },
+        { "fecha": "2026-12-18", "texto": "Vinculada a «PAGINA 08-10 Canarias Oftalmologia.indd» (en maquetación el 18-12)." }
       ]
     },
     {
@@ -300,7 +310,7 @@
       "fase": "maquetado_esperando",
       "fase_confirmada": true,
       "carpetas": {
-        "originales": ["textos/16 In memoriam Emilio Vila"],
+        "originales": ["textos/14-16 In memoriam Emilio Vila"],
         "correcciones": ["correcciones/PAGINA * In memoriam Emilio Vila*.pdf"],
         "indd": "PAGINA * In memoriam Emilio Vila.indd",
         "pdfs": ["PAGINA * In memoriam Emilio Vila*.pdf", "PDFs/PAGINA * In memoriam Emilio Vila*.pdf"],
@@ -328,7 +338,8 @@
         { "fecha": "2026-12-17", "texto": "Vinculada a «PAGINA 14-16 In memoriam Emilio Vila.indd» (maquetada con Crear publicación)" },
         { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
         { "fecha": "2026-12-18", "texto": "PDF «PAGINA 14-16 In memoriam Emilio Vila.pdf» enviado a Juan Manuel el 18-12 a las 10:40 con el material que hay, para ver cómo se rellena: queda bastante espacio en blanco." },
-        { "fecha": "2026-12-18", "texto": "Fase: Maquetado → Maquetado - Esperando instrucciones (correo del 18-12 10:40 a Juan Manuel: cómo rellenar el espacio en blanco)" }
+        { "fecha": "2026-12-18", "texto": "Fase: Maquetado → Maquetado - Esperando instrucciones (correo del 18-12 10:40 a Juan Manuel: cómo rellenar el espacio en blanco)" },
+        { "fecha": "2026-12-18", "texto": "Carpeta de textos renombrada a «14-16 In memoriam Emilio Vila». Marilyn mandó también 2 fotos del Dr. Vila para la portada (en «textos/Portada»)." }
       ]
     },
     {
@@ -399,7 +410,7 @@
       "correo": {
         "asuntos": ["IN MEMORIAN RAMON CASTELLO", "IN MEMORIAM RAMON CASTELLO"],
         "hilos": [20614, 20627, 20623, 20655],
-        "atendido_hasta": "2026-12-18 09:46:30"
+        "atendido_hasta": "2026-12-18 11:39:22"
       },
       "avisos": [
         { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Marilyn lo ha mandado al Director General de SANTEN para que lo revise y ponga los pies de foto (solo tiene pie la foto con su nombre)." }
@@ -421,7 +432,8 @@
         { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» enviado a Marilyn el 18-12 a las 09:42 (el de las 09:28 salió sin el PDF), a falta de los pies de foto. Marilyn: «¡¡Ahora sí!! Gracias, ya lo he enviado» (09:46)." },
         { "fecha": "2026-12-18", "texto": "Fase: Enviado al autor → Maquetado - Esperando instrucciones (correo del 18-12 09:42: maquetado, a falta de los pies de foto)" },
         { "fecha": "2026-12-18", "texto": "Fase: Maquetado - Esperando instrucciones → Enviado al autor" },
-        { "fecha": "2026-12-18", "texto": "Usuario: está enviado al autor para que lo corrija (V1 del 18-12 09:42)." }
+        { "fecha": "2026-12-18", "texto": "Usuario: está enviado al autor para que lo corrija (V1 del 18-12 09:42)." },
+        { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» reenviado también a Juan Manuel el 18-12 a las 11:39." }
       ]
     },
     {
@@ -515,15 +527,16 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20677]
+        "hilos": [20677],
+        "atendido_hasta": "2026-12-18 11:33:53"
       },
-      "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Juan Manuel: ¿los carteles (Canarias, Controversias, Fdez-Vega, Plástica) van aparte, para rellenar huecos? (pregunta del 18-12 10:57)" }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." },
-        { "fecha": "2026-12-18", "texto": "Pregunta a Juan Manuel (18-12 10:57, al recibir el planillo): si los carteles van aparte, para rellenar los huecos que hagan falta." }
+        { "fecha": "2026-12-18", "texto": "Pregunta a Juan Manuel (18-12 10:57, al recibir el planillo): si los carteles van aparte, para rellenar los huecos que hagan falta." },
+        { "fecha": "2026-12-18", "texto": "Juan Manuel pidió hablarlo por teléfono (18-12 11:16-11:21); no hubo manera de conectar (11:33). La pregunta de los carteles sigue sin respuesta por escrito." },
+        { "fecha": "2026-12-18", "texto": "Usuario: los 4 carteles que están fuera del planillo (Canarias, Controversias, Fdez-Vega y Plástica) no van: son del número anterior." }
       ]
     },
     {
