@@ -908,7 +908,7 @@ function importar(m) {
                         for (var k = 0; k < tramos.length; k++) {
                             if (tramos[k][1] - tramos[k][0] < 10) continue;
                             var ln = d.pages[pg].graphicLines.add({ geometricBounds: [tramos[k][0], x, tramos[k][1], x] });
-                            ln.strokeWeight = m.filete_columnas.grosor;
+                            ln.strokeWeight = m.filete_columnas.grosor + "pt";
                             if (colorFil) ln.strokeColor = colorFil;
                             try { ln.label = "filete columnas"; } catch (e) {}
                             nFil++;
