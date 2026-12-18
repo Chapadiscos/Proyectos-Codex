@@ -299,6 +299,18 @@ class Generador:
             attrs = ''
             if e.papel == 'vineta':
                 estilo = self.parrafo['vineta%d' % max(e.nivel, 1)]
+                # Viñeta escrita en el texto (publicaciones sin estilo de viñeta: Información
+                # Oftalmológica): el carácter del autor («-», «–», «•»…) o el de la regla si en Word
+                # es una lista, espacio de cuadratín y «Sangrar aquí» (usuario 2026-12-18)
+                marca = self.conf.get('reglas', {}).get('vineta_escrita')
+                if marca and trozos:
+                    from dataclasses import replace
+                    c = e.datos.get('falsa')
+                    c = c if c and c in '-–—•·▪' else (marca if isinstance(marca, str) else '•')
+                    # en un trozo propio, en redonda aunque el texto empiece en negrita
+                    trozos = [replace(trozos[0], texto=c + '\u2002' + SANGRAR_AQUI, b=False, i=False, u=False,
+                                      pos='', nota=0, duda=''),
+                              replace(trozos[0], texto=trozos[0].texto.lstrip())] + trozos[1:]
             elif e.papel == 'lista_num':
                 # Estilo propio de lista numerada si la publicación lo tiene (más sitio para «10.»)
                 n = max(e.nivel, 1)

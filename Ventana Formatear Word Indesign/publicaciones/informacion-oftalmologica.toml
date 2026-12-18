@@ -136,6 +136,10 @@ guion        = "–"    # raya corta (norma para todas las publicaciones)
 # Dos ladillos seguidos llevan el espacio que marque cada estilo de párrafo (usuario 2026-12-18);
 # en las demás publicaciones el de debajo va sin espacio antes.
 espacio_entre_ladillos = true
+# Sin estilo de viñeta: la viñeta se escribe delante del texto, con el carácter del autor
+# («-», «–», «•»…) o este si en Word es una lista, espacio de cuadratín y «Sangrar aquí»
+# (usuario 2026-12-18, como en lo publicado).
+vineta_escrita = "•"
 # Autores: solo nombre y apellidos; las filiaciones (llamadas voladas, centro de trabajo,
 # párrafos de filiación de debajo) se quitan. Es la norma para todas las publicaciones.
 quitar_filiaciones = true
