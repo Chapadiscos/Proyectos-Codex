@@ -580,13 +580,14 @@
       "titulo": "Alcon publi (contraportada)",
       "paginas": "28",
       "publicidad": true,
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-18 13:21:27",
+      "fase_a_mano": "2026-12-18 13:23:59",
       "carpetas": {
-        "originales": [],
+        "originales": ["publis/IO-Alcon-Unity-Contra-28x40-PRINT.pdf"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * ALCON_publi.indd",
+        "pdfs": ["PAGINA * ALCON_publi*.pdf", "PDFs/PAGINA * ALCON_publi*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -599,7 +600,9 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Publi 5 en el planillo." },
         { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido" },
-        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): contraportada ALCON, UNITY, mismo anuncio que el número anterior. En el Nº 5 es «05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 32 ALCON.indd» (PDF en «pdfs imprenta/PAGINA 32 ALCON.pdf»)." }
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): contraportada ALCON, UNITY, mismo anuncio que el número anterior. En el Nº 5 es «05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 32 ALCON.indd» (PDF en «pdfs imprenta/PAGINA 32 ALCON.pdf»)." },
+        { "fecha": "2026-12-18", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-18", "texto": "«PAGINA 28 ALCON_publi.indd»: copia de «PAGINA 32 ALCON.indd» del Nº 5, con el anuncio «IO-Alcon-Unity-Contra-28x40-PRINT.pdf» copiado del Nº 4 a «publis/» y revinculado ahí; numeración automática (la del libro) y añadida al final de «Informacion Oftalmologica n.6 2026.indb»." }
       ]
     }
   ]
