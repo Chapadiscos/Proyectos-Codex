@@ -318,6 +318,11 @@ class Generador:
                 from dataclasses import replace
                 estilo = self.parrafo['capitulo_titulo']
                 trozos = [replace(e.trozos[0], texto='%s. %s' % (e.datos['numero'], e.datos['titulo']), b=False, i=False)]
+            elif e.datos.get('cargo') and self.parrafo.get('cargo'):
+                # Cargo de una firma (In memoriam) con su estilo propio, en redonda
+                from dataclasses import replace
+                estilo = self.parrafo['cargo']
+                trozos = [replace(t, i=False) for t in trozos]
             else:
                 estilo = self.parrafo[ESTILO_DE.get(e.papel, e.papel)]
             # Ladillos seguidos: el de nivel inferior, justo debajo de otro, sin espacio antes

@@ -13,9 +13,10 @@ maquetado = "/Volumes/MACLINE SERVER/INFORMACION OFTALMOLOGICA/05-SEPTIEMBRE-OCT
 # Galerada: el texto de cada página entra con estos estilos en las dos columnas; antetítulo,
 # título, recuadros y fotos se colocan a mano (la revista es de diseño libre, tipo periódico).
 capitulo_titulo     = "02-TITULO"   # título; en los In memoriam, la banda «IN MEMORIAM: DR. …» (a mano: blanco sobre gris)
-autores             = "12-autor"   # firma
+autores             = "12-autor"   # firma: debajo del título de cada colaboración, centrada, HN Bold 12 azul de cabecera
+cargo               = "12-cargo"   # cargo de la firma, debajo: HN Light 9,5 redonda, centrado (estilo creado en la maqueta)
 ladillo1            = "11-titulo"   # título de cada colaboración (In memoriam)
-ladillo2            = "06-LADILLO"
+ladillo2            = "06-LADILLO"   # a la izquierda, sin subrayar, línea en blanco antes y después (estándar de la revista)
 ladillo3            = "06-LADILLO"   # no hay estilo propio: el de ladillo2
 texto               = "05-TEXTO"
 texto_vineta        = "05-TEXTO"   # no hay estilo propio: el de texto
@@ -64,8 +65,7 @@ simbolos_superindice = "™®℠℗"   # al importar van con el estilo de super�
 # (por grupo de estilos o nombre de estilo sin grupo). "" = no aplicar ese formato.
 [caracter_por_grupo]
 # Los grupos de estilos con otra fuente que necesiten su negrita y cursiva propias.
-# Firma: el cargo, debajo del nombre, en Helvetica Neue 56 Italic (elemento «autor y cargo» de la
-# Biblioteca); estilo «Cargo» creado en la maqueta.
+# Firma: el cargo va con su estilo de párrafo «12-cargo» ([parrafo] cargo); esto solo actúa si se quita.
 [caracter_por_grupo."12-autor"]
 cursiva = "Cargo"
 

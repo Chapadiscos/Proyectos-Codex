@@ -522,6 +522,35 @@ def _in_memoriam(elementos, encabezados=()):
             e.papel = 'primer_texto'
         if e.texto.strip() and e.papel not in FUERA_DEL_TEXTO_CLASIF:
             previo = e.papel
+    _firma_bajo_titulo(elementos)
+
+
+def _firma_bajo_titulo(elementos):
+    """In memoriam: la firma (nombre y cargo), que en el Word va al final de cada colaboración,
+    pasa debajo de su título, como en la revista (el estándar; usuario 2026-12-18, «In memoriam -
+    Informacion Oftalmologica.pdf» págs. 11-13). Si la colaboración no tiene título, se queda."""
+    k = 0
+    while k < len(elementos):
+        if elementos[k].papel != 'autores':
+            k += 1
+            continue
+        firma, j = [], k
+        while j < len(elementos) and (elementos[j].papel == 'autores' or not elementos[j].texto.strip()):
+            if elementos[j].papel == 'autores':
+                firma.append(elementos[j])
+            j += 1
+        t = k - 1
+        while t >= 0 and elementos[t].papel not in ('ladillo1', 'autores'):
+            t -= 1
+        if t < 0 or elementos[t].papel != 'ladillo1' or t == k - 1:
+            k = j
+            continue
+        for e in firma:
+            elementos.remove(e)
+            e.notas = [n.replace('firma (final de la colaboración)', 'firma (al final en el Word; va debajo del título)')
+                       for n in e.notas]
+        elementos[t + 1:t + 1] = firma
+        k = j
 
 
 RE_PAG_WORD = re.compile(r'(?i)^\s*(textos?\s+)?p[a-zá]{0,4}[.,]?\s*\d+(\s*[-y]\s*\d+)*\s*$')
@@ -752,9 +781,12 @@ def _quitar_principio(trozos, n):
 
 def _firma_con_cargo(lineas):
     """Firma de una colaboración (In memoriam): el nombre y, debajo, el cargo en cursiva, como el
-    elemento «autor y cargo» de la Biblioteca de Información Oftalmológica."""
+    elemento «autor y cargo» de la Biblioteca de Información Oftalmológica (con estilo de párrafo
+    propio, [parrafo] cargo, va en redonda). Solo la última línea lleva el espacio de después."""
     for n, e in enumerate(lineas):
         e.papel = 'autores'
+        if n < len(lineas) - 1:
+            e.datos['sin_espacio_despues'] = True
         e.notas.append('In memoriam: firma (final de la colaboración)')
         if n:
             e.trozos = [replace(t, b=False, i=True) for t in e.trozos]
