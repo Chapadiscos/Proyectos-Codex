@@ -135,7 +135,27 @@ struct Aviso: Codable, Hashable { var tipo: String; var fecha: String; var texto
     var tipoAviso: TipoAviso { TipoAviso(rawValue: tipo) ?? .pendienteMio }
 }
 
-struct Nota: Codable, Hashable { var fecha: String; var texto: String }
+struct Nota: Codable, Hashable {
+    var fecha: String
+    var texto: String
+    /// «info» o «historial» si se pasó a mano de un sitio a otro; sin él, se clasifica por cómo empieza
+    var tipo: String? = nil
+    /// Fijada con la chincheta: sale arriba, en «Situación»
+    var fija: Bool? = nil
+
+    var esHistorial: Bool { tipo.map { $0 == "historial" } ?? Nota.pareceHistorial(texto) }
+
+    /// Notas que cuentan lo que pasó (cambios de fase, altas, vínculos, envíos, resueltos), no lo que hay que tener presente.
+    static let prefijosHistorial = [
+        "Fase:", "Fase confirmada", "Fase propuesta", "Añadida al índice", "Añadida desde la app", "Alta del trabajo",
+        "Resuelto", "Enviado V", "Vinculada a", "Vídeos dados por", "Vídeos recibidos por correo dados", "Páginas:",
+        "Capítulo dado por finalizado", "Carpeta de textos renombrada", "Originales en «", "Original corregido",
+        "Word recibido el", "Recibido el", "Hilo «", "PDF «",
+    ]
+    static func pareceHistorial(_ t: String) -> Bool {
+        prefijosHistorial.contains { t.hasPrefix($0) } || (t.hasPrefix("Página ") && t.contains("según el planillo"))
+    }
+}
 
 struct Pieza: Codable, Hashable, Identifiable {
     var id: String
@@ -269,7 +289,12 @@ func jsonDe(_ t: Trabajo) -> JV {
             c.append(("correo", .obj(k)))
         }
         c.append(("avisos", .arr(p.avisos.map { .obj([("tipo", .str($0.tipo)), ("fecha", .str($0.fecha)), ("texto", .str($0.texto))]) })))
-        c.append(("notas", .arr(p.notas.map { .obj([("fecha", .str($0.fecha)), ("texto", .str($0.texto))]) })))
+        c.append(("notas", .arr(p.notas.map { n in
+            var k: [(String, JV)] = [("fecha", .str(n.fecha)), ("texto", .str(n.texto))]
+            if let x = n.tipo { k.append(("tipo", .str(x))) }
+            if n.fija == true { k.append(("fija", .bool(true))) }
+            return .obj(k)
+        })))
         return .obj(c)
     }
     var c: [(String, JV)] = [("nombre", .str(t.nombre)), ("tipo", .str(t.tipo)), ("carpeta", .str(t.carpeta))]
@@ -1312,6 +1337,8 @@ struct DetallePieza: View {
     var docID = ""
     var libro = true
     @State private var notaNueva = ""
+    @State private var historialAbierto = false
+    @AppStorage("detalleTecnicoAbierto") private var tecnicoAbierto = false
 
     var body: some View {
         Form {
@@ -1334,7 +1361,7 @@ struct DetallePieza: View {
             } header: { Text(pieza.sinNumero == true ? pieza.titulo : "Capítulo \(pieza.numero)").font(.headline) }
             }
 
-            Section("Fase") {
+            Section {
                 Picker("Fase", selection: Binding(get: { pieza.faseEnum }, set: { cambiarFase(&pieza, a: $0) })) {
                     ForEach(Fase.para(pieza)) { f in Label(f.nombre, systemImage: f.icono).tag(f) }
                 }
@@ -1348,7 +1375,52 @@ struct DetallePieza: View {
                 TextField("Última versión enviada", text: Binding(get: { pieza.versionEnviada ?? "" },
                                                                   set: { pieza.versionEnviada = $0.isEmpty ? nil : $0 }),
                           prompt: Text("V1, V2…"))
-            }
+                if let desde = desdeFase { Text("En esta fase desde el \(desde)").font(.caption).foregroundStyle(.secondary) }
+                LineaCorreo(estado: estadoCorreo)
+                ForEach(Array(alertas.enumerated()), id: \.offset) { _, a in
+                    Label(a.texto, systemImage: a.icono).foregroundStyle(a.color)
+                }
+                if let i = disco?.indd {
+                    Button {
+                        abrirDocumentoEnInDesign((carpetaBase as NSString).appendingPathComponent(i.ruta))
+                    } label: { Label("Abrir en InDesign", systemImage: "arrow.up.forward.app") }
+                    .buttonStyle(.borderless)
+                }
+                ForEach(pieza.notas.indices.filter { pieza.notas[$0].fija == true }.reversed(), id: \.self) { i in
+                    HStack(alignment: .top) {
+                        Image(systemName: "pin.fill").foregroundStyle(.red).rotationEffect(.degrees(30))
+                        Text(pieza.notas[i].texto).textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button { pieza.notas[i].fija = nil } label: { Image(systemName: "pin.slash") }
+                            .buttonStyle(.borderless).help("Quitar la chincheta")
+                    }
+                }
+            } header: { Text("Situación") }
+
+            Section {
+                ForEach(pieza.avisos.indices, id: \.self) { i in
+                    HStack(alignment: .top) {
+                        Image(systemName: pieza.avisos[i].tipoAviso.icono).foregroundStyle(pieza.avisos[i].tipoAviso.color)
+                            .help(pieza.avisos[i].tipoAviso.nombre)
+                        VStack(alignment: .leading, spacing: 2) {
+                            TextField("", text: $pieza.avisos[i].texto, axis: .vertical).labelsHidden().lineLimit(1...6)
+                            Text("\(pieza.avisos[i].tipoAviso.nombre) · desde \(fechaLegible(pieza.avisos[i].fecha))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Button { quitarAviso(i) } label: { Image(systemName: "checkmark.circle") }
+                            .buttonStyle(.borderless)
+                            .help("Resuelto: lo quita y lo apunta en las notas")
+                    }
+                }
+                Menu("Añadir aviso") {
+                    ForEach(TipoAviso.allCases) { t in
+                        Button { pieza.avisos.append(Aviso(tipo: t.rawValue, fecha: hoy(), texto: "")) } label: {
+                            Label(t.nombre, systemImage: t.icono)
+                        }
+                    }
+                }
+                .fixedSize()
+            } header: { Text("Avisos") }
 
             let ps = propuestas(pieza, disco, estadoCorreo)
             if !ps.isEmpty {
@@ -1363,6 +1435,102 @@ struct DetallePieza: View {
                     }
                 }
             }
+            Section("Notas") {
+                HStack {
+                    TextField("", text: $notaNueva, prompt: Text("Nota nueva"), axis: .vertical).labelsHidden()
+                        .lineLimit(1...4)
+                    Button("Añadir") {
+                        let t = notaNueva.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !t.isEmpty else { return }
+                        pieza.notas.append(Nota(fecha: hoy(), texto: t, tipo: "info")); notaNueva = ""
+                    }
+                    .disabled(notaNueva.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                ForEach(pieza.notas.indices.filter { !pieza.notas[$0].esHistorial && pieza.notas[$0].fija != true }.reversed(), id: \.self) { i in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fechaLegible(pieza.notas[i].fecha)).font(.caption).foregroundStyle(.secondary)
+                            Text(pieza.notas[i].texto).textSelection(.enabled)
+                        }
+                        Spacer(minLength: 0)
+                        Button { pieza.notas[i].fija = true } label: { Image(systemName: "pin") }
+                            .buttonStyle(.borderless).help("Fijar arriba, en «Situación»")
+                        Button { pieza.notas[i].tipo = "historial" } label: { Image(systemName: "arrow.down.to.line") }
+                            .buttonStyle(.borderless).help("Pasar al historial")
+                    }
+                }
+                let hist = pieza.notas.indices.filter { pieza.notas[$0].esHistorial && pieza.notas[$0].fija != true }
+                if !hist.isEmpty {
+                    DisclosureGroup(isExpanded: $historialAbierto) {
+                        ForEach(hist.reversed(), id: \.self) { i in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(diaMesDe(pieza.notas[i].fecha)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(pieza.notas[i].texto).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                                Spacer(minLength: 0)
+                                Button { pieza.notas[i].tipo = "info" } label: { Image(systemName: "arrow.up.to.line") }
+                                    .buttonStyle(.borderless).help("Pasar a las notas de información")
+                            }
+                        }
+                    } label: {
+                        Text("Historial (\(hist.count))").foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if let e = estadoCorreo, !e.videosPorGuardar.isEmpty {
+                Section {
+                    ForEach(e.videosPorGuardar, id: \.self) { v in
+                        Label(v, systemImage: "film").lineLimit(1).truncationMode(.middle).font(.callout)
+                    }
+                    Button("Ya están guardados") {
+                        pieza.videosGuardados = formatoAtendido.string(from: Date())
+                        pieza.notas.append(Nota(fecha: hoy(), texto: "Vídeos recibidos por correo dados por guardados (\(e.videosPorGuardar.count))"))
+                    }
+                    .controlSize(.small)
+                    .help("Si los guardaste con otro nombre. Un vídeo que llegue después volverá a salir")
+                } header: {
+                    Text("Vídeos recibidos por correo sin guardar (\(e.videosPorGuardar.count))")
+                } footer: {
+                    Text("Adjuntos o enlaces de Drive del \(e.videosPorGuardarFecha.map(diaMes) ?? "") que no encuentro, por su nombre, en la carpeta de vídeos ni en la del original.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            let sueltos = almacen.sueltos(docID, pieza.id)
+            if !sueltos.isEmpty {
+                Section {
+                    ForEach(sueltos) { h in AvisoSuelto(h: h, docID: docID, pieza: pieza, enDetalle: true) }
+                } header: { Text("Correo sin asignar") } footer: {
+                    Text("Por el asunto parece de este capítulo; no se asigna solo (ojo con la numeración antigua).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            if let c = pieza.correo, !(c.asuntos.isEmpty && c.hilos.isEmpty) {
+                Section {
+                    ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos,
+                                 coordinador: almacen.contactos.miCoordinador ?? [], eventos: estadoCorreo?.eventos ?? [], limite: 3)
+                } header: {
+                    Text("Correo").help("Hilos: " + c.asuntos.joined(separator: " · "))
+                } footer: {
+                    Text("Pulsa un correo para verlo; con el botón derecho, «Abrir en Mail».").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                Button { withAnimation { tecnicoAbierto.toggle() } } label: {
+                    HStack {
+                        Image(systemName: tecnicoAbierto ? "chevron.down" : "chevron.right").foregroundStyle(.secondary).frame(width: 12)
+                        Text("Disco, InDesign y carpetas")
+                        Spacer()
+                        Text(alertas.isEmpty ? "sin novedades" : "\(alertas.count) para mirar (arriba)")
+                            .font(.caption).foregroundStyle(alertas.isEmpty ? Color.secondary : Color.orange)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if tecnicoAbierto {
             if let d = disco {
                 Section {
                     FilaDisco(titulo: "Word", archivo: d.word, base: carpetaBase,
@@ -1438,50 +1606,6 @@ struct DetallePieza: View {
                 }
             }
 
-            Section {
-                ForEach(pieza.avisos.indices, id: \.self) { i in
-                    HStack(alignment: .top) {
-                        Image(systemName: pieza.avisos[i].tipoAviso.icono).foregroundStyle(pieza.avisos[i].tipoAviso.color)
-                            .help(pieza.avisos[i].tipoAviso.nombre)
-                        VStack(alignment: .leading, spacing: 2) {
-                            TextField("", text: $pieza.avisos[i].texto, axis: .vertical).labelsHidden().lineLimit(1...6)
-                            Text("\(pieza.avisos[i].tipoAviso.nombre) · desde \(fechaLegible(pieza.avisos[i].fecha))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button { quitarAviso(i) } label: { Image(systemName: "checkmark.circle") }
-                            .buttonStyle(.borderless)
-                            .help("Resuelto: lo quita y lo apunta en las notas")
-                    }
-                }
-                Menu("Añadir aviso") {
-                    ForEach(TipoAviso.allCases) { t in
-                        Button { pieza.avisos.append(Aviso(tipo: t.rawValue, fecha: hoy(), texto: "")) } label: {
-                            Label(t.nombre, systemImage: t.icono)
-                        }
-                    }
-                }
-                .fixedSize()
-            } header: { Text("Avisos") }
-
-            Section("Notas") {
-                HStack {
-                    TextField("", text: $notaNueva, prompt: Text("Nota nueva"), axis: .vertical).labelsHidden()
-                        .lineLimit(1...4)
-                    Button("Añadir") {
-                        let t = notaNueva.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !t.isEmpty else { return }
-                        pieza.notas.append(Nota(fecha: hoy(), texto: t)); notaNueva = ""
-                    }
-                    .disabled(notaNueva.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                ForEach(Array(pieza.notas.enumerated().reversed()), id: \.offset) { _, n in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(fechaLegible(n.fecha)).font(.caption).foregroundStyle(.secondary)
-                        Text(n.texto).textSelection(.enabled)
-                    }
-                }
-            }
-
             Section("Carpetas") {
                 FilaRutas(titulo: "Originales", rutas: pieza.carpetas.originales, base: carpetaBase)
                 FilaRutas(titulo: "Correcciones", rutas: pieza.carpetas.correcciones, base: carpetaBase)
@@ -1495,48 +1619,51 @@ struct DetallePieza: View {
                 FilaRutas(titulo: "PDFs", rutas: pieza.carpetas.pdfs, base: carpetaBase)
             }
 
-            if let e = estadoCorreo, !e.videosPorGuardar.isEmpty {
-                Section {
-                    ForEach(e.videosPorGuardar, id: \.self) { v in
-                        Label(v, systemImage: "film").lineLimit(1).truncationMode(.middle).font(.callout)
-                    }
-                    Button("Ya están guardados") {
-                        pieza.videosGuardados = formatoAtendido.string(from: Date())
-                        pieza.notas.append(Nota(fecha: hoy(), texto: "Vídeos recibidos por correo dados por guardados (\(e.videosPorGuardar.count))"))
-                    }
-                    .controlSize(.small)
-                    .help("Si los guardaste con otro nombre. Un vídeo que llegue después volverá a salir")
-                } header: {
-                    Text("Vídeos recibidos por correo sin guardar (\(e.videosPorGuardar.count))")
-                } footer: {
-                    Text("Adjuntos o enlaces de Drive del \(e.videosPorGuardarFecha.map(diaMes) ?? "") que no encuentro, por su nombre, en la carpeta de vídeos ni en la del original.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            let sueltos = almacen.sueltos(docID, pieza.id)
-            if !sueltos.isEmpty {
-                Section {
-                    ForEach(sueltos) { h in AvisoSuelto(h: h, docID: docID, pieza: pieza, enDetalle: true) }
-                } header: { Text("Correo sin asignar") } footer: {
-                    Text("Por el asunto parece de este capítulo; no se asigna solo (ojo con la numeración antigua).")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            if let c = pieza.correo, !(c.asuntos.isEmpty && c.hilos.isEmpty) {
-                Section {
-                    if let e = estadoCorreo { ResumenCorreo(estado: e) }
-                    ListaCorreos(hilos: c.hilos, misCorreos: almacen.contactos.misCorreos,
-                                 coordinador: almacen.contactos.miCoordinador ?? [], eventos: estadoCorreo?.eventos ?? [])
-                } header: {
-                    Text("Correo").help("Hilos: " + c.asuntos.joined(separator: " · "))
-                } footer: {
-                    Text("Pulsa un correo para verlo; con el botón derecho, «Abrir en Mail».").font(.caption).foregroundStyle(.secondary)
-                }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Fecha de la última nota de cambio de fase (o del cambio a mano).
+    var desdeFase: String? {
+        if let n = pieza.notas.last(where: { $0.texto.hasPrefix("Fase:") || $0.texto.hasPrefix("Fase confirmada") || $0.texto.hasPrefix("Fase propuesta") }) {
+            return fechaLegible(n.fecha)
+        }
+        return pieza.faseAMano.map { fechaLegible(String($0.prefix(10))) }
+    }
+
+    struct Alerta { let texto: String; let icono: String; let color: Color }
+
+    /// Lo que hay que mirar de las secciones técnicas (plegadas abajo), en una línea cada cosa.
+    var alertas: [Alerta] {
+        var r: [Alerta] = []
+        if let d = disco {
+            if d.wordNuevo { r.append(Alerta(texto: "Word más nuevo que el .indd y el último PDF", icono: "doc.badge.clock", color: .orange)) }
+            if !d.correccionesNuevas.isEmpty {
+                r.append(Alerta(texto: "\(d.correccionesNuevas.count) corrección\(d.correccionesNuevas.count == 1 ? "" : "es") nueva\(d.correccionesNuevas.count == 1 ? "" : "s") en el disco",
+                                icono: "pencil.and.list.clipboard", color: .orange))
+            }
+            if d.cambiosSinEnviar { r.append(Alerta(texto: "El .indd tiene cambios posteriores al último PDF", icono: "paperplane", color: .blue)) }
+            if !d.videos.isEmpty, estadoCorreo?.enlacesVideos == nil {
+                r.append(Alerta(texto: estadoCorreo?.enlacesRecibidos != nil ? "Enlaces de los vídeos recibidos: ponerlos (\(d.videos.count))"
+                                : "Vídeos pendientes de subir (\(d.videos.count))", icono: "film", color: .orange))
+            }
+        }
+        if let x = indd {
+            if let e = x.error { r.append(Alerta(texto: "InDesign: \(e)", icono: "exclamationmark.triangle", color: .red)) }
+            else {
+                if !x.desbordesEnPagina.isEmpty { r.append(Alerta(texto: "Desborda en \(x.desbordesEnPagina.count) sitio\(x.desbordesEnPagina.count == 1 ? "" : "s")", icono: "text.badge.xmark", color: .red)) }
+                if let p = x.perdidos, !p.isEmpty { r.append(Alerta(texto: "Vínculos perdidos: \(p.count)", icono: "link.badge.plus", color: .red)) }
+                if let m = x.modificados, !m.isEmpty { r.append(Alerta(texto: "Vínculos modificados: \(m.count)", icono: "arrow.triangle.2.circlepath", color: .orange)) }
+                if x.totalMarcas > 0, disco?.pasos["marcas"] == nil { r.append(Alerta(texto: "Marcas pendientes: \(x.totalMarcas)", icono: "flag.fill", color: .yellow)) }
+                let pend = (x.videos ?? []).filter(\.pendiente)
+                if !pend.isEmpty { r.append(Alerta(texto: "Enlaces de vídeo pendientes: " + pend.map(\.video).joined(separator: ", "), icono: "qrcode", color: .red)) }
+                if x.sinGuardar == true { r.append(Alerta(texto: "Abierto en InDesign con cambios sin guardar", icono: "pencil.circle", color: .orange)) }
+            }
+        }
+        let refs = estadoReferencias(disco, indd, libro: libro).pendientes
+        if !refs.isEmpty { r.append(Alerta(texto: "Referencias a otros capítulos sin enlazar: \(refs.count)", icono: "link.badge.plus", color: .orange)) }
+        return r
     }
 
     func quitarAviso(_ i: Int) {
@@ -1643,6 +1770,35 @@ struct ResumenCorreo: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// Una línea en «Situación»: sin contestar, esperando respuesta o al día, con el último correo.
+struct LineaCorreo: View {
+    let estado: EstadoCorreo?
+    var body: some View {
+        if let e = estado, e.total > 0 {
+            if e.sinContestar, let s = e.ultimoSuyo {
+                Label("Sin contestar: \(nombreCorto(s)) el \(diaMesHora(s.fecha))", systemImage: "envelope.badge.fill").foregroundStyle(.orange)
+                    .help("\(s.asunto)\n\(s.resumen.prefix(200))")
+            } else if e.esperando, let m = e.ultimoMio {
+                Label("Le escribiste el \(diaMesHora(m.fecha)): \(e.diasEsperando == 0 ? "hoy" : "\(e.diasEsperando) días") sin respuesta", systemImage: "paperplane")
+                    .foregroundStyle(.secondary)
+            } else if let s = e.ultimoSuyo {
+                Label("Correo al día · último suyo: \(nombreCorto(s)) el \(diaMesHora(s.fecha))", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+    func nombreCorto(_ m: MensajeCorreo) -> String {
+        let n = m.nombre.isEmpty ? m.de : m.nombre
+        return n.split(separator: " ").first.map(String.init) ?? n
+    }
+}
+
+/// «2026-12-14» → «14-12»
+func diaMesDe(_ iso: String) -> String {
+    let p = iso.split(separator: "-")
+    return p.count == 3 ? "\(p[2])-\(p[1])" : iso
 }
 
 /// Hilos con los contactos del trabajo que no están en ningún capítulo.

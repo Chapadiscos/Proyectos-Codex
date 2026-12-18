@@ -510,6 +510,9 @@ struct ListaCorreos: View {
     var coordinador: [String] = []
     /// Qué significa cada correo (del estado de la pieza)
     var eventos: [EventoCorreo] = []
+    /// Cuántos enseñar (los más nuevos); el resto, con «Ver los N correos»
+    var limite: Int? = nil
+    @State private var todos = false
     @State private var correos: [MensajeCorreo]?
     @State private var error: String?
     @State private var errorAbrir: String?
@@ -528,7 +531,11 @@ struct ListaCorreos: View {
                 if cs.isEmpty {
                     Text("Ningún correo en los hilos asignados.").foregroundStyle(.secondary)
                 }
-                ForEach(cs) { c in fila(c) }
+                ForEach(todos || limite == nil ? cs : Array(cs.prefix(limite!))) { c in fila(c) }
+                if let l = limite, cs.count > l {
+                    Button(todos ? "Ver solo los \(l) últimos" : "Ver los \(cs.count) correos") { withAnimation { todos.toggle() } }
+                        .buttonStyle(.borderless).font(.callout)
+                }
                 if let e = errorAbrir { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption) }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Leyendo el correo…").foregroundStyle(.secondary) }

@@ -479,8 +479,8 @@
       "numero": 18,
       "titulo": "Noticia Topcon + ofertas de empleo",
       "paginas": "24",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/24 TopCom Noticia"],
         "correcciones": [],
@@ -489,16 +489,17 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20659, 20697],
-        "atendido_hasta": "2026-12-18 13:08:25"
+        "hilos": [20659, 20697, 20705],
+        "atendido_hasta": "2026-12-18 15:11:01"
       },
       "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Poner el logo de TOPCON HEALTHCARE junto a las imágenes." },
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el texto de la nota de prensa de Topcon y las ofertas de empleo (el correo del 18-12 13:06 solo trae imágenes)." }
+        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Poner el logo de TOPCON HEALTHCARE junto a las imágenes." }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-18", "texto": "«PAGINA 24 - NOTA DE PRENSA TOPCON» (Marilyn, 18-12 13:06): 2 imágenes («Fotoshoot Topcon Bewerkt-4.jpg» y «Ocular Surface Assessment Tools_01.png»), en «textos/24 TopCom Noticia». Además hay que poner el logo de TOPCON (pone TOPCON HEALTHCARE)." }
+        { "fecha": "2026-12-18", "texto": "«PAGINA 24 - NOTA DE PRENSA TOPCON» (Marilyn, 18-12 13:06): 2 imágenes («Fotoshoot Topcon Bewerkt-4.jpg» y «Ocular Surface Assessment Tools_01.png»), en «textos/24 TopCom Noticia». Además hay que poner el logo de TOPCON (pone TOPCON HEALTHCARE)." },
+        { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
+        { "fecha": "2026-12-18", "texto": "Juan Manuel («PAG. 24; topcon y ofertas empleo», 18-12 15:10): «PAG. 24.docx» con la noticia de Topcon (MYAH PRO, 2 fotos) y 5 ofertas de empleo (La Palma, Elche, Ceuta, Aranda de Duero y otra). Van aquí las que entren; las demás, para huecos en otras páginas.", "tipo": "info" }
       ]
     },
     {
