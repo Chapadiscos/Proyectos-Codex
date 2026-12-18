@@ -67,7 +67,7 @@ func piezaPeriodico(base: String, indd rel: String) -> Pieza? {
     p.paginas = paginasDe(pag).isEmpty ? nil : pag
     p.publicidad = palabras(tema).contains("publi") ? true : nil
     p.carpetas.indd = en("PAGINA * \(t).indd")
-    p.carpetas.pdfs = [en("PAGINA * \(t)*.pdf")]
+    p.carpetas.pdfs = [en("PAGINA * \(t)*.pdf"), en("PDFs/PAGINA * \(t)*.pdf")]   // los PDF de página, sueltos o en PDFs/
     p.carpetas.correcciones = ["correcciones/PAGINA * \(t)*.pdf"]
     if let o = originalPara(tema, base: base) { p.carpetas.originales = [o] }
     p.carpetas.excluirPdfs = []

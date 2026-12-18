@@ -326,7 +326,7 @@ func cambiosPorCorreo(_ p: Pieza, _ eventos: [EventoCorreo], coordinador: [Strin
     let pdf = contenidoPropio(envio.correo).adjuntos.contains { $0.lowercased().hasSuffix(".pdf") }
     if let v = envio.version ?? (ver == nil && pdf ? "V1" : nil) {
         if numeroVersion(v) > numeroVersion(ver) { pasar(ver == nil && numeroVersion(v) <= 1 ? .enviado : .correccionesEnviadas, v, envio) }
-    } else if [.galerada, .enMaquetacion, .correccionesRecibidas, .correccionesAplicadas].contains(fase) {
+    } else if [.galerada, .maquetadoEsperando, .enMaquetacion, .correccionesRecibidas, .correccionesAplicadas].contains(fase) {
         pasar(ver == nil ? .enviado : .correccionesEnviadas, nil, envio)
     }
     return r

@@ -33,6 +33,8 @@ enum Fase: String, CaseIterable, Identifiable {
     case sinOriginal = "sin_original"
     case wordRecibido = "word_recibido"
     case galerada
+    /// Maquetado, pero esperando respuesta de periodistas o correctores a una duda de la maquetación (usuario, 2026-12-18)
+    case maquetadoEsperando = "maquetado_esperando"
     case enMaquetacion = "en_maquetacion"
     case enviado
     case correccionesRecibidas = "correcciones_recibidas"
@@ -57,6 +59,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .sinOriginal: "Sin original"
         case .wordRecibido: "Word recibido"
         case .galerada: "Galerada"
+        case .maquetadoEsperando: "Maquetado - Esperando instrucciones"
         case .enMaquetacion: "Maquetado"
         case .enviado: "Enviado al autor"
         case .correccionesRecibidas: "Correcciones recibidas"
@@ -73,6 +76,7 @@ enum Fase: String, CaseIterable, Identifiable {
         case .sinOriginal: "tray"
         case .wordRecibido: "doc.text"
         case .galerada: "doc.richtext"
+        case .maquetadoEsperando: "questionmark.bubble"
         case .enMaquetacion: "rectangle.3.group"
         case .enviado: "paperplane"
         case .correccionesRecibidas: "envelope.badge"
@@ -88,6 +92,7 @@ enum Fase: String, CaseIterable, Identifiable {
         switch self {
         case .sinOriginal: .gray
         case .wordRecibido, .galerada, .enMaquetacion: .blue
+        case .maquetadoEsperando: .pink
         case .enviado: .purple
         case .correccionesRecibidas: .orange
         case .correccionesAplicadas: .teal
@@ -481,7 +486,8 @@ struct Documento: Identifiable {
     /// Lleva sola cada pieza a la fase que el disco dice sin dudas (solo hacia delante y solo entre
     /// Sin original, Word recibido, Galerada y Maquetado) y lo apunta en sus notas.
     func avanzarFases(_ docID: String, _ r: [String: EstadoDisco]) {
-        let orden: [Fase] = [.sinOriginal, .wordRecibido, .galerada, .enMaquetacion]
+        // «Esperando instrucciones» cuenta como Maquetado: el «Finalizar» no la saca de ahí
+        let orden: [Fase] = [.sinOriginal, .wordRecibido, .galerada, .enMaquetacion, .maquetadoEsperando]
         recargarSiCambiaron()
         guard let i = indice(docID) else { return }
         var cambios: [String: (fase: Fase, motivo: String)] = [:]
@@ -1074,6 +1080,11 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
                 cambiarFase(&p, a: .correccionesRecibidas) })
             r.append(Propuesta(id: "c-ok", titulo: "Contestaron el \(dia): pasar a «OK Autores»") { p in cambiarFase(&p, a: .okAutor) })
         }
+        // Esperando instrucciones de periodistas o correctores: su respuesta resuelve la duda
+        if p.faseEnum == .maquetadoEsperando {
+            r.append(Propuesta(id: "c-instr", titulo: "Contestaron el \(dia): pasar a «Maquetado»") { p in
+                cambiarFase(&p, a: .enMaquetacion) })
+        }
         r.append(Propuesta(id: "c-atendido", titulo: "Su correo del \(dia) no necesita respuesta: marcar como atendido") { p in
             var co = p.correo ?? Correo()
             co.atendidoHasta = formatoAtendido.string(from: s.fecha)
@@ -1081,7 +1092,9 @@ func propuestas(_ p: Pieza, _ d: EstadoDisco?, _ c: EstadoCorreo?) -> [Propuesta
         })
     }
     guard let d else { return r }
-    if let v = d.pdfVersion, numeroVersion(v) > numeroVersion(p.versionEnviada), let f = d.pdf?.fecha {
+    // Un anuncio no se envía al autor; y esperando instrucciones, el PDF ya es el que se mandó para preguntar
+    if p.publicidad != true, p.faseEnum != .maquetadoEsperando,
+       let v = d.pdfVersion, numeroVersion(v) > numeroVersion(p.versionEnviada), let f = d.pdf?.fecha {
         // Si ya se le había enviado una versión, esta lleva sus correcciones
         let destino: Fase = p.versionEnviada != nil || numeroVersion(v) > 1 ? .correccionesEnviadas : .enviado
         r.append(Propuesta(id: "pdf", titulo: "Hay un PDF \(v) del \(diaMes(f)): marcar «\(destino.nombre) \(v)»") { p in
