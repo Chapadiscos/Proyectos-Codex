@@ -519,9 +519,26 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         def sin_tildes(x):
             return unicodedata.normalize('NFKD', x).encode('ascii', 'ignore').decode().lower()
         firmas = [e.texto.strip() for e in elementos if e.papel == 'autores' and e.texto.strip()]
+        import hashlib
+
+        def huella(r):
+            with open(r, 'rb') as fh:
+                return hashlib.md5(fh.read()).hexdigest()
+        # La misma foto con dos nombres («Fotografía 1.jpg» y «Curso … 1.jpg»): una sola vez
+        usadas = set()
+        for x in [r for f in salida_fig for r in f['archivos']] + [r for su in sueltas for r in su['archivos']]:
+            try:
+                usadas.add(huella(x))
+            except OSError:
+                pass
         for a in sorted(libres):
             if not re.search(r'(?i)\.(jpe?g|png|tiff?|psd|pdf)$', a):
                 continue
+            h = huella(os.path.join(carpeta, a))
+            if h in usadas:
+                print('Aviso: sin usar «%s»: es la misma foto que otra de la carpeta' % a)
+                continue
+            usadas.add(h)
             nombre_foto = sin_tildes(os.path.splitext(a)[0])
             firma = next((f for f in firmas
                           if sum(1 for w in re.findall(r'[a-z]{4,}', sin_tildes(f)) if w not in ('prof', 'dres', 'dras') and w in nombre_foto) >= 2), '')
@@ -576,6 +593,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'historia': historia,
         'banda': banda,
         'abarcan': list(conf.get('columnas', {}).get('abarcan', [])),
+        'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),
         'filete_columnas': {'grosor': float(conf.get('columnas', {}).get('filete', 0) or 0),
                             'color': conf.get('columnas', {}).get('color_filete', 'Black')},
         'capitulo': {

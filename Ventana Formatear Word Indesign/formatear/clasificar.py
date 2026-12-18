@@ -508,7 +508,7 @@ def _in_memoriam(elementos, encabezados=()):
                     e.notas.append('In memoriam: título de la colaboración')
             elif len(serie) == 1 or all(e.origen in encabezados for e in serie):
                 for e in serie:
-                    e.papel = 'ladillo2'
+                    e.papel = 'ladillo3'        # estilo propio: a la izquierda, sin subrayar
                     e.notas.append('In memoriam: ladillo')
             else:
                 _firma_con_cargo(serie[:-1])

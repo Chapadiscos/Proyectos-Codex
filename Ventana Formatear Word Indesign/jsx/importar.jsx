@@ -342,9 +342,11 @@ function importar(m) {
         }
         paginasHastaQueQuepa();
         // Páginas sobrantes al final (si el texto ocupa menos que la maqueta): sin texto ni
-        // figuras o tablas colocadas en ellas.
+        // figuras o tablas colocadas en ellas. La segunda (la de interior de la maqueta) se queda,
+        // salvo en las publicaciones por páginas (Información Oftalmológica: las dos son iguales y
+        // una noticia de una página no debe llevar otra vacía).
         function quitarPaginasSobrantes() {
-            for (var i = d.pages.length - 1; i > 1; i--) {
+            for (var i = d.pages.length - 1; i > (m.por_paginas ? 0 : 1); i--) {
                 var pg = d.pages[i], usada = false, its = pg.pageItems.everyItem().getElements();
                 for (var j = 0; j < its.length && !usada; j++) {
                     var it = its[j];
