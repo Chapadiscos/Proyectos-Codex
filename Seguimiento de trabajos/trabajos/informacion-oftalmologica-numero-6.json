@@ -52,14 +52,17 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": []
+        "hilos": [20699],
+        "atendido_hasta": "2026-12-18 13:10:14"
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: En maquetación" },
         { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." },
-        { "fecha": "2026-12-17", "texto": "Página 22 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." }
+        { "fecha": "2026-12-17", "texto": "Página 22 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
+        { "fecha": "2026-12-18", "texto": "Marilyn (18-12 13:08, «PAGINA 22»): manda «NOTA DE PRENSA BVI.pdf» para la pág. 22." },
+        { "fecha": "2026-12-18", "texto": "«NOTA DE PRENSA BVI.pdf» de Marilyn (18-12 13:08) comprobado: idéntico byte a byte a «publis/BVI_nota-prensa_6-2026.pdf» (mismo md5). No hay que sustituir nada." }
       ]
     },
     {
@@ -209,8 +212,8 @@
       "numero": 8,
       "titulo": "SOM",
       "paginas": "3-4, 6-7",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/03-07 SOM"],
         "correcciones": [],
@@ -227,7 +230,8 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-18", "texto": "Pág. 7, premios de la Reunión de la SOM (Marilyn, 18-12 12:22): «premios som.docx» y 5 fotos (Mejor caso clínico, Zeiss, Facoelche, NOAPS, SOM), en «textos/03-07 SOM/07 Premios». Faltan los originales de las págs. 3-4 y 6." },
         { "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6 (Marilyn, «FOTOS SOM 1/3» 12:34 y «2/3» 12:37), en «textos/03-07 SOM/03-06 Fotos», por orden del programa: 1) Ventana del Residente; 2) MR Oftalmología Digital; 3) MR Controversias actuales (las fotos de la Dra. Muriel y el Dr. Andrée van juntas donde dice «Por el Bloque de Retina participaron los Dres. Aurora Muriel y Oscar Andrée»); 4) Conferencia SOM; 5) Reconocimiento SOM Semblanza. La foto de la discusión de paneles puede ir en cualquier página menos la 7. Los nombres de las fotos son los pies." },
-        { "fecha": "2026-12-18", "texto": "«FOTOS SOM 3/3» (Marilyn, 12:39), también en «textos/03-07 SOM/03-06 Fotos»: 6) Up to date (1 foto); 7) MR Oftalmología deportiva (2); 8) Rapid Fire (1); 9) Discusión de pósteres (es la foto «de la discusión de paneles» del 2/3, que puede ir en cualquier página menos la 7). Fotos de las págs. 3, 4 y 6 completas: 16 en total." }
+        { "fecha": "2026-12-18", "texto": "«FOTOS SOM 3/3» (Marilyn, 12:39), también en «textos/03-07 SOM/03-06 Fotos»: 6) Up to date (1 foto); 7) MR Oftalmología deportiva (2); 8) Rapid Fire (1); 9) Discusión de pósteres (es la foto «de la discusión de paneles» del 2/3, que puede ir en cualquier página menos la 7). Fotos de las págs. 3, 4 y 6 completas: 16 en total." },
+        { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" }
       ]
     },
     {
@@ -235,8 +239,8 @@
       "numero": 10,
       "titulo": "Canarias Oftalmológica",
       "paginas": "8-10",
-      "fase": "word_recibido",
-      "fase_confirmada": false,
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/08-10 Canarias Oftalmologia"],
         "correcciones": [],
@@ -254,7 +258,8 @@
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:48 (Juan Manuel, «CANARIAS OFTALMOLOGICA PAGS. 8 A 10»), guardado en textos/." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." },
         { "fecha": "2026-12-17", "texto": "Fotos por WeTransfer (Marilyn, 17-12 16:43): «Fotos IO Canarias Oftal 2026_12_09.pptx», guardadas en la carpeta." },
-        { "fecha": "2026-12-18", "texto": "Vinculada a «PAGINA 08-10 Canarias Oftalmologia.indd» (en maquetación el 18-12)." }
+        { "fecha": "2026-12-18", "texto": "Vinculada a «PAGINA 08-10 Canarias Oftalmologia.indd» (en maquetación el 18-12)." },
+        { "fecha": "2026-12-18", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {
@@ -409,10 +414,11 @@
       "correo": {
         "asuntos": ["IN MEMORIAN RAMON CASTELLO", "IN MEMORIAM RAMON CASTELLO"],
         "hilos": [20614, 20627, 20623, 20655],
-        "atendido_hasta": "2026-12-18 11:39:22"
+        "atendido_hasta": "2026-12-18 12:47:24"
       },
       "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Marilyn lo ha mandado al Director General de SANTEN para que lo revise y ponga los pies de foto (solo tiene pie la foto con su nombre)." }
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Marilyn lo ha mandado al Director General de SANTEN para que lo revise y ponga los pies de foto (solo tiene pie la foto con su nombre)." },
+        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Corregir la firma: «Prof. Francisco José Muñoz Negrete» (Marilyn, 18-12 12:46)." }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
@@ -432,7 +438,8 @@
         { "fecha": "2026-12-18", "texto": "Fase: Enviado al autor → Maquetado - Esperando instrucciones (correo del 18-12 09:42: maquetado, a falta de los pies de foto)" },
         { "fecha": "2026-12-18", "texto": "Fase: Maquetado - Esperando instrucciones → Enviado al autor" },
         { "fecha": "2026-12-18", "texto": "Usuario: está enviado al autor para que lo corrija (V1 del 18-12 09:42)." },
-        { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» reenviado también a Juan Manuel el 18-12 a las 11:39." }
+        { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» reenviado también a Juan Manuel el 18-12 a las 11:39." },
+        { "fecha": "2026-12-18", "texto": "Marilyn (18-12 12:46), sobre el PDF V1: la firma es «Prof. Francisco José Muñoz Negrete»." }
       ]
     },
     {
@@ -470,21 +477,23 @@
       "fase": "sin_original",
       "fase_confirmada": false,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/24 TopCom Noticia"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20659],
-        "atendido_hasta": "2026-12-18 09:52:14"
+        "hilos": [20659, 20697],
+        "atendido_hasta": "2026-12-18 13:08:25"
       },
       "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Fotos: Marilyn dice (18-12 09:52, a Juan Manuel) que las de Topcon las manda hoy; las demás ya están todas." }
+        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Poner el logo de TOPCON HEALTHCARE junto a las imágenes." },
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el texto de la nota de prensa de Topcon y las ofertas de empleo (el correo del 18-12 13:06 solo trae imágenes)." }
       ],
       "notas": [
-        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." }
+        { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
+        { "fecha": "2026-12-18", "texto": "«PAGINA 24 - NOTA DE PRENSA TOPCON» (Marilyn, 18-12 13:06): 2 imágenes («Fotoshoot Topcon Bewerkt-4.jpg» y «Ocular Surface Assessment Tools_01.png»), en «textos/24 TopCom Noticia». Además hay que poner el logo de TOPCON (pone TOPCON HEALTHCARE)." }
       ]
     },
     {
