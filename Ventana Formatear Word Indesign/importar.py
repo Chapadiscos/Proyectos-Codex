@@ -595,6 +595,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'historia': historia,
         'banda': banda,
         'abarcan': list(conf.get('columnas', {}).get('abarcan', [])),
+        'columnas_separadas': bool(conf.get('columnas', {}).get('separadas')),
         'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),
         # Publicaciones por páginas: las páginas que da el planillo, del nombre de la carpeta del
         # Word («08-10 Canarias Oftalmologia» → 3; «17 Jornada…» → 1). La galerada lleva al menos

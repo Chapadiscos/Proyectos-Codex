@@ -102,6 +102,72 @@ function espacioInterlineado(historia) {
     return n;
 }
 
+// Cabecera independiente y columnas separadas ([columnas] separadas, Información Oftalmológica):
+// cada marco de varias columnas pasa a un marco por columna, enlazados; la cabecera de la noticia
+// (párrafos que abarcan las columnas, arriba del marco) va a un marco propio que se ajusta a su
+// alto, y el texto empieza a la misma distancia que antes. El filete del medianil, desde debajo de
+// la cabecera. De atrás adelante, para encontrar cada cabecera antes de mover nada.
+function separarColumnas(d, st, res) {
+    var marcos = st.textContainers, nCab = 0, nCol = 0;
+    function prefs(fr, tfp) {
+        fr.textFramePreferences.properties = { textColumnCount: 1, insetSpacing: tfp.insetSpacing, firstBaselineOffset: tfp.firstBaselineOffset,
+            minimumFirstBaselineOffset: tfp.minimumFirstBaselineOffset, verticalJustification: VerticalJustification.TOP_ALIGN };
+    }
+    for (var k = marcos.length - 1; k >= 0; k--) {
+        var F = marcos[k];
+        if (F.constructor.name != "TextFrame" || F.textFramePreferences.textColumnCount != 2) continue;
+        var g = F.geometricBounds, pg = F.parentPage, tfp = F.textFramePreferences, gut = tfp.textColumnGutter;
+        if (!pg) continue;
+        var colW = (g[3] - g[1] - gut) / 2, props = { appliedObjectStyle: F.appliedObjectStyle };
+        var ps = F.paragraphs.everyItem().getElements(), n = 0;
+        // en el primer marco, las notas que haya delante de la cabecera («5 fotos con los pies
+        // debajo») van con ella a su marco
+        if (!F.previousTextFrame) while (n < ps.length && n < 4 && ps[n].spanColumnType != SpanColumnTypeOptions.SPAN_COLUMNS) n++;
+        if (n && (n >= ps.length || ps[n].spanColumnType != SpanColumnTypeOptions.SPAN_COLUMNS)) n = 0;
+        while (n < ps.length && ps[n].spanColumnType == SpanColumnTypeOptions.SPAN_COLUMNS && ps[n].insertionPoints[0].parentTextFrames[0].id == F.id) n++;
+        if (n && ps[n - 1].spanColumnType != SpanColumnTypeOptions.SPAN_COLUMNS) n = 0;
+        var yC = g[0], H = null;
+        if (n && n < ps.length) {
+            var ult = ps[n - 1], hueco = ps[n].lines[0].baseline - ult.lines[-1].baseline;
+            H = pg.textFrames.add(props);
+            H.geometricBounds = [g[0], g[1], g[0] + 60, g[3]];
+            prefs(H, tfp);
+            st.characters.itemByRange(ps[0].characters[0], ult.characters[-1]).move(LocationOptions.AT_BEGINNING, H.parentStory);
+            var hs = H.parentStory;
+            if (hs.characters[-1].contents == "\r") hs.characters[-1].remove();
+            hs.paragraphs.everyItem().spanColumnType = SpanColumnTypeOptions.SINGLE_COLUMN;
+            H.textFramePreferences.autoSizingReferencePoint = AutoSizingReferenceEnum.TOP_CENTER_POINT;
+            H.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
+            yC = H.geometricBounds[2] + 3;
+            nCab++;
+        }
+        F.textFramePreferences.textColumnCount = 1;
+        F.geometricBounds = [yC, g[1], g[2], g[1] + colW];
+        var C2 = pg.textFrames.add(props);
+        C2.geometricBounds = [yC, g[1] + colW + gut, g[2], g[3]];
+        prefs(C2, tfp);
+        var sig = F.nextTextFrame;
+        if (sig) F.nextTextFrame = NothingEnum.NOTHING;
+        F.nextTextFrame = C2;
+        if (sig) C2.nextTextFrame = sig;
+        nCol++;
+        if (H) {     // misma distancia que antes entre la cabecera y la primera línea del texto
+            try {
+                var dlt = hueco - (F.lines[0].baseline - H.parentStory.lines[-1].baseline);
+                yC += dlt;
+                F.geometricBounds = [yC, g[1], g[2], g[1] + colW];
+                C2.geometricBounds = [yC, g[1] + colW + gut, g[2], g[3]];
+            } catch (e) {}
+            var xm = g[1] + colW + gut / 2, ls = pg.graphicLines.everyItem().getElements();
+            for (var i = 0; i < ls.length; i++) {
+                var b = ls[i].geometricBounds;
+                if (Math.abs(b[1] - b[3]) < 0.1 && Math.abs(b[1] - xm) < 1 && b[0] < yC + 5 && b[2] > yC) ls[i].geometricBounds = [yC, b[1], b[2], b[3]];
+            }
+        }
+    }
+    if (nCol) res.push("Columnas en marcos separados: " + nCol + " páginas; cabeceras en su marco: " + nCab);
+}
+
 function rellenarCornisa(marco, lineas) {
     var ps = marco.parentStory.paragraphs;     // los de la historia: si los autores desbordan, el título no está en el marco
     for (var i = 0; i < lineas.length && i < ps.length; i++) {
@@ -310,6 +376,19 @@ function importar(m) {
                 }
             }
             if (nAb) res.push("Cabeceras sobre las dos columnas: " + nAb + " párrafos");
+            // Columnas separadas: cada noticia que empieza a mitad del texto, arriba de un marco
+            // (salto de marco al final de la anterior), para darle luego su marco de cabecera
+            if (m.columnas_separadas) {
+                var nSalto = 0, primeraCab = true;     // la primera cabecera no (puede llevar notas delante)
+                if (psH.length && psH[0].spanColumnType == SpanColumnTypeOptions.SPAN_COLUMNS) primeraCab = false;
+                for (var i = 1; i < psH.length; i++) {
+                    if (psH[i].spanColumnType != SpanColumnTypeOptions.SPAN_COLUMNS || psH[i - 1].spanColumnType == SpanColumnTypeOptions.SPAN_COLUMNS) continue;
+                    if (primeraCab) { primeraCab = false; continue; }
+                    var fin = psH[i - 1].characters[-1];
+                    if (fin.contents == "\r") { fin.contents = SpecialCharacters.FRAME_BREAK; nSalto++; }
+                }
+                if (nSalto) res.push("Noticias que empiezan en página nueva: " + nSalto);
+            }
         }
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
@@ -954,6 +1033,11 @@ function importar(m) {
                 }
             }
             if (nFil) res.push("Filetes entre columnas: " + nFil);
+        }
+        if (m.columnas_separadas) {
+            var stP = null;
+            for (var s = 0; s < d.stories.length; s++) if (!stP || d.stories[s].paragraphs.length > stP.paragraphs.length) stP = d.stories[s];
+            try { separarColumnas(d, stP, res); } catch (e) { res.push("Aviso: no he podido separar las columnas: " + e + " (línea " + e.line + ")"); }
         }
 
         // Banda con el texto del Word: en la variable «Banda» de la maestra, así también la llevan

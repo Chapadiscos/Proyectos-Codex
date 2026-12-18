@@ -49,6 +49,10 @@ abarcan = ["01-ANTETITULO", "02-TITULO", "03-ENTRADILLA", "09-autor filetes"]
 # negro; en las páginas de un anunciante, a veces de su color: a mano)
 filete = 0.5
 color_filete = "Black"
+# Cabecera independiente y columnas separadas (usuario 2026-12-18): al final, la cabecera de cada
+# noticia en un marco propio y cada columna en su marco, enlazados; las noticias que empiezan a
+# mitad del texto pasan arriba del marco siguiente.
+separadas = true
 
 [caracter]
 negrita         = "Negrita"   # creado en la maqueta: Helvetica Neue 75 Bold
