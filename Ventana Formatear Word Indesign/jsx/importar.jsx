@@ -919,8 +919,16 @@ function importar(m) {
             if (nFil) res.push("Filetes entre columnas: " + nFil);
         }
 
-        // Banda en cada página (sobrescrita de la maestra), con el texto del Word; sin banda, fuera.
-        if (bandas.length) {
+        // Banda con el texto del Word: en la variable «Banda» de la maestra, así también la llevan
+        // las páginas que se añadan después (sin la variable, maqueta antigua: sobrescrita en cada
+        // página). Sin banda, fuera de la maestra: tampoco sale en las páginas nuevas.
+        var varBanda = d.textVariables.itemByName("Banda");
+        if (bandas.length && m.banda && varBanda.isValid) {
+            varBanda.variableOptions.contents = m.banda;
+            res.push("Banda: «" + m.banda + "» arriba de cada página (variable «Banda» de la maestra)");
+        } else if (bandas.length && !m.banda) {
+            for (var i = bandas.length - 1; i >= 0; i--) bandas[i].remove();
+        } else if (bandas.length) {
             for (var pg = 0; pg < d.pages.length; pg++) {
                 var pag = d.pages[pg];
                 for (var i = 0; i < bandas.length; i++) {
