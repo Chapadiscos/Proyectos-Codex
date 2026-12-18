@@ -598,6 +598,14 @@ function importar(m) {
                 var caja = [y, x0 + i * w, y + w * 0.75, x0 + (i + 1) * w];
                 var r = pliego.rectangles.add({ geometricBounds: caja });
                 try { r.appliedObjectStyle = d.objectStyles.itemByName(m.figura.estilo_objeto); } catch (e) {}
+                // [figuras] sin_trazo (Información Oftalmológica: las fotos van sin filete; en la
+                // portada sí lo llevan, a mano): sin trazo ni relleno; si no, el marco cogía el
+                // trazo por defecto del documento (0,5 pt negro)
+                if (m.figura.sin_trazo) try {
+                    r.strokeWeight = 0;
+                    r.strokeColor = d.swatches.itemByName("None");
+                    r.fillColor = d.swatches.itemByName("None");
+                } catch (e) {}
                 try { r.frameFittingOptions.autoFit = false; } catch (e) {}
                 r.geometricBounds = caja;
                 var ratio = 0.75;

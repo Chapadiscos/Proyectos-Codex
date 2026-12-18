@@ -79,6 +79,9 @@ ancho          = 230      # mm: el ancho de la caja de texto (280 − 25 − 25)
 
 [figuras]
 estilo_objeto = ""   # no hay estilo de objeto: no se aplica
+# Las fotos, sin filete (el trazo por defecto del documento es 0,5 pt negro). Llevan filete las de
+# la portada y fondo de color los recuadros de texto e imágenes: a mano.
+sin_trazo = true
 ancho         = 111       # mm: el ancho de una columna
 filete        = 0.5       # pt: filete blanco entre las imágenes de una figura compuesta
 # Fotos y tablas en la mesa de trabajo, junto a la página donde se citan: la revista es de diseño
