@@ -385,9 +385,10 @@
       "numero": 16,
       "titulo": "In memoriam Ramón Castelló",
       "paginas": "19",
-      "fase": "maquetado_esperando",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-18 09:29:46",
+      "fase_a_mano": "2026-12-18 11:01:14",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/19 In memoriam Jose Castello"],
         "correcciones": ["correcciones/PAGINA * In memoriam Jose Castello*.pdf"],
@@ -418,7 +419,9 @@
         { "fecha": "2026-12-18", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-18", "texto": "Resuelto (pendiente mío): Mandar a Marilyn el obituario de Ramón Castelló a lo largo del viernes 18-12: lo envía al Director General de SANTEN para que lo revise y ponga los pies de foto (el lunes 21 es su último día antes de vacaciones)." },
         { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» enviado a Marilyn el 18-12 a las 09:42 (el de las 09:28 salió sin el PDF), a falta de los pies de foto. Marilyn: «¡¡Ahora sí!! Gracias, ya lo he enviado» (09:46)." },
-        { "fecha": "2026-12-18", "texto": "Fase: Enviado al autor → Maquetado - Esperando instrucciones (correo del 18-12 09:42: maquetado, a falta de los pies de foto)" }
+        { "fecha": "2026-12-18", "texto": "Fase: Enviado al autor → Maquetado - Esperando instrucciones (correo del 18-12 09:42: maquetado, a falta de los pies de foto)" },
+        { "fecha": "2026-12-18", "texto": "Fase: Maquetado - Esperando instrucciones → Enviado al autor" },
+        { "fecha": "2026-12-18", "texto": "Usuario: está enviado al autor para que lo corrija (V1 del 18-12 09:42)." }
       ]
     },
     {
@@ -512,12 +515,15 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": []
+        "hilos": [20677]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Juan Manuel: ¿los carteles (Canarias, Controversias, Fdez-Vega, Plástica) van aparte, para rellenar huecos? (pregunta del 18-12 10:57)" }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." }
+        { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." },
+        { "fecha": "2026-12-18", "texto": "Pregunta a Juan Manuel (18-12 10:57, al recibir el planillo): si los carteles van aparte, para rellenar los huecos que hagan falta." }
       ]
     },
     {
