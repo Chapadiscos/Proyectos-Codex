@@ -326,8 +326,10 @@ class Generador:
             else:
                 estilo = self.parrafo[ESTILO_DE.get(e.papel, e.papel)]
             # Ladillos seguidos: el de nivel inferior, justo debajo de otro, sin espacio antes
-            # (norma para todas las publicaciones)
-            if anterior is not None and NIVEL_LADILLO.get(e.papel, 0) > NIVEL_LADILLO.get(anterior.papel, 9):
+            # (norma para todas las publicaciones, salvo las que piden el espacio de cada estilo:
+            # [reglas] espacio_entre_ladillos = true, Información Oftalmológica)
+            if anterior is not None and not self.conf.get('reglas', {}).get('espacio_entre_ladillos') \
+                    and NIVEL_LADILLO.get(e.papel, 0) > NIVEL_LADILLO.get(anterior.papel, 9):
                 attrs += ' SpaceBefore="0"'
             # Cada bibliografía empieza en 1 (varias en un documento: los comentarios de Acta)
             if e.papel == 'bibliografia' and (k == 0 or visibles[k - 1].papel != 'bibliografia'):
