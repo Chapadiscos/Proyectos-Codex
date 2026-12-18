@@ -886,6 +886,30 @@ function importar(m) {
         // Filete entre columnas ([columnas] filete, Información Oftalmológica): vertical en el centro
         // de cada medianil de los marcos de varias columnas con texto, desde arriba del marco hasta
         // abajo, cortado donde hay párrafos sobre todas las columnas (la cabecera de una noticia).
+        // Color del artículo ([color_articulo], Información Oftalmológica): título y capitular del
+        // primer párrafo (el filete lo lleva en filete_columnas)
+        if (m.color_articulo && m.color_articulo.muestra) {
+            var colArt = d.swatches.itemByName(m.color_articulo.muestra), hechoT = false, hechoC = false;
+            if (!colArt.isValid) res.push("Aviso: no está la muestra «" + m.color_articulo.muestra + "» en el documento");
+            else {
+                var hs = d.stories.everyItem().getElements();
+                for (var s = 0; s < hs.length && !(hechoT && hechoC); s++) {
+                    var ps = hs[s].paragraphs.everyItem().getElements();
+                    for (var i = 0; i < ps.length && !(hechoT && hechoC); i++) {
+                        var nm = ps[i].appliedParagraphStyle.name;
+                        var conTexto = /[0-9A-Za-z\u00C0-\u024F]/.test(ps[i].contents);    // no el hueco de título (un marcador) que se quita luego
+                        if (!conTexto) continue;
+                        if (!hechoT && nm == m.color_articulo.titulo) { ps[i].fillColor = colArt; hechoT = true; }
+                        else if (!hechoC && nm == m.color_articulo.capitular) {
+                            var nCap = Math.max(ps[i].dropCapCharacters, 1);
+                            ps[i].characters.itemByRange(0, Math.min(nCap, ps[i].characters.length) - 1).fillColor = colArt;
+                            hechoC = true;
+                        }
+                    }
+                }
+                res.push("Color del artículo: " + m.color_articulo.muestra + (hechoT ? "" : " (sin título)") + (hechoC ? "" : " (sin capitular)"));
+            }
+        }
         if (m.filete_columnas && m.filete_columnas.grosor) {
             var nFil = 0, colorFil = null;
             try { colorFil = d.swatches.itemByName(m.filete_columnas.color || "Black"); if (!colorFil.isValid) colorFil = null; } catch (e) {}

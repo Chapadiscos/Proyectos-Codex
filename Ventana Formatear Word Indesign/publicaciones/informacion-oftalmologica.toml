@@ -161,3 +161,38 @@ noticias = true
 # a su libro en orden de página (si no hay libro, lo crea con este nombre).
 por_paginas = true
 libro = "Informacion Oftalmologica n.{numero} {año}.indb"
+
+[color_articulo]
+# Cada artículo lleva un color de esta lista en el título, la capitular del primer párrafo y los
+# filetes entre columnas (usuario 2026-12-18). Los colores rotan: no se repite uno igual o parecido
+# (distancia de color menor que «parecido») a menos de «cerca» páginas, y entre los que valen se
+# elige al azar uno de los menos usados en el número. Los In memoriam van en negro, como se publican.
+# Registro de cada número (página → color), en su carpeta: «Colores IO.json»; se puede corregir a
+# mano si un artículo se maqueta con otro color. Son las muestras PANTONE de la maqueta (sin la 133,
+# igual que la 1665, ni el gris 444), en CMYK.
+registro = "Colores IO.json"
+cerca = 4
+parecido = 35
+
+[color_articulo.muestras]
+"PANTONE 104 EC" = [30.2, 29, 100, 11.8]
+"PANTONE 110 EC" = [12.9, 25.9, 100, 2.7]
+"PANTONE 1665 EC" = [1.6, 74.5, 87.1, 0]
+"PANTONE 1805 EC" = [17.6, 100, 78.8, 7.8]
+"PANTONE 214 EC" = [6.7, 100, 25.1, 1.2]
+"PANTONE 219 EC" = [6.7, 96.9, 0.8, 0]
+"PANTONE 2592 EC" = [63.1, 93.3, 2, 0.4]
+"PANTONE 265 EC" = [62, 76.9, 3.5, 0]
+"PANTONE 272 EC" = [62.7, 59.2, 3.9, 0]
+"PANTONE 279 EC" = [63.1, 34.9, 3.9, 0]
+"PANTONE 311 EC" = [57.3, 0.4, 13.3, 0]
+"PANTONE 3268 EC" = [82, 1.6, 55.7, 0]
+"PANTONE 364 EC" = [85.9, 32.5, 100, 23.9]
+"PANTONE 464 EC" = [32.2, 65.1, 100, 37.6]
+"PANTONE 4995 C" = [29.9, 62.7, 42.4, 22.7]
+"PANTONE 7412 EC" = [10.2, 60.4, 91, 1.2]
+"PANTONE 7468 EC" = [100, 36.5, 24.7, 9.4]
+"PANTONE 7488 EC" = [46.3, 1.2, 65.9, 0]
+"PANTONE 7496 EC" = [61.2, 31, 94.1, 16.1]
+"PANTONE 7503 EC" = [26.7, 31, 57.3, 10.6]
+"PANTONE 7530 EC" = [31, 34.5, 45.9, 15.3]

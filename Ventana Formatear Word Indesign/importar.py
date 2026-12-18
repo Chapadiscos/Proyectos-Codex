@@ -587,6 +587,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         json.dump({'documento': nombre + '.indd', 'marcas': marcas}, f, ensure_ascii=False, indent=1)
 
     nombre_indd = os.path.join(carpeta_indd or destino_dir, nombre + '.indd')
+    # Información Oftalmológica: color del artículo (no en los In memoriam, que van en negro)
+    color = color_articulo(conf, carpeta) if conf.get('color_articulo') and not banda else None
     manifiesto = {
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
@@ -599,7 +601,10 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         # esas, aunque el texto ocupe menos (el resto, para las fotos) (usuario 2026-12-18).
         'paginas_planillo': paginas_planillo(carpeta) if conf.get('paginas', {}).get('por_paginas') else 0,
         'filete_columnas': {'grosor': float(conf.get('columnas', {}).get('filete', 0) or 0),
-                            'color': conf.get('columnas', {}).get('color_filete', 'Black')},
+                            'color': color or conf.get('columnas', {}).get('color_filete', 'Black')},
+        # Color del artículo en el título y la capitular del primer párrafo (y el filete, arriba)
+        'color_articulo': {'muestra': color, 'titulo': conf['parrafo'].get('capitulo_titulo', ''),
+                           'capitular': conf['parrafo'].get('primer_texto', '')} if color else None,
         'capitulo': {
             'numero': cap.datos['numero'] if cap else '',
             'titulo': cap.datos['titulo'] if cap else '',
@@ -695,6 +700,84 @@ def cabecera(documento, conf):
     res = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
     os.unlink(f.name)
     return (res.stdout + res.stderr).replace('\r', '\n').strip()
+
+
+def _lab(cmyk):
+    """CMYK (0-100) → Lab aproximado (sin perfil), para comparar colores."""
+    c, m, y, k = [v / 100 for v in cmyk]
+    rgb = [(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)]
+    lin = [((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in rgb]
+    X = (0.4124 * lin[0] + 0.3576 * lin[1] + 0.1805 * lin[2]) / 0.95047
+    Y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    Z = (0.0193 * lin[0] + 0.1192 * lin[1] + 0.9505 * lin[2]) / 1.08883
+    f = lambda t: t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+    return (116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z)))
+
+
+def _distancia_color(a, b):
+    return sum((x - y) ** 2 for x, y in zip(_lab(a), _lab(b))) ** .5
+
+
+def color_articulo(conf, carpeta):
+    """Color del artículo ([color_articulo], Información Oftalmológica): no igual ni parecido a los
+    de las páginas cercanas del número y, entre los que valen, uno de los menos usados (rotan), al
+    azar. Se apunta en el registro de la carpeta del número; si la página ya tiene color, se repite."""
+    import random
+    ca = conf.get('color_articulo') or {}
+    muestras = ca.get('muestras') or {}
+    if not muestras:
+        return None
+    nombre = os.path.basename(os.path.normpath(carpeta))
+    m = re.match(r'\s*(\d{1,3})(?:\s*-\s*(\d{1,3}))?(?!\d)', nombre)
+    # carpeta del número: «06-NOVIEMBRE-DICIEMBRE 2026», por encima de la del Word
+    numero, c = None, os.path.abspath(carpeta)
+    while os.path.dirname(c) != c:
+        if re.match(r'^\d{1,2}-\D+\d{4}$', os.path.basename(c)):
+            numero = c
+            break
+        c = os.path.dirname(c)
+    registro = os.path.join(numero, ca.get('registro', 'Colores.json')) if numero and m else None
+    datos = {}
+    if registro and os.path.exists(registro):
+        try:
+            with open(registro, encoding='utf-8') as f:
+                datos = json.load(f)
+        except (OSError, ValueError) as e:
+            print('Aviso: no he podido leer el registro de colores (%s): %s' % (os.path.basename(registro), e))
+            datos = {}
+    if m:
+        a = int(m.group(1)); b = int(m.group(2) or a)
+        clave = '%02d' % a
+        if clave in datos and datos[clave].get('color') in muestras:
+            print('Color del artículo: %s (el que ya tenía la página %s en el registro)' % (datos[clave]['color'], clave))
+            return datos[clave]['color']
+    else:
+        a = b = None
+    cerca, parecido = ca.get('cerca', 4), ca.get('parecido', 35)
+    vecinos = [v for k, v in datos.items() if a is not None and k != '%02d' % a and v.get('cmyk')
+               and v.get('desde', 0) - b <= cerca and a - v.get('hasta', 0) <= cerca]
+    usos = {n: sum(1 for v in datos.values() if v.get('color') == n) for n in muestras}
+    validos = [n for n, cmyk in muestras.items()
+               if all(_distancia_color(cmyk, v['cmyk']) >= parecido for v in vecinos)]
+    if validos:
+        menos = min(usos[n] for n in validos)
+        elegido = random.choice([n for n in validos if usos[n] == menos])
+    else:       # ninguno lo bastante distinto: el más alejado de los vecinos
+        elegido = max(muestras, key=lambda n: min(_distancia_color(muestras[n], v['cmyk']) for v in vecinos))
+        print('Aviso: todos los colores se parecen a alguno de las páginas cercanas: %s, el más distinto' % elegido)
+    if registro:
+        datos['%02d' % a] = {'color': elegido, 'cmyk': muestras[elegido], 'desde': a, 'hasta': b,
+                             'tema': re.sub(r'^\s*\d+(\s*-\s*\d+)?\s*', '', nombre)}
+        try:
+            with open(registro, 'w', encoding='utf-8') as f:
+                # una página por línea, para corregirlo a mano si hace falta
+                f.write('{\n' + ',\n'.join(' %s: %s' % (json.dumps(k), json.dumps(v, ensure_ascii=False))
+                                             for k, v in sorted(datos.items())) + '\n}\n')
+        except OSError as e:
+            print('Aviso: no he podido guardar el registro de colores: %s' % e)
+    print('Color del artículo: %s%s' % (elegido, ' (páginas cercanas: %s)' % ', '.join(
+        '%s %s' % (k, v['color']) for k, v in sorted(datos.items()) if v in vecinos) if vecinos else ''))
+    return elegido
 
 
 def paginas_planillo(carpeta):
