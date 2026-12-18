@@ -862,6 +862,55 @@ function importar(m) {
         if (ultimo.overflows) res.push("Aviso: sigue sobrando texto al final: faltan páginas" + marcaMarco(d, ultimo));
         res.push("Figuras: " + m.figuras.length + " · Tablas: " + m.tablas.length + " · Imágenes sin pie: " + m.sueltas.length);
 
+        // Filete entre columnas ([columnas] filete, Información Oftalmológica): vertical en el centro
+        // de cada medianil de los marcos de varias columnas con texto, desde arriba del marco hasta
+        // abajo, cortado donde hay párrafos sobre todas las columnas (la cabecera de una noticia).
+        if (m.filete_columnas && m.filete_columnas.grosor) {
+            var nFil = 0, colorFil = null;
+            try { colorFil = d.swatches.itemByName(m.filete_columnas.color || "Black"); if (!colorFil.isValid) colorFil = null; } catch (e) {}
+            for (var pg = 0; pg < d.pages.length; pg++) {
+                var tfs = d.pages[pg].textFrames.everyItem().getElements();
+                for (var j = 0; j < tfs.length; j++) {
+                    var tf = tfs[j], tp = tf.textFramePreferences;
+                    if (tf.label || tp.textColumnCount < 2 || !tf.lines.length) continue;
+                    var g = tf.geometricBounds, med = tp.textColumnGutter, n = tp.textColumnCount;
+                    var anchoCol = (g[3] - g[1] - med * (n - 1)) / n;
+                    // Huecos: los párrafos sobre todas las columnas que hay en este marco
+                    var huecos = [], pars = tf.paragraphs.everyItem().getElements();
+                    for (var k = 0; k < pars.length; k++) {
+                        var pk = pars[k];
+                        if (pk.spanColumnType != SpanColumnTypeOptions.SPAN_COLUMNS) continue;
+                        var ls = pk.lines.everyItem().getElements(), arriba = 1e9, abajo = -1e9;
+                        for (var q = 0; q < ls.length; q++) {
+                            if (!ls[q].parentTextFrames.length || ls[q].parentTextFrames[0].id != tf.id) continue;
+                            arriba = Math.min(arriba, ls[q].baseline - ls[q].pointSize * 0.3528);
+                            abajo = Math.max(abajo, ls[q].baseline + 1);
+                        }
+                        if (abajo > arriba) huecos.push([arriba - 3, abajo + 4 + (pk.spanColumnMinSpaceAfter || 0)]);
+                    }
+                    huecos.sort(function (x, y) { return x[0] - y[0]; });
+                    var tramos = [], y0 = g[0];
+                    for (var k = 0; k < huecos.length; k++) {
+                        if (huecos[k][0] > y0) tramos.push([y0, huecos[k][0]]);
+                        y0 = Math.max(y0, huecos[k][1]);
+                    }
+                    if (g[2] > y0) tramos.push([y0, g[2]]);
+                    for (var c = 1; c < n; c++) {
+                        var x = g[1] + c * anchoCol + (c - 0.5) * med;
+                        for (var k = 0; k < tramos.length; k++) {
+                            if (tramos[k][1] - tramos[k][0] < 10) continue;
+                            var ln = d.pages[pg].graphicLines.add({ geometricBounds: [tramos[k][0], x, tramos[k][1], x] });
+                            ln.strokeWeight = m.filete_columnas.grosor;
+                            if (colorFil) ln.strokeColor = colorFil;
+                            try { ln.label = "filete columnas"; } catch (e) {}
+                            nFil++;
+                        }
+                    }
+                }
+            }
+            if (nFil) res.push("Filetes entre columnas: " + nFil);
+        }
+
         // Banda en cada página (sobrescrita de la maestra), con el texto del Word; sin banda, fuera.
         if (bandas.length) {
             for (var pg = 0; pg < d.pages.length; pg++) {

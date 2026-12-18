@@ -576,6 +576,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'historia': historia,
         'banda': banda,
         'abarcan': list(conf.get('columnas', {}).get('abarcan', [])),
+        'filete_columnas': {'grosor': float(conf.get('columnas', {}).get('filete', 0) or 0),
+                            'color': conf.get('columnas', {}).get('color_filete', 'Black')},
         'capitulo': {
             'numero': cap.datos['numero'] if cap else '',
             'titulo': cap.datos['titulo'] if cap else '',

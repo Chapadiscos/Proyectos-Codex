@@ -44,6 +44,10 @@ sumario             = "08-SUMARIO"   # destacado; en la revista, entre comillas 
 # La maqueta tiene un marco a 2 columnas por página; estos estilos van sobre las dos (cabecera de
 # las noticias, como en la revista)
 abarcan = ["01-ANTETITULO", "02-TITULO", "03-ENTRADILLA", "09-autor filetes"]
+# Filete vertical entre las columnas (pt; 0 = sin filete) y su muestra, como en la revista (0,5 pt
+# negro; en las páginas de un anunciante, a veces de su color: a mano)
+filete = 0.5
+color_filete = "Black"
 
 [caracter]
 negrita         = "Negrita"   # creado en la maqueta: Helvetica Neue 75 Bold
