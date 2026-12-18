@@ -33,7 +33,8 @@
         { "fecha": "2026-12-17", "texto": "Marilyn reenvía el anuncio (el mismo del 14-12) para guardarlo para IO 6." },
         { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" },
         { "fecha": "2026-12-17", "texto": "Página 5: es la «PUBLI 2 L'ACUITE» del planillo (el .indd ya está como «PAGINA 05 Atlas_IPL_publi.indd»)." },
-        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 5, L'Acuité, NUEVO (ATLAS), enviado." }
       ]
     },
     {
@@ -90,7 +91,8 @@
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Marilyn preguntó si José se había bajado el anuncio y la nota de prensa de BVI; le mandé los PDF de las dos páginas (PAGINA 00 BVI_…) y contestó «¡Perfecto!»." },
         { "fecha": "2026-12-17", "texto": "Página 21 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
-        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 21, BVI, NUEVO (ISOPURE), enviado." }
       ]
     },
     {
@@ -147,7 +149,8 @@
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Original corregido: «publis/ANUNCIO MAESTRO 28x40.pdf» (apuntaba al de BVI)." },
         { "fecha": "2026-12-17", "texto": "Página 13 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
-        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 13, TOPCON, NUEVO (MAESTRO 3), enviado." }
       ]
     },
     {
@@ -175,7 +178,8 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde «PAGINA 00 TheaLoz_publi.indd»; fase propuesta: Colocado. Anuncio de Thea que Marilyn manda (12:54) «para que sepas cuál es»: ya se puso en el nº 5." },
         { "fecha": "2026-12-17", "texto": "Fase confirmada: Colocado" },
         { "fecha": "2026-12-17", "texto": "Página 2 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
-        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" }
+        { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): interior de portada THEA, THEALOZ, mismo que el número anterior. Comprobado: «publis/AAFF-anuncio 28x40cm_Thea.pdf» es idéntico al del Nº 5 (mismo md5)." }
       ]
     },
     {
@@ -194,8 +198,8 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20680],
-        "atendido_hasta": "2026-12-18 12:17:40"
+        "hilos": [20680, 20700],
+        "atendido_hasta": "2026-12-18 13:18:06"
       },
       "avisos": [
         { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el Christmas: lo envía Carlota (Marilyn, 18-12 12:16)." }
@@ -204,7 +208,8 @@
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." },
         { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido" },
-        { "fecha": "2026-12-18", "texto": "Fotos de portada de Marilyn (18-12 12:16), en «textos/Portada»: 1) Junta Directiva de la SOM; 2) Dr. Emilio Vila Mascarell, 2 fotos para poner la que mejor quede." }
+        { "fecha": "2026-12-18", "texto": "Fotos de portada de Marilyn (18-12 12:16), en «textos/Portada»: 1) Junta Directiva de la SOM; 2) Dr. Emilio Vila Mascarell, 2 fotos para poner la que mejor quede." },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): faldón de portada L'Acuité, mismo que el número anterior (el de «PAGINA 01 n.5 2026.indd»)." }
       ]
     },
     {
@@ -575,8 +580,9 @@
       "titulo": "Alcon publi (contraportada)",
       "paginas": "28",
       "publicidad": true,
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
+      "fase_a_mano": "2026-12-18 13:21:27",
       "carpetas": {
         "originales": [],
         "correcciones": [],
@@ -585,12 +591,15 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": []
+        "hilos": [20700],
+        "atendido_hasta": "2026-12-18 13:18:06"
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-17", "texto": "Publi 5 en el planillo." }
+        { "fecha": "2026-12-17", "texto": "Publi 5 en el planillo." },
+        { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): contraportada ALCON, UNITY, mismo anuncio que el número anterior. En el Nº 5 es «05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 32 ALCON.indd» (PDF en «pdfs imprenta/PAGINA 32 ALCON.pdf»)." }
       ]
     }
   ]
