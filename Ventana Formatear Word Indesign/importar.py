@@ -594,6 +594,10 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'banda': banda,
         'abarcan': list(conf.get('columnas', {}).get('abarcan', [])),
         'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),
+        # Publicaciones por páginas: las páginas que da el planillo, del nombre de la carpeta del
+        # Word («08-10 Canarias Oftalmologia» → 3; «17 Jornada…» → 1). La galerada lleva al menos
+        # esas, aunque el texto ocupe menos (el resto, para las fotos) (usuario 2026-12-18).
+        'paginas_planillo': paginas_planillo(carpeta) if conf.get('paginas', {}).get('por_paginas') else 0,
         'filete_columnas': {'grosor': float(conf.get('columnas', {}).get('filete', 0) or 0),
                             'color': conf.get('columnas', {}).get('color_filete', 'Black')},
         'capitulo': {
@@ -691,6 +695,15 @@ def cabecera(documento, conf):
     res = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
     os.unlink(f.name)
     return (res.stdout + res.stderr).replace('\r', '\n').strip()
+
+
+def paginas_planillo(carpeta):
+    """«08-10 Canarias Oftalmologia» → 3, «17 Jornada Refraccion» → 1; sin número delante, 0."""
+    m = re.match(r'\s*(\d{1,3})(?:\s*-\s*(\d{1,3}))?(?!\d)', os.path.basename(os.path.normpath(carpeta)))
+    if not m:
+        return 0
+    a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+    return b - a + 1 if 0 < b - a + 1 <= 16 else 0
 
 
 def main():

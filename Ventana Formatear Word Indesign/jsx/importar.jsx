@@ -347,6 +347,7 @@ function importar(m) {
         // una noticia de una página no debe llevar otra vacía).
         function quitarPaginasSobrantes() {
             for (var i = d.pages.length - 1; i > (m.por_paginas ? 0 : 1); i--) {
+                if (m.paginas_planillo && d.pages.length <= m.paginas_planillo) break;   // las del planillo se quedan
                 var pg = d.pages[i], usada = false, its = pg.pageItems.everyItem().getElements();
                 for (var j = 0; j < its.length && !usada; j++) {
                     var it = its[j];
@@ -359,6 +360,15 @@ function importar(m) {
             ultimo = historia.textContainers[historia.textContainers.length - 1];
         }
         quitarPaginasSobrantes();
+        // Publicaciones por páginas: tantas como da el planillo (nombre de la carpeta del Word)
+        function paginasDelPlanillo() {
+            if (!m.paginas_planillo) return;
+            var n0 = d.pages.length;
+            while (d.pages.length < m.paginas_planillo) anadirPagina();
+            if (d.pages.length > n0) res.push("Páginas del planillo: " + m.paginas_planillo + " (" + (d.pages.length - n0) + " añadida" + (d.pages.length - n0 > 1 ? "s" : "") + " para las fotos)");
+            else if (d.pages.length > m.paginas_planillo) res.push("Aviso: el texto ocupa " + d.pages.length + " páginas y el planillo le da " + m.paginas_planillo);
+        }
+        paginasDelPlanillo();
         res.push("Páginas: " + d.pages.length);
 
         // ---- panelistas --------------------------------------------------------
@@ -853,6 +863,7 @@ function importar(m) {
         if (enPagina) {
             colocarEnPaginas();
             quitarPaginasSobrantes();
+            paginasDelPlanillo();
             res.push("Páginas (con las figuras y tablas): " + d.pages.length);
         }
         // Marcos de texto con alineación superior, no con justificación vertical (usuario,
