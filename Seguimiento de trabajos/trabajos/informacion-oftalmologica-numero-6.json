@@ -219,16 +219,15 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20659, 20681, 20682, 20683],
-        "atendido_hasta": "2026-12-18 12:38:37"
+        "hilos": [20659, 20681, 20682, 20683, 20684],
+        "atendido_hasta": "2026-12-18 12:41:12"
       },
-      "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6: llegados «FOTOS SOM 1/3» y «2/3»; falta el «3/3» de Marilyn." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-18", "texto": "Pág. 7, premios de la Reunión de la SOM (Marilyn, 18-12 12:22): «premios som.docx» y 5 fotos (Mejor caso clínico, Zeiss, Facoelche, NOAPS, SOM), en «textos/03-07 SOM/07 Premios». Faltan los originales de las págs. 3-4 y 6." },
-        { "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6 (Marilyn, «FOTOS SOM 1/3» 12:34 y «2/3» 12:37), en «textos/03-07 SOM/03-06 Fotos», por orden del programa: 1) Ventana del Residente; 2) MR Oftalmología Digital; 3) MR Controversias actuales (las fotos de la Dra. Muriel y el Dr. Andrée van juntas donde dice «Por el Bloque de Retina participaron los Dres. Aurora Muriel y Oscar Andrée»); 4) Conferencia SOM; 5) Reconocimiento SOM Semblanza. La foto de la discusión de paneles puede ir en cualquier página menos la 7. Los nombres de las fotos son los pies." }
+        { "fecha": "2026-12-18", "texto": "Fotos de las págs. 3, 4 y 6 (Marilyn, «FOTOS SOM 1/3» 12:34 y «2/3» 12:37), en «textos/03-07 SOM/03-06 Fotos», por orden del programa: 1) Ventana del Residente; 2) MR Oftalmología Digital; 3) MR Controversias actuales (las fotos de la Dra. Muriel y el Dr. Andrée van juntas donde dice «Por el Bloque de Retina participaron los Dres. Aurora Muriel y Oscar Andrée»); 4) Conferencia SOM; 5) Reconocimiento SOM Semblanza. La foto de la discusión de paneles puede ir en cualquier página menos la 7. Los nombres de las fotos son los pies." },
+        { "fecha": "2026-12-18", "texto": "«FOTOS SOM 3/3» (Marilyn, 12:39), también en «textos/03-07 SOM/03-06 Fotos»: 6) Up to date (1 foto); 7) MR Oftalmología deportiva (2); 8) Rapid Fire (1); 9) Discusión de pósteres (es la foto «de la discusión de paneles» del 2/3, que puede ir en cualquier página menos la 7). Fotos de las págs. 3, 4 y 6 completas: 16 en total." }
       ]
     },
     {
