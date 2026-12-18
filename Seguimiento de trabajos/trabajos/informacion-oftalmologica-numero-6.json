@@ -244,8 +244,9 @@
       "numero": 10,
       "titulo": "Canarias Oftalmológica",
       "paginas": "8-10",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-18 16:27:29",
       "carpetas": {
         "originales": ["textos/08-10 Canarias Oftalmologia"],
         "correcciones": [],
@@ -254,8 +255,9 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": ["FOTOS ARTICULO CANARIAS PAGINAS 8 a 10"],
-        "hilos": [20615, 20624, 20625]
+        "asuntos": ["FOTOS ARTICULO CANARIAS PAGINAS 8 a 10", "Artículo Canarias Oftalmología"],
+        "hilos": [20615, 20624, 20625, 20716, 20718],
+        "atendido_hasta": "2026-12-18 16:29:39"
       },
       "avisos": [],
       "notas": [
@@ -264,7 +266,11 @@
         { "fecha": "2026-12-17", "texto": "Originales en «textos/08-10 Canarias Oftalmologia»: Word y fotos (pptx) rescatados del correo." },
         { "fecha": "2026-12-17", "texto": "Fotos por WeTransfer (Marilyn, 17-12 16:43): «Fotos IO Canarias Oftal 2026_12_09.pptx», guardadas en la carpeta." },
         { "fecha": "2026-12-18", "texto": "Vinculada a «PAGINA 08-10 Canarias Oftalmologia.indd» (en maquetación el 18-12)." },
-        { "fecha": "2026-12-18", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-18", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-18", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-18", "texto": "PDF «PAGINA 08-10 Canarias Oftalmologia.pdf» (V1, igual al de «PDFs/») enviado a Juan Manuel el 18-12 a las 16:23 para su revisión/aprobación («Artículo Canarias Oftalmología»)." },
+        { "fecha": "2026-12-18", "texto": "Usuario: el mismo PDF V1 se ha mandado también a Marilyn el 18-12 hacia las 16:29.", "tipo": "info" },
+        { "fecha": "2026-12-18", "texto": "Marilyn (18-12 16:28) contesta «Gracias» al PDF V1: acuse de recibo, sin correcciones todavía.", "tipo": "info" }
       ]
     },
     {
@@ -534,23 +540,26 @@
       "fase": "sin_original",
       "fase_confirmada": false,
       "carpetas": {
-        "originales": [],
+        "originales": ["textos/26 Cartel Fdez-Vega"],
         "correcciones": [],
         "pdfs": [],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20677],
-        "atendido_hasta": "2026-12-18 11:33:53"
+        "hilos": [20677, 20717],
+        "atendido_hasta": "2026-12-18 16:28:56"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Rehacer el cartel Fernández-Vega para la pág. 26 (Retina 2027, Oviedo, 4 y 5 de junio de 2027; sin programa ni banda azul; Sede y Contacto)." }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." },
         { "fecha": "2026-12-18", "texto": "Pregunta a Juan Manuel (18-12 10:57, al recibir el planillo): si los carteles van aparte, para rellenar los huecos que hagan falta." },
         { "fecha": "2026-12-18", "texto": "Juan Manuel pidió hablarlo por teléfono (18-12 11:16-11:21); no hubo manera de conectar (11:33). La pregunta de los carteles sigue sin respuesta por escrito." },
-        { "fecha": "2026-12-18", "texto": "Usuario: los 4 carteles que están fuera del planillo (Canarias, Controversias, Fdez-Vega y Plástica) no van: son del número anterior." }
+        { "fecha": "2026-12-18", "texto": "Usuario: los 4 carteles que están fuera del planillo (Canarias, Controversias, Fdez-Vega y Plástica) no van: son del número anterior." },
+        { "fecha": "2026-12-18", "texto": "Marilyn («CARTEL FERNANDEZ-VEGA», 18-12 16:27): el cartel de Fernández-Vega sí va, en la pág. 26, rehecho a partir de «portada.pdf» (guardado en «textos/26 Cartel Fdez-Vega»). Cambios: Congresos Fernández-Vega · Retina 2027 · Oviedo, 4 y 5 de junio de 2027; mismos directores; quitar el programa y la banda azul y poner en su lugar «Sede: Instituto Oftalmológico Fernández-Vega» y «Contacto: marilyn@oftalmo.com».", "tipo": "info" }
       ]
     },
     {
