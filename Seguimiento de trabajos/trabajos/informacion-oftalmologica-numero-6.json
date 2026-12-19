@@ -364,12 +364,14 @@
       "numero": 14,
       "titulo": "Jornada Refracción",
       "paginas": "17",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-19 15:42:13",
       "carpetas": {
         "originales": ["textos/17 Jornada Refracccion"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Jornada Refraccion.indd",
+        "pdfs": ["PAGINA * Jornada Refraccion*.pdf", "PDFs/PAGINA * Jornada Refraccion*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -380,7 +382,9 @@
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 17.docx» y 5 fotos de Juan Manuel (17-12 17:56) y otras 5 de Marilyn con los pies (16:46): 1. De izquierda a derecha: Dr. José Luis Urcelay Segura, Dr. Julián García-Sánchez, Prof. María del Carmen Vinuesa, Dra. Ariana Fuentes Zamora y Dr. Julio Ortega Usobiaga. 2. La Dra. Marta Cruzado Boix durante la sesión de retinoscopía. 3. El Dr. David López Delgado durante la sesión de introducción a la cirugía refractiva, seguida también en modalidad online. 4. El Dr. Samuel Díaz Fernández durante la sesión práctica de biometría. 5. Participantes de la XXIX edición del Curso Nacional de Iniciación a la Refracción. Créditos: organización del XXIX Curso Nacional de Iniciación a la Refracción." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" }
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 17 Jornada Refraccion.indd» (maquetada el 19-12; ya en el libro)." },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
@@ -388,26 +392,30 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-19 15:42:13",
       "carpetas": {
-        "originales": ["textos/18 Jornada Euro"],
+        "originales": ["textos/18 Jornada Neuro"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Jornada Neuro.indd",
+        "pdfs": ["PAGINA * Jornada Neuro*.pdf", "PDFs/PAGINA * Jornada Neuro*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": ["fotos pagina 18", "PAG. 18"],
         "hilos": [20629, 20632]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-19", "texto": "" }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." },
         { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
-        { "fecha": "2026-12-17", "texto": "Texto «PAG. 18.docx» y 2 fotos de Juan Manuel (17-12 17:56); 2 fotos de Marilyn (16:57): «pon los pies de foto que ya están puestos en la fotografía»." }
+        { "fecha": "2026-12-17", "texto": "Texto «PAG. 18.docx» y 2 fotos de Juan Manuel (17-12 17:56); 2 fotos de Marilyn (16:57): «pon los pies de foto que ya están puestos en la fotografía»." },
+        { "fecha": "2026-12-19", "texto": "Falta CArtel Santonja", "tipo": "info", "fija": true },
+        { "fecha": "2026-12-19", "texto": "Carpeta de textos renombrada: «textos/18 Jornada Euro» → «textos/18 Jornada Neuro»." },
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 18 Jornada Neuro.indd» (maquetada el 19-12; ya en el libro)." },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
