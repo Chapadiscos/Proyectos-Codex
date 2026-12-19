@@ -337,6 +337,13 @@ class Generador:
                 trozos = [replace(t, i=False) for t in trozos]
             else:
                 estilo = self.parrafo[ESTILO_DE.get(e.papel, e.papel)]
+                # [reglas] titulo_bibliografia = "Referencias": el título que lleva la bibliografía
+                # en la publicación, en vez de «Bibliografía» (Información Oftalmológica: notas de
+                # prensa con «Referencias», usuario 2026-12-19)
+                tb = self.conf.get('reglas', {}).get('titulo_bibliografia')
+                if e.papel == 'titulo_bibliografia' and isinstance(tb, str) and tb and trozos:
+                    from dataclasses import replace
+                    trozos = [replace(trozos[0], texto=tb, b=False, i=False, u=False, pos='', nota=0, duda='')]
             # Ladillos seguidos: el de nivel inferior, justo debajo de otro, sin espacio antes
             # (norma para todas las publicaciones, salvo las que piden el espacio de cada estilo:
             # [reglas] espacio_entre_ladillos = true, Información Oftalmológica)

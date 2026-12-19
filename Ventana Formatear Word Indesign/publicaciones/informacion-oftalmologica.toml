@@ -27,8 +27,8 @@ vineta4             = "05-TEXTO"   # no hay estilo de viñeta: el de texto
 # Las listas numeradas de Word van con el estilo de viñeta de su nivel y numeración local.
 titulo_ideas        = "06-LADILLO"   # no hay estilo propio: el de ladillo2
 texto_ideas         = "05-TEXTO"   # no hay estilo propio: el de texto
-titulo_bibliografia = "06-LADILLO"   # no hay estilo propio: el de ladillo2
-bibliografia        = "05-TEXTO"   # no hay estilo propio: el de texto
+titulo_bibliografia = "05-TITULO REFERENCIAS"   # «Referencias» de las notas de prensa (Santen 2025 N.4 p.34): HN 75 Bold 9/11, 4 mm antes
+bibliografia        = "05-TEXTO REFERENCIAS"    # HN 45 Light 9/11, a la izquierda, numeradas «1. » por el estilo
 titulo_tabla        = "07-PIE DE FOTO"   # no hay estilo propio: el de pie_figura
 pie_tabla           = "07-PIE DE FOTO"   # no hay estilo propio: el de pie_figura
 pie_figura          = "07-PIE DE FOTO"
@@ -147,6 +147,8 @@ rango_minimo = 3      # 3,4,5 → 3-5 ; 3,4 → 3,4
 guion        = "–"    # raya corta (norma para todas las publicaciones)
 
 [reglas]
+# Título de la bibliografía: «Referencias», como en las notas de prensa publicadas (no «Bibliografía»)
+titulo_bibliografia = "Referencias"
 # Dos ladillos seguidos llevan el espacio que marque cada estilo de párrafo (usuario 2026-12-18);
 # en las demás publicaciones el de debajo va sin espacio antes.
 espacio_entre_ladillos = true
