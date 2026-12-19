@@ -470,12 +470,14 @@
       "numero": 17,
       "titulo": "Concurso Fernández-Vega",
       "paginas": "20",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-19 19:41:03",
       "carpetas": {
         "originales": ["textos/20 Concurso Fdez-Vega"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Concurso Fdez-Vega.indd",
+        "pdfs": ["PAGINA * Concurso Fdez-Vega*.pdf", "PDFs/PAGINA * Concurso Fdez-Vega*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -489,7 +491,9 @@
         { "fecha": "2026-12-17", "texto": "Originales en «textos/20 Concurso Fdez-Vega»: imagen «Resolución Concurso Fotografía IOFV.png», sin texto." },
         { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 20.docx» de Juan Manuel (17-12 17:57) e imagen de la resolución de Marilyn (16:59)." },
-        { "fecha": "2026-12-18", "texto": "Marilyn (18-12 09:50): las fotos no van separadas, es una sola imagen con las 3 fotos (la que mandó ayer)." }
+        { "fecha": "2026-12-18", "texto": "Marilyn (18-12 09:50): las fotos no van separadas, es una sola imagen con las 3 fotos (la que mandó ayer)." },
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 20 Concurso Fdez-Vega.indd» (maquetada el 19-12; ya en el libro)." },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
@@ -503,7 +507,8 @@
       "carpetas": {
         "originales": ["textos/24 TopCom Noticia"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * TopCom Noticia.indd",
+        "pdfs": ["PAGINA * TopCom Noticia*.pdf", "PDFs/PAGINA * TopCom Noticia*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -522,7 +527,8 @@
         { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
         { "fecha": "2026-12-19", "texto": "Resuelto (pendiente mío): Poner el logo de TOPCON HEALTHCARE junto a las imágenes." },
         { "fecha": "2026-12-19", "texto": "Fase: Maquetado → Word recibido" },
-        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 24 TopCom Noticia.indd» (maquetada el 19-12; ya en el libro)." }
       ]
     },
     {
@@ -530,23 +536,29 @@
       "numero": 19,
       "titulo": "Fundación Alió + carteles Toledano",
       "paginas": "25",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-19 19:41:03",
       "carpetas": {
         "originales": ["textos/25 Fundacion Alio"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Fundacion Alio.indd",
+        "pdfs": ["PAGINA * Fundacion Alio*.pdf", "PDFs/PAGINA * Fundacion Alio*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": ["PAG. 25"],
         "hilos": [20635]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-19", "texto": "Faltan Carteles Toledano", "mio": true }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 25.docx» y 2 fotos de Juan Manuel (17-12 17:58), guardados en la carpeta." },
-        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" }
+        { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 25 Fundacion Alio.indd» (maquetada el 19-12; ya en el libro)." },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
