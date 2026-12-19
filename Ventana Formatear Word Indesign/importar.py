@@ -597,6 +597,18 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     nombre_indd = os.path.join(carpeta_indd or destino_dir, nombre + '.indd')
     # Información Oftalmológica: color del artículo (no en los In memoriam, que van en negro)
     color = color_articulo(conf, carpeta) if conf.get('color_articulo') and not banda else None
+    # [fondo] (Información Oftalmológica, usuario 2026-12-19): la noticia a 2 columnas sobre un
+    # fondo del color del artículo (tinte) con filete del mismo color; lo pide la app (--fondo) o
+    # el Word («FONDO DE COLOR»)
+    fondo = None
+    if conf.get('_fondo') or any(e.datos.get('fondo') for e in elementos):
+        if not conf.get('fondo') or not conf.get('columnas', {}).get('separadas'):
+            avisos_texto.append('fondo de color: esta publicación no lo tiene configurado ([fondo] y columnas separadas): maquetación normal')
+        else:
+            fondo = dict(conf['fondo'], muestra=color or conf['fondo'].get('muestra', ''))
+            if not fondo['muestra']:
+                avisos_texto.append('fondo de color: no hay color del artículo ni muestra en [fondo]: maquetación normal')
+                fondo = None
     manifiesto = {
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
@@ -613,6 +625,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                    if conf.get('ofertas') else None,
         'sumario_caja': {'etiqueta': conf['sumario']['caja'], 'estilo': conf['parrafo'].get('sumario', '')}
                         if conf.get('sumario', {}).get('caja') else None,
+        'fondo': fondo,
         'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),
         # Publicaciones por páginas: las páginas que da el planillo, del nombre de la carpeta del
         # Word («08-10 Canarias Oftalmologia» → 3; «17 Jornada…» → 1). La galerada lleva al menos
@@ -814,9 +827,11 @@ def main():
     ap.add_argument('--salida', default=os.path.join(AQUI, 'salida'))
     ap.add_argument('--solo-preparar', action='store_true', help='genera los ICML sin abrir InDesign')
     ap.add_argument('--seccion', default='', help='sección de la publicación, si tiene ([secciones.<clave>])')
+    ap.add_argument('--fondo', action='store_true', help='la noticia sobre fondo de color ([fondo]; también con «FONDO DE COLOR» en el Word)')
     args = ap.parse_args()
 
     conf = publicacion.cargar(args.publicacion, args.seccion)
+    conf['_fondo'] = args.fondo
     if len(args.rutas) == 1 and os.path.isdir(args.rutas[0]):
         carpeta = args.rutas[0]
         docs = sorted(d for d in glob.glob(os.path.join(carpeta, '*.doc')) + glob.glob(os.path.join(carpeta, '*.docx'))

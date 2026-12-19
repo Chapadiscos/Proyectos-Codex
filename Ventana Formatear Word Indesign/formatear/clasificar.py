@@ -565,6 +565,8 @@ RE_SUMARIO = re.compile(r'(?i)^\s*sumarios?\s*:?\s*$')
 RE_OFERTAS = re.compile(r'(?i)^\s*ofertas?\s+de\s+(trabajo|empleo)\b')
 RE_OFERTA_ROT = re.compile(r'(?i)^\s*(se\s+ofrecen?|se\s+exigen?|se\s+requiere|se\s+valorar[aá]n?|requisitos|funciones|'
                            r'perfil|interesad[@oa]s?|contacto)\s*:?\s*$')
+# «FONDO DE COLOR» (usuario 2026-12-19): la noticia va sobre un fondo del color del artículo
+RE_FONDO = re.compile(r'(?i)^\s*[(\[]?\s*((sobre|con|en)\s+)?fondo\s+de\s+color\s*[)\].]?\s*$')
 RE_CORTADO = re.compile(r'(?i)(\b(del?|y|e|o|u|a|al|en|con|para|por|la|el|los|las|su|sus)|[+&/–-])\s*$')
 _MINUSCULAS_NOMBRE = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'e', 'van', 'von', 'da', 'do', 'dos'}
 
@@ -654,6 +656,17 @@ def _noticias(elementos):
             e.datos['oferta'] = n_of
             previo = e
         avisos_of.append('ofertas de empleo: %d' % n_of)
+
+    # «FONDO DE COLOR» (usuario 2026-12-19): indicación para la maquetación; la noticia va a 2
+    # columnas sobre un fondo del color del artículo (como Topcon en 2022 N.2 p.40). Se quita; la
+    # marca va en todos los elementos (el primero, «PAG. 24», aún se quita)
+    k_fo = next((k for k, e in enumerate(elementos) if e.papel in LINEA and RE_FONDO.match(txt(e))), None)
+    if k_fo is not None:
+        t_fo = txt(elementos[k_fo])
+        del elementos[k_fo]
+        for e in elementos:
+            e.datos['fondo'] = True
+        avisos_of.insert(0, '«%s»: la noticia va sobre fondo de color' % t_fo)
 
     # «PAG. 17» al principio
     vistos = 0

@@ -108,7 +108,7 @@ function espacioInterlineado(historia) {
 // alto, y el texto empieza a la misma distancia que antes. El filete del medianil, desde debajo de
 // la cabecera. De atrás adelante, para encontrar cada cabecera antes de mover nada.
 function separarColumnas(d, st, res) {
-    var marcos = st.textContainers, nCab = 0, nCol = 0;
+    var marcos = st.textContainers, nCab = 0, nCol = 0, piezas = [];
     function prefs(fr, tfp) {
         fr.textFramePreferences.properties = { textColumnCount: 1, insetSpacing: tfp.insetSpacing, firstBaselineOffset: tfp.firstBaselineOffset,
             minimumFirstBaselineOffset: tfp.minimumFirstBaselineOffset, verticalJustification: VerticalJustification.TOP_ALIGN };
@@ -151,6 +151,7 @@ function separarColumnas(d, st, res) {
         F.nextTextFrame = C2;
         if (sig) C2.nextTextFrame = sig;
         nCol++;
+        piezas.unshift({ pg: pg, cab: H, cols: [F, C2], top: g[0], izq: g[1], der: g[3], bajo: g[2] });
         if (H) {     // misma distancia que antes entre la cabecera y la primera línea del texto
             try {
                 var dlt = hueco - (F.lines[0].baseline - H.parentStory.lines[-1].baseline);
@@ -166,6 +167,68 @@ function separarColumnas(d, st, res) {
         }
     }
     if (nCol) res.push("Columnas en marcos separados: " + nCol + " páginas; cabeceras en su marco: " + nCab);
+    return piezas;
+}
+
+// Noticia sobre fondo de color ([fondo], Información Oftalmológica, usuario 2026-12-19; como Topcon
+// en 2022 N.2 p.40): en cada página de la noticia, un rectángulo de margen a margen detrás de la
+// cabecera y las columnas, del color del artículo al «tinte» % y con filete del mismo color. El
+// texto entra «margen» mm desde el borde; donde la noticia termina, las dos columnas se equilibran
+// y el fondo acaba bajo el texto (las fotos, desde la mesa: agrándalo si van dentro).
+function fondoColor(d, piezas, f, res) {
+    var col = d.swatches.itemByName(f.muestra);
+    if (!col.isValid) { res.push("Aviso: fondo de color: no está la muestra «" + f.muestra + "» en el documento: maquetación normal"); return; }
+    var mg = Number(f.margen) || 0, n = 0, equil = 0;
+    for (var k = 0; k < piezas.length; k++) {
+        var p = piezas[k], F = p.cols[0], C2 = p.cols[1], H = p.cab, st = F.parentStory;
+        var y0 = F.geometricBounds[0], yC = y0 + mg;
+        if (H) {
+            var hb = H.geometricBounds, hueco = y0 - hb[2];
+            H.geometricBounds = [hb[0] + mg, p.izq + mg, hb[2] + mg, p.der - mg];
+            yC = H.geometricBounds[2] + hueco;
+        }
+        var fb = F.geometricBounds, cb = C2.geometricBounds, abajo = p.bajo - mg;
+        F.geometricBounds = [yC, p.izq + mg, abajo, fb[3]];
+        C2.geometricBounds = [yC, cb[1], abajo, p.der - mg];
+        // ¿Termina aquí la noticia? (el último carácter en una de las dos columnas)
+        function acaba() {
+            var ip = st.insertionPoints[-1].parentTextFrames;
+            return ip.length > 0 && (ip[0].id == F.id || ip[0].id == C2.id);
+        }
+        var y = abajo;
+        if (acaba()) {
+            var lo = yC + 5, hi = abajo;
+            for (var it = 0; it < 14 && hi - lo > 0.3; it++) {
+                var mid = (lo + hi) / 2;
+                F.geometricBounds = [yC, p.izq + mg, mid, fb[3]];
+                C2.geometricBounds = [yC, cb[1], mid, p.der - mg];
+                if (acaba()) hi = mid; else lo = mid;
+            }
+            y = Math.min(abajo, hi + 0.5);
+            F.geometricBounds = [yC, p.izq + mg, y, fb[3]];
+            C2.geometricBounds = [yC, cb[1], y, p.der - mg];
+            if (!acaba()) { y = abajo; F.geometricBounds = [yC, p.izq + mg, y, fb[3]]; C2.geometricBounds = [yC, cb[1], y, p.der - mg]; }
+            else equil++;
+        }
+        // el filete del medianil, dentro del fondo
+        var xm = (F.geometricBounds[3] + C2.geometricBounds[1]) / 2, ls = p.pg.graphicLines.everyItem().getElements();
+        for (var i = 0; i < ls.length; i++) {
+            var b = ls[i].geometricBounds;
+            if (Math.abs(b[1] - b[3]) < 0.1 && Math.abs(b[1] - xm) < 1 && b[2] > yC) ls[i].geometricBounds = [yC, b[1], y, b[3]];
+        }
+        var r = p.pg.rectangles.add(F.itemLayer, LocationOptions.AT_END);
+        r.geometricBounds = [p.top, p.izq, y + mg, p.der];
+        try { r.appliedObjectStyle = d.objectStyles.itemByName("$ID/[None]"); } catch (e) {}
+        r.fillColor = col; r.fillTint = Number(f.tinte);
+        r.strokeColor = col; r.strokeTint = 100; r.strokeWeight = f.trazo + "pt";
+        try { r.textWrapPreferences.textWrapMode = TextWrapModes.NONE; } catch (e) {}
+        try { r.label = "fondo de color"; } catch (e) {}
+        r.sendToBack();
+        n++;
+    }
+    if (n) res.push("Fondo de color: " + f.muestra + " al " + f.tinte + " % con filete de " + String(f.trazo).replace(".", ",") + " pt (" + n + " página" + (n > 1 ? "s" : "") + ")" +
+                    (equil ? "; columnas equilibradas y fondo hasta el final del texto (agrándalo si las fotos van dentro)" : ""));
+    else res.push("Aviso: fondo de color: no he encontrado las columnas de la noticia: maquetación normal");
 }
 
 function rellenarCornisa(marco, lineas) {
@@ -448,6 +511,8 @@ function importar(m) {
                 historia.characters.itemByRange(grupos[g].ini, grupos[g].fin).move(LocationOptions.AT_BEGINNING, nf.parentStory);
                 var stO = nf.parentStory;
                 while (stO.characters.length && stO.characters[-1].contents == "\r") stO.characters[-1].remove();
+                // un rótulo justo debajo del puesto («Se ofrece:»), sin su espacio de antes (el puesto ya lleva el suyo después)
+                try { if (stO.paragraphs.length > 1 && stO.paragraphs[1].appliedParagraphStyle.name == m.ofertas.estilos[2]) stO.paragraphs[1].spaceBefore = 0; } catch (e) {}
                 // correos y direcciones web, sin partir con guion (patrón simple, sin cuantificadores anidados)
                 try {
                     app.findGrepPreferences = NothingEnum.NOTHING;
@@ -1172,7 +1237,9 @@ function importar(m) {
             // la historia del Word (no la más larga: una caja de oferta puede tener más párrafos)
             var stP = historia && historia.isValid ? historia : null;
             if (!stP) for (var s = 0; s < d.stories.length; s++) if (!stP || d.stories[s].paragraphs.length > stP.paragraphs.length) stP = d.stories[s];
-            try { separarColumnas(d, stP, res); } catch (e) { res.push("Aviso: no he podido separar las columnas: " + e + " (línea " + e.line + ")"); }
+            var piezasC = [];
+            try { piezasC = separarColumnas(d, stP, res); } catch (e) { res.push("Aviso: no he podido separar las columnas: " + e + " (línea " + e.line + ")"); }
+            if (m.fondo) try { fondoColor(d, piezasC, m.fondo, res); } catch (e) { res.push("Aviso: fondo de color: " + e + " (línea " + e.line + ")"); }
         }
 
         // Banda con el texto del Word: en la variable «Banda» de la maestra, así también la llevan

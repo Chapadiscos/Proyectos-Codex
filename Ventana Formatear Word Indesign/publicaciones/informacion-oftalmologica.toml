@@ -62,6 +62,17 @@ relleno  = "AZUL cabecera 2019"
 tinte    = 20
 trazo    = 0.5
 sangrias = [3, 3, 1, 3]   # arriba, izquierda, abajo, derecha
+
+[fondo]
+# Noticia sobre fondo de color (usuario 2026-12-19), como el elemento «2 columnas» de la Biblioteca
+# 2012 y Topcon en 2022 N.2 p.40: cabecera y texto a 2 columnas (filete en medio) dentro de un
+# rectángulo de los márgenes de la página, con el color del
+# artículo (el que toque, no el de números anteriores) al «tinte» % y filete del mismo color.
+# Se pide con la casilla de la app «Sobre fondo de color» o con la línea «FONDO DE COLOR» en el
+# Word. «margen»: mm entre el borde del fondo y el texto.
+tinte  = 20
+trazo  = 0.5
+margen = 2
 [columnas]
 # La maqueta tiene un marco a 2 columnas por página; estos estilos van sobre las dos (cabecera de
 # las noticias, como en la revista)
