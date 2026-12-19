@@ -335,13 +335,14 @@
         "asuntos": [
           "FOTOS IN MEMORIAM DR. VILA 3 Y ULTIMO",
           "FOTO IN MEMORIAM DR. VILA 2",
-          "FOTOS IN MEMORIAM DR. VILA 1"
+          "FOTOS IN MEMORIAM DR. VILA 1",
+          "EL IN MEMORIAM DEL DR. VILA SE QUEDA CORTO"
         ],
-        "hilos": [20614, 20622, 20621, 20620, 20671],
-        "atendido_hasta": "2026-12-17 16:32:54"
+        "hilos": [20614, 20622, 20621, 20620, 20671, 20765],
+        "atendido_hasta": "2026-12-18 17:18:15"
       },
       "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Juan Manuel: cómo rellenar el espacio en blanco de las págs. 14-16 (PDF enviado el 18-12 10:40)." }
+        { "tipo": "esperando_autor", "fecha": "2026-12-19", "texto": "Marilyn manda el lunes 21-12 algo para llenar la media página que falta (2-3 fotos más u otra cosa)." }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
@@ -354,7 +355,8 @@
         { "fecha": "2026-12-17", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
         { "fecha": "2026-12-18", "texto": "PDF «PAGINA 14-16 In memoriam Emilio Vila.pdf» enviado a Juan Manuel el 18-12 a las 10:40 con el material que hay, para ver cómo se rellena: queda bastante espacio en blanco." },
         { "fecha": "2026-12-18", "texto": "Fase: Maquetado → Maquetado - Esperando instrucciones (correo del 18-12 10:40 a Juan Manuel: cómo rellenar el espacio en blanco)" },
-        { "fecha": "2026-12-18", "texto": "Carpeta de textos renombrada a «14-16 In memoriam Emilio Vila». Marilyn mandó también 2 fotos del Dr. Vila para la portada (en «textos/Portada»)." }
+        { "fecha": "2026-12-18", "texto": "Carpeta de textos renombrada a «14-16 In memoriam Emilio Vila». Marilyn mandó también 2 fotos del Dr. Vila para la portada (en «textos/Portada»)." },
+        { "fecha": "2026-12-19", "texto": "Juan Manuel («EL IN MEMORIAM DEL DR. VILA SE QUEDA CORTO», 18-12 17:11, a Marilyn y a nosotros): falta como media página, horizontal o vertical; habría que pensar algo para llenarla, por ejemplo 2-3 fotos más. Marilyn (17:15): «Lo miro y os lo paso el lunes».", "tipo": "info" }
       ]
     },
     {
