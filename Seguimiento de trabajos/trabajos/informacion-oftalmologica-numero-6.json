@@ -497,8 +497,9 @@
       "numero": 18,
       "titulo": "Noticia Topcon + ofertas de empleo",
       "paginas": "24",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-19 19:08:33",
       "carpetas": {
         "originales": ["textos/24 TopCom Noticia"],
         "correcciones": [],
@@ -511,13 +512,17 @@
         "atendido_hasta": "2026-12-18 15:11:01"
       },
       "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Poner el logo de TOPCON HEALTHCARE junto a las imágenes." }
+        { "tipo": "pendiente_mio", "fecha": "2026-12-19", "texto": "Sobran 2 ofertas de empleo para otras páginas", "mio": true }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-18", "texto": "«PAGINA 24 - NOTA DE PRENSA TOPCON» (Marilyn, 18-12 13:06): 2 imágenes («Fotoshoot Topcon Bewerkt-4.jpg» y «Ocular Surface Assessment Tools_01.png»), en «textos/24 TopCom Noticia». Además hay que poner el logo de TOPCON (pone TOPCON HEALTHCARE)." },
         { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
-        { "fecha": "2026-12-18", "texto": "Juan Manuel («PAG. 24; topcon y ofertas empleo», 18-12 15:10): «PAG. 24.docx» con la noticia de Topcon (MYAH PRO, 2 fotos) y 5 ofertas de empleo (La Palma, Elche, Ceuta, Aranda de Duero y otra). Van aquí las que entren; las demás, para huecos en otras páginas.", "tipo": "info" }
+        { "fecha": "2026-12-18", "texto": "Juan Manuel («PAG. 24; topcon y ofertas empleo», 18-12 15:10): «PAG. 24.docx» con la noticia de Topcon (MYAH PRO, 2 fotos) y 5 ofertas de empleo (La Palma, Elche, Ceuta, Aranda de Duero y otra). Van aquí las que entren; las demás, para huecos en otras páginas.", "tipo": "info" },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-19", "texto": "Resuelto (pendiente mío): Poner el logo de TOPCON HEALTHCARE junto a las imágenes." },
+        { "fecha": "2026-12-19", "texto": "Fase: Maquetado → Word recibido" },
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {

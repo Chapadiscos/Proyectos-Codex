@@ -133,6 +133,8 @@ struct Correo: Codable, Hashable {
 
 struct Aviso: Codable, Hashable { var tipo: String; var fecha: String; var texto: String
     var detalle: String? = nil   // nota del aviso: detalles que no caben en el texto
+    var mio: Bool? = nil         // escrito a mano por el usuario (no por la app ni al revisar el correo)
+    var esMio: Bool { mio == true }
     var tipoAviso: TipoAviso { TipoAviso(rawValue: tipo) ?? .pendienteMio }
 }
 
@@ -143,6 +145,9 @@ struct Nota: Codable, Hashable {
     var tipo: String? = nil
     /// Fijada con la chincheta: sale arriba, en «Situación»
     var fija: Bool? = nil
+    /// Escrita a mano por el usuario; las «Usuario: …» recogen lo que dijo y cuentan también como suyas
+    var mia: Bool? = nil
+    var esMia: Bool { mia == true || texto.hasPrefix("Usuario:") }
 
     var esHistorial: Bool { tipo.map { $0 == "historial" } ?? Nota.pareceHistorial(texto) }
 
@@ -292,12 +297,14 @@ func jsonDe(_ t: Trabajo) -> JV {
         c.append(("avisos", .arr(p.avisos.map { a in
             var o: [(String, JV)] = [("tipo", .str(a.tipo)), ("fecha", .str(a.fecha)), ("texto", .str(a.texto))]
             if let d = a.detalle?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty { o.append(("detalle", .str(d))) }
+            if a.mio == true { o.append(("mio", .bool(true))) }
             return .obj(o)
         })))
         c.append(("notas", .arr(p.notas.map { n in
             var k: [(String, JV)] = [("fecha", .str(n.fecha)), ("texto", .str(n.texto))]
             if let x = n.tipo { k.append(("tipo", .str(x))) }
             if n.fija == true { k.append(("fija", .bool(true))) }
+            if n.mia == true { k.append(("mia", .bool(true))) }
             return .obj(k)
         })))
         return .obj(c)
@@ -1281,11 +1288,18 @@ struct CeldaAvisos: View {
                         .help("\(videos) vídeo\(videos == 1 ? "" : "s") pendiente\(videos == 1 ? "" : "s") de subir")
                 }
             }
-            ForEach(Array(avisos.enumerated()), id: \.offset) { _, a in
-                Label(a.texto, systemImage: a.tipoAviso.icono)
-                    .foregroundStyle(a.tipoAviso.color)
-                    .lineLimit(1)
-                    .help("\(a.tipoAviso.nombre) (\(fechaLegible(a.fecha))): \(a.texto)")
+            ForEach(Array(avisos.enumerated()).sorted { ($0.element.esMio ? 0 : 1) < ($1.element.esMio ? 0 : 1) }, id: \.offset) { _, a in
+                if a.esMio {
+                    Label { Text(a.texto).bold() } icon: { Image(systemName: "pencil.circle.fill").foregroundStyle(.yellow) }
+                        .lineLimit(1)
+                        .padding(.horizontal, 4).background(Color.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                        .help("Tuyo · \(a.tipoAviso.nombre) (\(fechaLegible(a.fecha))): \(a.texto)" + (a.detalle.map { "\n\($0)" } ?? ""))
+                } else {
+                    Label(a.texto, systemImage: a.tipoAviso.icono)
+                        .foregroundStyle(a.tipoAviso.color)
+                        .lineLimit(1)
+                        .help("\(a.tipoAviso.nombre) (\(fechaLegible(a.fecha))): \(a.texto)")
+                }
             }
         }
     }
@@ -1343,6 +1357,10 @@ struct DetallePieza: View {
     var libro = true
     @State private var notaNueva = ""
     @State private var historialAbierto = false
+    @State private var avisoNuevoAbierto = false
+    @State private var avisoNuevoTipo = TipoAviso.pendienteMio
+    @State private var avisoNuevoTexto = ""
+    @State private var avisoNuevoDetalle = ""
     @AppStorage("detalleTecnicoAbierto") private var tecnicoAbierto = false
 
     var body: some View {
@@ -1367,6 +1385,13 @@ struct DetallePieza: View {
             }
 
             Section {
+                ForEach(pieza.avisos.indices.filter { pieza.avisos[$0].esMio && pieza.avisos[$0].tipoAviso == .pendienteMio }, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pieza.avisos[i].texto).bold()
+                        if let d = pieza.avisos[i].detalle, !d.isEmpty { Text(d).font(.callout) }
+                    }
+                    .destacadoMio()
+                }
                 Picker("Fase", selection: Binding(get: { pieza.faseEnum }, set: { cambiarFase(&pieza, a: $0) })) {
                     ForEach(Fase.para(pieza)) { f in Label(f.nombre, systemImage: f.icono).tag(f) }
                 }
@@ -1394,11 +1419,12 @@ struct DetallePieza: View {
                 ForEach(pieza.notas.indices.filter { pieza.notas[$0].fija == true }.reversed(), id: \.self) { i in
                     HStack(alignment: .top) {
                         Image(systemName: "pin.fill").foregroundStyle(.red).rotationEffect(.degrees(30))
-                        Text(pieza.notas[i].texto).textSelection(.enabled)
+                        Text(pieza.notas[i].texto).textSelection(.enabled).fontWeight(pieza.notas[i].esMia ? .bold : nil)
                         Spacer(minLength: 0)
                         Button { pieza.notas[i].fija = nil } label: { Image(systemName: "pin.slash") }
                             .buttonStyle(.borderless).help("Quitar la chincheta")
                     }
+                    .destacadoMio(pieza.notas[i].esMia)
                 }
             } header: { Text("Situación") }
 
@@ -1409,6 +1435,7 @@ struct DetallePieza: View {
                             .help(pieza.avisos[i].tipoAviso.nombre)
                         VStack(alignment: .leading, spacing: 2) {
                             TextField("", text: $pieza.avisos[i].texto, axis: .vertical).labelsHidden().lineLimit(1...6)
+                                .fontWeight(pieza.avisos[i].esMio ? .bold : nil)
                             if pieza.avisos[i].detalle != nil {
                                 TextField("", text: Binding(get: { pieza.avisos[i].detalle ?? "" },
                                                             set: { pieza.avisos[i].detalle = $0 }),
@@ -1430,15 +1457,38 @@ struct DetallePieza: View {
                             .buttonStyle(.borderless)
                             .help("Resuelto: lo quita y lo apunta en las notas")
                     }
+                    .destacadoMio(pieza.avisos[i].esMio)
                 }
-                Menu("Añadir aviso") {
-                    ForEach(TipoAviso.allCases) { t in
-                        Button { pieza.avisos.append(Aviso(tipo: t.rawValue, fecha: hoy(), texto: "")) } label: {
-                            Label(t.nombre, systemImage: t.icono)
+                Button("Añadir aviso…") {
+                    avisoNuevoTipo = .pendienteMio; avisoNuevoTexto = ""; avisoNuevoDetalle = ""
+                    avisoNuevoAbierto = true
+                }
+                .popover(isPresented: $avisoNuevoAbierto, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Tipo", selection: $avisoNuevoTipo) {
+                            ForEach(TipoAviso.allCases) { t in Label(t.nombre, systemImage: t.icono).tag(t) }
+                        }
+                        TextField("Aviso", text: $avisoNuevoTexto, prompt: Text("Qué hay que hacer"), axis: .vertical)
+                            .lineLimit(1...4)
+                        TextField("Detalle", text: $avisoNuevoDetalle, prompt: Text("Detalles (opcional)"), axis: .vertical)
+                            .lineLimit(2...8)
+                        HStack {
+                            Spacer()
+                            Button("Cancelar") { avisoNuevoAbierto = false }.keyboardShortcut(.cancelAction)
+                            Button("Añadir") {
+                                let t = avisoNuevoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let d = avisoNuevoDetalle.trimmingCharacters(in: .whitespacesAndNewlines)
+                                pieza.avisos.append(Aviso(tipo: avisoNuevoTipo.rawValue, fecha: hoy(), texto: t,
+                                                          detalle: d.isEmpty ? nil : d, mio: true))
+                                avisoNuevoAbierto = false
+                            }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(avisoNuevoTexto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
+                    .padding()
+                    .frame(width: 380)
                 }
-                .fixedSize()
             } header: { Text("Avisos") }
 
             let ps = propuestas(pieza, disco, estadoCorreo)
@@ -1461,15 +1511,16 @@ struct DetallePieza: View {
                     Button("Añadir") {
                         let t = notaNueva.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !t.isEmpty else { return }
-                        pieza.notas.append(Nota(fecha: hoy(), texto: t, tipo: "info")); notaNueva = ""
+                        pieza.notas.append(Nota(fecha: hoy(), texto: t, tipo: "info", mia: true)); notaNueva = ""
                     }
                     .disabled(notaNueva.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                ForEach(pieza.notas.indices.filter { !pieza.notas[$0].esHistorial && pieza.notas[$0].fija != true }.reversed(), id: \.self) { i in
+                ForEach(pieza.notas.indices.filter { !pieza.notas[$0].esHistorial && pieza.notas[$0].fija != true }
+                            .sorted { (pieza.notas[$0].esMia ? 1 : 0, $0) > (pieza.notas[$1].esMia ? 1 : 0, $1) }, id: \.self) { i in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(fechaLegible(pieza.notas[i].fecha)).font(.caption).foregroundStyle(.secondary)
-                            Text(pieza.notas[i].texto).textSelection(.enabled)
+                            Text(pieza.notas[i].texto).textSelection(.enabled).fontWeight(pieza.notas[i].esMia ? .bold : nil)
                         }
                         Spacer(minLength: 0)
                         Button { pieza.notas[i].fija = true } label: { Image(systemName: "pin") }
@@ -1477,6 +1528,7 @@ struct DetallePieza: View {
                         Button { pieza.notas[i].tipo = "historial" } label: { Image(systemName: "arrow.down.to.line") }
                             .buttonStyle(.borderless).help("Pasar al historial")
                     }
+                    .destacadoMio(pieza.notas[i].esMia)
                 }
                 let hist = pieza.notas.indices.filter { pieza.notas[$0].esHistorial && pieza.notas[$0].fija != true }
                 if !hist.isEmpty {
@@ -2067,4 +2119,24 @@ func piezaSugerida(_ asunto: String, _ piezas: [Pieza]) -> Pieza? {
         let k = palabraClave(p.titulo)
         return k.count >= 4 && (palabras.contains(k) || palabras.contains { $0.hasPrefix(String(k.prefix(6))) && k.count >= 6 })
     }
+}
+
+/// Lo escrito a mano por el usuario: fondo amarillo suave y la etiqueta «✎ Tú»
+struct DestacadoMio: ViewModifier {
+    let activo: Bool
+    func body(content: Content) -> some View {
+        if activo {
+            HStack(alignment: .top, spacing: 6) {
+                content
+                Text("✎ Tú").font(.caption.bold()).foregroundStyle(.orange)
+            }
+            .padding(6)
+            .background(Color.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+        } else {
+            content
+        }
+    }
+}
+extension View {
+    func destacadoMio(_ activo: Bool = true) -> some View { modifier(DestacadoMio(activo: activo)) }
 }
