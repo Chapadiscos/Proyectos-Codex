@@ -41,6 +41,13 @@ entradilla          = "03-ENTRADILLA"
 autor_noticia       = "09-autor filetes"   # autor de un artículo («Carlos Lozano Trotonda y Carmen Manzanares López»)
 sumario             = "08-SUMARIO"   # destacado; en la revista, entre comillas Times (elemento «SUMARIO» de la Biblioteca)
 
+
+[sumario]
+# El párrafo que sigue a «SUMARIO» en el Word es una cita: sale de la columna y va dentro de la caja
+# «SUMARIO» de la Biblioteca 2012 (comillas Times Bold y filetes), en la mesa de trabajo junto a
+# la página. La caja está en la mesa de la maqueta con esta etiqueta (sin ella, el sumario se
+# queda en la columna con su estilo)
+caja = "sumario"
 [columnas]
 # La maqueta tiene un marco a 2 columnas por página; estos estilos van sobre las dos (cabecera de
 # las noticias, como en la revista)

@@ -390,6 +390,31 @@ function importar(m) {
                 if (nSalto) res.push("Noticias que empiezan en página nueva: " + nSalto);
             }
         }
+        // Sumario en su caja ([sumario] caja, Información Oftalmológica): los párrafos con el estilo
+        // del sumario salen de la columna; se meten luego en copias de la caja de la Biblioteca que
+        // la maqueta tiene en la mesa con esa etiqueta (sin la caja, se quedan en la columna)
+        var cajaSumario = null, sumarios = [];
+        if (m.sumario_caja) {
+            var its0 = d.pageItems.everyItem().getElements();
+            for (var i = 0; i < its0.length; i++) if (its0[i].label == m.sumario_caja.etiqueta && !its0[i].parentPage) {
+                if (!cajaSumario) cajaSumario = its0[i]; else its0[i].remove();
+            }
+            if (cajaSumario && m.sumario_caja.estilo) {
+                var psS = historia.paragraphs.everyItem().getElements();
+                for (var i = psS.length - 1; i >= 0; i--) {
+                    if (psS[i].appliedParagraphStyle.name != m.sumario_caja.estilo) continue;
+                    var txS = String(psS[i].contents).replace(/[\r\u0003]+$/, "");
+                    if (!/\S/.test(txS)) continue;
+                    var antS = i > 0 ? String(psS[i - 1].contents).replace(/^\s+/, "").substr(0, 30) : "";
+                    sumarios.unshift({ texto: txS, antes: antS });
+                    if (i == psS.length - 1 && i > 0) {
+                        // el último: también el retorno del anterior, que no quede un párrafo vacío
+                        var ini = psS[i].index - 1;
+                        historia.characters.itemByRange(ini, historia.characters.length - 1).remove();
+                    } else psS[i].remove();
+                }
+            }
+        }
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
         // columnas al colocar figuras y tablas en las páginas)
@@ -918,6 +943,29 @@ function importar(m) {
         for (var i = 0; i < m.sueltas.length; i++) {
             var su = m.sueltas[i];
             colocarFigura(paginaDeTexto(su.buscar_texto), su.archivos, "", "Imagen sin pie", su.avisos.slice(0));
+        }
+        // Cada sumario, en una copia de la caja de la Biblioteca (comillas y filetes con su formato):
+        // el texto en lugar de «Sumario»; en la mesa, junto a la página del párrafo que tenía encima
+        if (cajaSumario) {
+            for (var i = 0; i < sumarios.length; i++) {
+                var cj = cajaSumario.duplicate();
+                cj.label = "";
+                var pcs = cj.parentStory.paragraphs.everyItem().getElements(), dest = null;
+                for (var k = 0; k < pcs.length && !dest; k++) if (/^\s*Sumario\s*$/i.test(pcs[k].contents)) dest = pcs[k];
+                for (var k = 0; k < pcs.length && !dest; k++) if (/[A-Za-z]/.test(pcs[k].contents)) dest = pcs[k];
+                if (!dest) { cj.remove(); res.push("Aviso: la caja del sumario de la maqueta no tiene el texto «Sumario»: el sumario no se ha puesto"); continue; }
+                var finD = dest.characters.length - (/\r$/.test(dest.contents) ? 2 : 1);
+                dest.characters.itemByRange(0, finD).contents = sumarios[i].texto;
+                try {
+                    cj.textFramePreferences.autoSizingReferencePoint = AutoSizingReferenceEnum.TOP_CENTER_POINT;
+                    cj.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
+                } catch (e) {}
+                cj.recompose();
+                var pagS = paginaDeTexto(sumarios[i].antes), gS = cj.geometricBounds;
+                acomodar(cj, pagS, gS[3] - gS[1]);
+                res.push("Sumario: en su caja (la de la Biblioteca), en la mesa junto a la página " + pagS.name + ": «" + sumarios[i].texto.substr(0, 50) + "…»");
+            }
+            cajaSumario.remove();
         }
         // Videoartículo: el vídeo, a todo el ancho, con su rótulo («VIDEOARTÍCULO», Times Bold 10 pt
         // centrado) y el marco vacío del fotograma (imagen montada a mano: 2025 N.2, 2026 N.1)
