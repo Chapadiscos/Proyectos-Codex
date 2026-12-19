@@ -217,6 +217,20 @@ struct SeccionPublicacion: Decodable, Hashable {
         return (try? JSONDecoder().decode([SeccionPublicacion].self, from: datos)) ?? []
     }
 
+    /// ¿Admite la publicación maquetar sobre fondo de color? ([fondo] en su .toml: Información Oftalmológica)
+    static func tieneFondo(_ toml: String) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: python)
+        p.arguments = ["-I", "-c", "import tomllib,sys; print('si' if tomllib.load(open(sys.argv[1],'rb')).get('fondo') else 'no')", toml]
+        let salida = Pipe()
+        p.standardOutput = salida
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        let datos = salida.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: datos, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "si"
+    }
+
     /// La que encaja con el nombre de la carpeta de los Word («Comentarios Literatura» →
     /// comentarios): alguna palabra de su clave, su nombre o sus «carpetas», sin tildes ni
     /// mayúsculas
@@ -268,6 +282,8 @@ struct ImportacionHecha: Codable {
     let words: [String]
     let publicacion: String
     let seccion: String?
+    /// Maquetado sobre fondo de color (casilla de la hoja de importar)
+    var fondo: Bool? = nil
 }
 
 struct NuevaPublicacion: Identifiable {
@@ -1107,16 +1123,17 @@ final class Taller: ObservableObject {
         importacion = Importacion(nombre: nombre, words: words)
     }
 
-    func confirmarImportacion(_ i: Importacion, seccion: SeccionPublicacion? = nil) {
+    func confirmarImportacion(_ i: Importacion, seccion: SeccionPublicacion? = nil, fondo: Bool = false) {
         if let seccion { UserDefaults.standard.set(seccion.clave, forKey: "seccion:" + publicacion) }
         let titulo = "Importando «\(i.nombre)»" + (i.words.count > 1 ? " (\(i.words.count) Word)" : "") +
-            " con «\(publicacionActual?.nombre ?? "")»" + (seccion.map { " · \($0.nombre)" } ?? "")
+            " con «\(publicacionActual?.nombre ?? "")»" + (seccion.map { " · \($0.nombre)" } ?? "") + (fondo ? " · sobre fondo de color" : "")
         ejecutar(.galerada, titulo, accion: "Galerada montada", documento: i.nombre + ".indd",
                  programa: "importar.py",
-                 args: i.words.map(\.path) + ["--publicacion", publicacion] + (seccion.map { ["--seccion", $0.clave] } ?? [])) { [weak self] ok in
+                 args: i.words.map(\.path) + ["--publicacion", publicacion] + (seccion.map { ["--seccion", $0.clave] } ?? [])
+                    + (fondo ? ["--fondo"] : [])) { [weak self] ok in
             guard ok, let self else { return }
             self.importaciones[i.nombre + ".indd"] = ImportacionHecha(words: i.words.map(\.path), publicacion: self.publicacion,
-                                                                     seccion: seccion?.clave)
+                                                                     seccion: seccion?.clave, fondo: fondo ? true : nil)
             if let datos = try? JSONEncoder().encode(self.importaciones) { UserDefaults.standard.set(datos, forKey: "importaciones") }
             self.destino = .documento(i.nombre + ".indd")
             // Galerada nueva: el recorrido del capítulo empieza de cero
@@ -1154,7 +1171,7 @@ final class Taller: ObservableObject {
             let pub = publicaciones.first { $0.ruta == previa.publicacion }?.nombre ?? URL(fileURLWithPath: previa.publicacion).lastPathComponent
             let sec = previa.seccion.flatMap { c in SeccionPublicacion.leer(previa.publicacion).first { $0.clave == c }?.nombre }
             texto += " y se vuelve a importar:\n\n" + previa.words.map { "• " + URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n") +
-                "\n\nPublicación: \(pub)" + (sec.map { " · \($0)" } ?? "")
+                "\n\nPublicación: \(pub)" + (sec.map { " · \($0)" } ?? "") + (previa.fondo == true ? " · sobre fondo de color" : "")
         } else {
             texto += ". No sé con qué Word se importó (o ya no está): luego lo eliges."
         }
@@ -1191,7 +1208,8 @@ final class Taller: ObservableObject {
             if publicaciones.contains(where: { $0.ruta == previa.publicacion }) { publicacion = previa.publicacion }
             let sec = previa.seccion.flatMap { c in SeccionPublicacion.leer(previa.publicacion).first { $0.clave == c } }
             let nombre = String(doc.dropLast(5))
-            confirmarImportacion(Importacion(nombre: nombre, words: previa.words.map { URL(fileURLWithPath: $0) }), seccion: sec)
+            confirmarImportacion(Importacion(nombre: nombre, words: previa.words.map { URL(fileURLWithPath: $0) }), seccion: sec,
+                                 fondo: previa.fondo ?? false)
         }
     }
 
@@ -2631,6 +2649,9 @@ struct HojaImportar: View {
     let importacion: Importacion
     @State private var secciones: [SeccionPublicacion] = []
     @State private var seccion: SeccionPublicacion?
+    /// La publicación admite maquetar sobre fondo de color ([fondo]) y si se pide
+    @State private var conFondo = false
+    @State private var fondo = false
     @Environment(\.dismiss) private var cerrar
 
     /// Las secciones de la publicación elegida y la propuesta: la que encaja con la carpeta de
@@ -2639,7 +2660,10 @@ struct HojaImportar: View {
         let toml = taller.publicacion, carpeta = importacion.nombre
         Task {
             let lista = await Task.detached { SeccionPublicacion.leer(toml) }.value
+            let admite = await Task.detached { SeccionPublicacion.tieneFondo(toml) }.value
             guard toml == taller.publicacion else { return }
+            conFondo = admite
+            if !admite { fondo = false }
             let ultima = UserDefaults.standard.string(forKey: "seccion:" + toml)
             secciones = lista
             seccion = SeccionPublicacion.propuesta(lista, carpeta: carpeta)
@@ -2687,6 +2711,17 @@ struct HojaImportar: View {
                     .labelsHidden()
                     .frame(maxWidth: 320)
                 }
+                if conFondo {
+                    Rotulo("Maquetación")
+                    Toggle(isOn: $fondo) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sobre fondo de color")
+                            Text("La noticia a 2 columnas dentro de un fondo del color del artículo, con filete (como el elemento «2 columnas» de la Biblioteca). También con la línea «FONDO DE COLOR» en el Word.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                }
                 Label(maqueta.map { "Maqueta: " + $0.lastPathComponent } ?? "Esta publicación no tiene maqueta",
                       systemImage: maqueta == nil ? "exclamationmark.triangle.fill" : "rectangle.split.2x1")
                     .font(.system(size: 11.5))
@@ -2701,7 +2736,7 @@ struct HojaImportar: View {
                 Spacer()
                 Button("Cancelar", role: .cancel) { cerrar() }.keyboardShortcut(.cancelAction)
                 Button("Importar con «\(taller.publicacionActual?.nombre ?? "")»") {
-                    taller.confirmarImportacion(importacion, seccion: secciones.isEmpty ? nil : seccion)
+                    taller.confirmarImportacion(importacion, seccion: secciones.isEmpty ? nil : seccion, fondo: conFondo && fondo)
                     cerrar()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -2714,6 +2749,7 @@ struct HojaImportar: View {
         .onChange(of: taller.publicacion) { _ in
             secciones = []
             seccion = nil
+            conFondo = false
             cargarSecciones()
         }
     }
