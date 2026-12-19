@@ -588,7 +588,7 @@ def _noticias(elementos):
     - «SUMARIO»: el párrafo siguiente es el sumario (destacado); el rótulo se quita.
     - «Pies de foto» / «Foto 3: …»: pies de foto, con su número para buscar la foto.
     - «PAG. 17» del principio se quita; notas para la maquetación (en mayúsculas o, al principio,
-      «5 fotos con los pies debajo»), texto con duda."""
+      «5 fotos con los pies debajo»), también, con aviso."""
     LINEA = ('texto', 'ladillo1', 'ladillo2', 'ladillo3', 'titulo', 'autores', 'capitulo')
     LISTA_PIES = ('vineta', 'lista_num', 'texto_vineta')     # pies como lista en el Word
 
@@ -621,17 +621,19 @@ def _noticias(elementos):
             aviso('quitado «%s» del principio del Word (la página va en el nombre del documento)' % txt(e))
             elementos.remove(e)
             break
-    # Notas para la maquetación: al principio (hasta la primera línea que no lo es) y en mayúsculas
-    al_principio = True
+    # Notas para la maquetación: al principio (hasta la primera línea que no lo es) y en mayúsculas.
+    # Fuera del texto, con aviso (usuario 2026-12-19: «5 fotos con los pies debajo» no se publica)
+    al_principio, notas = True, []
     for e in elementos:
         if not txt(e):
             continue
         if es_nota(e, al_principio):
-            e.papel = 'texto'
-            e.datos['nota_maqueta'] = True
-            e.dudas.append('nota para la maquetación: ¿qué hay que hacer?')
+            notas.append(e)
         else:
             al_principio = False
+    for e in notas:
+        aviso('quitada la indicación para la maquetación «%s»' % txt(e))
+        elementos.remove(e)
     # Huecos de foto sueltos («Foto 2», «Fig-1»): fuera
     for e in [e for e in elementos if e.papel in LINEA and RE_HUECO_FOTO.match(txt(e))]:
         aviso('quitado «%s» (hueco de la foto en el Word)' % txt(e))
