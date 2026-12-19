@@ -33,7 +33,7 @@ sys.path.insert(0, AQUI)
 from formatear.docx import Documento, Trozo   # noqa: E402
 from formatear.clasificar import Elemento, clasificar, renumerar_referencias, apartados_con_capitulo, \
     dudas_de_referencias    # noqa: E402
-from formatear import figuras, icml, publicacion, videoarticulo    # noqa: E402
+from formatear import figuras, icml, publicacion, videoarticulo, citas_fotos    # noqa: E402
 
 
 def leer_words(docxs, conf):
@@ -424,6 +424,12 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         ultimo = {'pie': e, 'extra': [], 'k': k}
         lista_fig.append(ultimo)
     salida_fig = []
+    # [figuras] citas_por_pie (Información Oftalmológica): dónde se cita cada foto, por su pie
+    citar = conf.get('figuras', {}).get('citas_por_pie')
+    CABECERA_NOT = ('antetitulo', 'titulo', 'entradilla')
+    cuerpo_txt = '\n'.join(x.texto for x in elementos if x.papel not in ('pie_figura', 'imagen', 'autor_noticia') + CABECERA_NOT
+                           and x.texto.strip()) if citar else ''
+    cabecera_txt = ' '.join(x.texto for x in elementos if x.papel in CABECERA_NOT) if citar else ''
     for n, f in enumerate(lista_fig):
         e, ids = f['pie'], f['pie'].datos.get('figuras', [])
         archivos, avisos = [], []
@@ -477,6 +483,8 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             'archivos': archivos,
             'pie': escribir('figura_%02d.icml' % (n + 1), gen.pie_figura(pie)),
             'avisos': avisos + e.dudas,
+            'citas': citas_fotos.citas(' '.join([e.texto] + [x.texto for x in f['extra']]), cuerpo_txt, cabecera_txt)
+                     if citar else [],
         })
 
     # Imágenes incrustadas sin pie (p. ej. un algoritmo dentro del texto).

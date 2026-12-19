@@ -774,6 +774,8 @@ function importar(m) {
                 tf.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
             } catch (e) {}
             if (avisos.length) marcarDuda(d, tf.parentStory, avisos.join(" · "), m.condicion_figuras, m.notas);
+            // la «Foto N» de sus citas, después de la duda (que sustituye las condiciones)
+            if (typeof condicionPie != "undefined" && condicionPie) try { tf.parentStory.texts[0].applyConditions([condicionPie], false); } catch (e) {}
             tf.recompose();
             var grupo = pliego.groups.add(im.objetos.concat([tf]));
             if (cita) return apuntar(grupo, ancho, cita, pagina, avisos);
@@ -863,8 +865,38 @@ function importar(m) {
             app.findGrepPreferences = NothingEnum.NOTHING;
             return n > 0;
         }
+        // Citas de cada foto por su pie ([figuras] citas_por_pie): condición «Foto N» en los trozos
+        // del texto que nombra el pie y en el pie; búsqueda literal (los patrones colgaban InDesign).
+        // Se quitan al finalizar (Cierre). Sin aviso: si no se encuentra nada, no se marca.
+        var COLORES_FOTO = [UIColors.RED, UIColors.BLUE, UIColors.GREEN, UIColors.ORANGE, UIColors.VIOLET, UIColors.CYAN,
+                            UIColors.MAGENTA, UIColors.BROWN, UIColors.LIGHT_BLUE, UIColors.GOLD, UIColors.TEAL, UIColors.PINK];
+        var condicionPie = null;
+        function citasFoto(n, citas) {
+            if (!citas || !citas.length) return null;
+            var nombre = "Foto " + n, cond = d.conditions.itemByName(nombre), hechas = 0;
+            if (!cond.isValid) cond = d.conditions.add({ name: nombre, indicatorMethod: ConditionIndicatorMethod.USE_HIGHLIGHT,
+                                                         indicatorColor: COLORES_FOTO[(n - 1) % COLORES_FOTO.length] });
+            for (var c = 0; c < citas.length; c++) {
+                app.findTextPreferences = NothingEnum.NOTHING;
+                app.findChangeTextOptions.caseSensitive = true;
+                app.findChangeTextOptions.wholeWord = false;
+                app.findTextPreferences.findWhat = citas[c].texto.replace(/\^/g, "^^");
+                var hs = historia.findText(), buenas = [];
+                app.findTextPreferences = NothingEnum.NOTHING;
+                for (var h = 0; h < hs.length; h++) {     // las del texto, no las de la cabecera
+                    var est = hs[h].paragraphs[0].appliedParagraphStyle.name, enCab = false;
+                    for (var a = 0; a < (m.abarcan || []).length; a++) if (est == m.abarcan[a]) enCab = true;
+                    if (!enCab) buenas.push(hs[h]);
+                }
+                var t = buenas[citas[c].vez] || buenas[0];
+                if (t) { t.applyConditions([cond], false); hechas++; }
+            }
+            if (!hechas) { cond.remove(); return null; }
+            return cond;
+        }
         for (var i = 0; i < m.figuras.length; i++) {
             var fg = m.figuras[i];
+            condicionPie = citasFoto(i + 1, fg.citas);
             var re = fg.buscar ? "(?i)\\bfig(?:uras?|s)?\\.?\\s*(?:\\d+(?:\\.\\d+)?[a-z]?\\s*(?:,|y|e|-|–)\\s*)*" + fg.buscar + "(?![\\d])" : null;
             // Figura con número pero sin cita en el texto (Foro de Acta: numeradas por orden): junto
             // al párrafo que tenía encima en el Word

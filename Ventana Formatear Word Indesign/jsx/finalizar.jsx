@@ -56,10 +56,19 @@ function procesar(d, datos, aplicar) {
     var nP = grupo(d, cambiosPuntuacion(d, datos.excluir), aplicar, ejP);
     var nU = grupo(d, cambiosEnlace(d, "url"), aplicar, ejU);
     var nD = grupo(d, cambiosEnlace(d, "doi"), aplicar, ejD);
+    // Marcas de dónde se cita cada foto («Foto N», Información Oftalmológica): fuera al finalizar;
+    // se quita la condición y el texto se queda
+    var nF = 0, cs = d.conditions.everyItem().getElements();
+    for (var i = 0; i < cs.length; i++) {
+        if (!/^Foto \d+$/.test(cs[i].name)) continue;
+        nF++;
+        if (aplicar) { try { cs[i].visible = true; cs[i].remove(); } catch (e) {} }
+    }
     var verbo = aplicar ? "" : " posibles";
     function linea(t, n, ej) { return "\n" + (aplicar && n ? "Cambio: " : "   ") + t + ": " + n + verbo + (ej.length ? "\n" + ej.join("\n") : ""); }
     return "== " + d.name + linea("Puntuaci\u00f3n con el estilo de su palabra", nP, ejP) +
-        linea("URLs \u2192 hiperv\u00ednculos", nU, ejU) + linea("DOI \u2192 hiperv\u00ednculos", nD, ejD);
+        linea("URLs \u2192 hiperv\u00ednculos", nU, ejU) + linea("DOI \u2192 hiperv\u00ednculos", nD, ejD) +
+        (nF ? linea("Marcas de las citas de las fotos quitadas (condiciones \u00abFoto N\u00bb)", nF, []) : "");
 }
 
 function principal() {

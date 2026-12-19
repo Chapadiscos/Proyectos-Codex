@@ -83,6 +83,9 @@ ancho          = 230      # mm: el ancho de la caja de texto (280 − 25 − 25)
 
 [figuras]
 estilo_objeto = ""   # no hay estilo de objeto: no se aplica
+# Dónde se cita cada foto: los nombres y palabras de su pie que salen en el texto, con la
+# condición «Foto N» (la misma en el pie); se quitan al finalizar (Cierre). Usuario 2026-12-19.
+citas_por_pie = true
 # Las fotos, sin filete (el trazo por defecto del documento es 0,5 pt negro). Llevan filete las de
 # la portada y fondo de color los recuadros de texto e imágenes: a mano.
 sin_trazo = true
