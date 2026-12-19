@@ -400,7 +400,9 @@
         "asuntos": ["fotos pagina 18", "PAG. 18"],
         "hilos": [20629, 20632]
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-19", "texto": "" }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." },
@@ -539,8 +541,8 @@
       "numero": 20,
       "titulo": "SECOIR, Controversias, Plástica, Curso Luis, SEOPP y CEM",
       "paginas": "26",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "word_recibido",
+      "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/26 Cartel Fdez-Vega"],
         "correcciones": [],
@@ -561,7 +563,8 @@
         { "fecha": "2026-12-18", "texto": "Pregunta a Juan Manuel (18-12 10:57, al recibir el planillo): si los carteles van aparte, para rellenar los huecos que hagan falta." },
         { "fecha": "2026-12-18", "texto": "Juan Manuel pidió hablarlo por teléfono (18-12 11:16-11:21); no hubo manera de conectar (11:33). La pregunta de los carteles sigue sin respuesta por escrito." },
         { "fecha": "2026-12-18", "texto": "Usuario: los 4 carteles que están fuera del planillo (Canarias, Controversias, Fdez-Vega y Plástica) no van: son del número anterior." },
-        { "fecha": "2026-12-18", "texto": "Marilyn («CARTEL FERNANDEZ-VEGA», 18-12 16:27): el cartel de Fernández-Vega sí va, en la pág. 26, rehecho a partir de «portada.pdf» (guardado en «textos/26 Cartel Fdez-Vega»). Cambios: Congresos Fernández-Vega · Retina 2027 · Oviedo, 4 y 5 de junio de 2027; mismos directores; quitar el programa y la banda azul y poner en su lugar «Sede: Instituto Oftalmológico Fernández-Vega» y «Contacto: marilyn@oftalmo.com».", "tipo": "info" }
+        { "fecha": "2026-12-18", "texto": "Marilyn («CARTEL FERNANDEZ-VEGA», 18-12 16:27): el cartel de Fernández-Vega sí va, en la pág. 26, rehecho a partir de «portada.pdf» (guardado en «textos/26 Cartel Fdez-Vega»). Cambios: Congresos Fernández-Vega · Retina 2027 · Oviedo, 4 y 5 de junio de 2027; mismos directores; quitar el programa y la banda azul y poner en su lugar «Sede: Instituto Oftalmológico Fernández-Vega» y «Contacto: marilyn@oftalmo.com».", "tipo": "info" },
+        { "fecha": "2026-12-19", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" }
       ]
     },
     {

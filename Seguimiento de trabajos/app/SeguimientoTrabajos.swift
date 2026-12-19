@@ -132,6 +132,7 @@ struct Correo: Codable, Hashable {
 }
 
 struct Aviso: Codable, Hashable { var tipo: String; var fecha: String; var texto: String
+    var detalle: String? = nil   // nota del aviso: detalles que no caben en el texto
     var tipoAviso: TipoAviso { TipoAviso(rawValue: tipo) ?? .pendienteMio }
 }
 
@@ -288,7 +289,11 @@ func jsonDe(_ t: Trabajo) -> JV {
             if let a = x.atendidoHasta { k.append(("atendido_hasta", .str(a))) }
             c.append(("correo", .obj(k)))
         }
-        c.append(("avisos", .arr(p.avisos.map { .obj([("tipo", .str($0.tipo)), ("fecha", .str($0.fecha)), ("texto", .str($0.texto))]) })))
+        c.append(("avisos", .arr(p.avisos.map { a in
+            var o: [(String, JV)] = [("tipo", .str(a.tipo)), ("fecha", .str(a.fecha)), ("texto", .str(a.texto))]
+            if let d = a.detalle?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty { o.append(("detalle", .str(d))) }
+            return .obj(o)
+        })))
         c.append(("notas", .arr(p.notas.map { n in
             var k: [(String, JV)] = [("fecha", .str(n.fecha)), ("texto", .str(n.texto))]
             if let x = n.tipo { k.append(("tipo", .str(x))) }
@@ -1404,8 +1409,22 @@ struct DetallePieza: View {
                             .help(pieza.avisos[i].tipoAviso.nombre)
                         VStack(alignment: .leading, spacing: 2) {
                             TextField("", text: $pieza.avisos[i].texto, axis: .vertical).labelsHidden().lineLimit(1...6)
-                            Text("\(pieza.avisos[i].tipoAviso.nombre) · desde \(fechaLegible(pieza.avisos[i].fecha))")
-                                .font(.caption).foregroundStyle(.secondary)
+                            if pieza.avisos[i].detalle != nil {
+                                TextField("", text: Binding(get: { pieza.avisos[i].detalle ?? "" },
+                                                            set: { pieza.avisos[i].detalle = $0 }),
+                                          prompt: Text("Detalles"), axis: .vertical)
+                                    .labelsHidden().lineLimit(1...10).font(.callout).foregroundStyle(.secondary)
+                                    .onSubmit { if (pieza.avisos[i].detalle ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { pieza.avisos[i].detalle = nil } }
+                            }
+                            HStack(spacing: 8) {
+                                Text("\(pieza.avisos[i].tipoAviso.nombre) · desde \(fechaLegible(pieza.avisos[i].fecha))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if pieza.avisos[i].detalle == nil {
+                                    Button("+ Detalle") { pieza.avisos[i].detalle = "" }
+                                        .buttonStyle(.borderless).font(.caption)
+                                        .help("Añade una nota a este aviso; al resolverlo pasa al historial con él")
+                                }
+                            }
                         }
                         Button { quitarAviso(i) } label: { Image(systemName: "checkmark.circle") }
                             .buttonStyle(.borderless)
@@ -1671,7 +1690,8 @@ struct DetallePieza: View {
         var p = pieza
         p.avisos.remove(at: i)
         if !a.texto.isEmpty {
-            p.notas.append(Nota(fecha: hoy(), texto: "Resuelto (\(a.tipoAviso.nombre.lowercased())): \(a.texto)"))
+            let d = (a.detalle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            p.notas.append(Nota(fecha: hoy(), texto: "Resuelto (\(a.tipoAviso.nombre.lowercased())): \(a.texto)" + (d.isEmpty ? "" : " — \(d)")))
         }
         pieza = p
     }
