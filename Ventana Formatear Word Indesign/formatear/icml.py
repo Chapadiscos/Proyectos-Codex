@@ -42,7 +42,7 @@ ESTILO_DE = {'titulo': 'capitulo_titulo'}
 SIN_NEGRITA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'titulo_ideas', 'titulo_caso', 'autores',
                'titulo', 'titulo_ing', 'titulo_resumen', 'centro', 'comunicacion',
                'comentarista', 'titulo_comentario', 'autor_comentario', 'antetitulo', 'entradilla', 'autor_noticia',
-               'sumario')
+               'sumario', 'oferta_titulo', 'oferta_rotulo')
 
 
 def partes_estilo(nombre):
@@ -309,6 +309,15 @@ class Generador:
                     c = c if c and c in '-–—•·▪' else (marca if isinstance(marca, str) else '•')
                     # en un trozo propio, en redonda aunque el texto empiece en negrita
                     trozos = [replace(trozos[0], texto=c + '\u2002' + SANGRAR_AQUI, b=False, i=False, u=False,
+                                      pos='', nota=0, duda=''),
+                              replace(trozos[0], texto=trozos[0].texto.lstrip())] + trozos[1:]
+            elif e.papel == 'oferta_guion':
+                # Condición de una oferta de empleo (Información Oftalmológica): raya, espacio y
+                # «Sangrar aquí», escritos, como en la revista (2026 N.4 p.33)
+                estilo = self.parrafo['oferta_guion']
+                if trozos:
+                    from dataclasses import replace
+                    trozos = [replace(trozos[0], texto='\u2013 ' + SANGRAR_AQUI, b=False, i=False, u=False,
                                       pos='', nota=0, duda=''),
                               replace(trozos[0], texto=trozos[0].texto.lstrip())] + trozos[1:]
             elif e.papel == 'lista_num':

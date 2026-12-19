@@ -607,6 +607,10 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         # [sumario] caja: el párrafo «SUMARIO» del Word sale de la columna y va dentro de la caja
         # de la Biblioteca (comillas y filetes), copiada en la mesa de la maqueta con esa etiqueta
         # (Información Oftalmológica, usuario 2026-12-19)
+        # [ofertas]: las ofertas de empleo, cada una en su caja en la mesa (Información Oftalmológica)
+        'ofertas': dict(conf['ofertas'], titulo=conf['parrafo'].get('oferta_titulo', ''),
+                        estilos=[conf['parrafo'].get(k, '') for k in ('oferta_titulo', 'oferta_texto', 'oferta_rotulo', 'oferta_guion')])
+                   if conf.get('ofertas') else None,
         'sumario_caja': {'etiqueta': conf['sumario']['caja'], 'estilo': conf['parrafo'].get('sumario', '')}
                         if conf.get('sumario', {}).get('caja') else None,
         'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),

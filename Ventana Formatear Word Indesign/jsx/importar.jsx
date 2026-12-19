@@ -415,6 +415,52 @@ function importar(m) {
                 }
             }
         }
+        // Ofertas de empleo ([ofertas], Información Oftalmológica): cada una (de su puesto a la
+        // siguiente) sale del texto a su caja, como en la revista (2026 N.4 p.33): una columna, fondo
+        // y filete del color de la configuración. Se colocan luego en la mesa.
+        var cajasOferta = [];
+        if (m.ofertas && m.ofertas.titulo) {
+            var esOf = {};
+            for (var i = 0; i < m.ofertas.estilos.length; i++) if (m.ofertas.estilos[i]) esOf[m.ofertas.estilos[i]] = true;
+            var psO = historia.paragraphs.everyItem().getElements(), grupos = [], actual = null;
+            for (var i = 0; i < psO.length; i++) {
+                var nmO = psO[i].appliedParagraphStyle.name;
+                if (!esOf[nmO]) { actual = null; continue; }
+                if (nmO == m.ofertas.titulo || !actual) { actual = { ini: psO[i].index, fin: 0 }; grupos.push(actual); }
+                actual.fin = psO[i].index + psO[i].characters.length - 1;
+            }
+            var pliegoO = d.pages[0].parent, colO = null;
+            try { colO = d.swatches.itemByName(m.ofertas.relleno); if (!colO.isValid) colO = null; } catch (e) {}
+            if (grupos.length && !colO) res.push("Aviso: ofertas: no está la muestra «" + m.ofertas.relleno + "» en el documento: cajas sin color");
+            for (var g = grupos.length - 1; g >= 0; g--) {
+                var b0 = d.pages[0].bounds;
+                var nf = pliegoO.textFrames.add({ geometricBounds: [b0[0], b0[1] - 20 - m.ofertas.ancho, b0[0] + 60, b0[1] - 20] });
+                try {
+                    if (colO) {
+                        nf.fillColor = colO; nf.fillTint = m.ofertas.tinte;
+                        nf.strokeColor = colO; nf.strokeTint = 100;
+                    }
+                    nf.strokeWeight = m.ofertas.trazo + "pt";
+                    nf.textFramePreferences.insetSpacing = m.ofertas.sangrias;
+                    nf.textFramePreferences.autoSizingReferencePoint = AutoSizingReferenceEnum.TOP_CENTER_POINT;
+                    nf.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
+                } catch (e) {}
+                historia.characters.itemByRange(grupos[g].ini, grupos[g].fin).move(LocationOptions.AT_BEGINNING, nf.parentStory);
+                var stO = nf.parentStory;
+                while (stO.characters.length && stO.characters[-1].contents == "\r") stO.characters[-1].remove();
+                // correos y direcciones web, sin partir con guion (patrón simple, sin cuantificadores anidados)
+                try {
+                    app.findGrepPreferences = NothingEnum.NOTHING;
+                    app.findGrepPreferences.findWhat = "\\S+@\\S+|https?://\\S+|www\\.\\S+";
+                    var enl = stO.findGrep();
+                    for (var k = 0; k < enl.length; k++) enl[k].noBreak = true;
+                } catch (e) {}
+                app.findGrepPreferences = NothingEnum.NOTHING;
+                cajasOferta.unshift(nf);
+            }
+            // el retorno de delante de la primera oferta, si iban al final
+            while (historia.characters.length && historia.characters[-1].contents == "\r") historia.characters[-1].remove();
+        }
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
         // columnas al colocar figuras y tablas en las páginas)
@@ -967,6 +1013,14 @@ function importar(m) {
             }
             cajaSumario.remove();
         }
+        // Las ofertas de empleo, cada una en su caja, en la mesa junto a la última página
+        for (var i = 0; i < cajasOferta.length; i++) {
+            var cf = cajasOferta[i];
+            cf.recompose();
+            var gO = cf.geometricBounds;
+            acomodar(cf, d.pages[d.pages.length - 1], gO[3] - gO[1]);
+        }
+        if (cajasOferta.length) res.push("Ofertas de empleo: " + cajasOferta.length + ", cada una en su caja en la mesa (coloca las que quepan)");
         // Videoartículo: el vídeo, a todo el ancho, con su rótulo («VIDEOARTÍCULO», Times Bold 10 pt
         // centrado) y el marco vacío del fotograma (imagen montada a mano: 2025 N.2, 2026 N.1)
         if (m.video) {
@@ -1115,8 +1169,9 @@ function importar(m) {
             if (nFil) res.push("Filetes entre columnas: " + nFil);
         }
         if (m.columnas_separadas) {
-            var stP = null;
-            for (var s = 0; s < d.stories.length; s++) if (!stP || d.stories[s].paragraphs.length > stP.paragraphs.length) stP = d.stories[s];
+            // la historia del Word (no la más larga: una caja de oferta puede tener más párrafos)
+            var stP = historia && historia.isValid ? historia : null;
+            if (!stP) for (var s = 0; s < d.stories.length; s++) if (!stP || d.stories[s].paragraphs.length > stP.paragraphs.length) stP = d.stories[s];
             try { separarColumnas(d, stP, res); } catch (e) { res.push("Aviso: no he podido separar las columnas: " + e + " (línea " + e.line + ")"); }
         }
 

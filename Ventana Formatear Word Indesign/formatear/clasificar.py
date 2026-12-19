@@ -556,11 +556,16 @@ def _firma_bajo_titulo(elementos):
 RE_PAG_WORD = re.compile(r'(?i)^\s*(textos?\s+)?p[a-zá]{0,4}[.,]?\s*\d+(\s*[-y]\s*\d+)*\s*$')
 RE_INDICACION = re.compile(r'(?i)\b(hay|lleva[ns]?|va[ns]?|ir|deber[ií]a|fotos?|fotograf[ií]as?|im[aá]gen(es)?|pi[eé]s?|'
                            r'sumarios?|cartel|logos?|p[aá]gina|recuadros?|cuadros?|cintillo|noticias?|te\s+he|entiendo|'
-                           r'archivo|maquet\w*|staff)\b')
+                           r'archivo|maquet\w*|staff|te\s+paso)\b')
 RE_PIES_RO = re.compile(r'(?i)^\s*pi[eé]s?\s+de\s+(foto|fotograf[ií]a|imagen)\w*\s*:?\s*$')
 RE_PIE_NUM = re.compile(r'(?i)^\s*(?:(foto(?:graf[ií]a)?|fig(?:ura)?|imagen)\.?\s*[-–]?\s*)?(\d{1,2})\s*(?:\.-|[.:)\-–—])\s*(\S.*)$')
 RE_HUECO_FOTO = re.compile(r'(?i)^\s*(foto(?:graf[ií]a)?|fig(?:ura)?)\.?\s*[-–]?\s*\d{1,2}\s*$')
 RE_SUMARIO = re.compile(r'(?i)^\s*sumarios?\s*:?\s*$')
+# Ofertas de empleo (Información Oftalmológica): «OFERTAS DE TRABAJO (LAS QUE TE ENTREN AQUÍ…)» y sus rótulos
+RE_OFERTAS = re.compile(r'(?i)^\s*ofertas?\s+de\s+(trabajo|empleo)\b')
+RE_OFERTA_ROT = re.compile(r'(?i)^\s*(se\s+ofrecen?|se\s+exigen?|se\s+requiere|se\s+valorar[aá]n?|requisitos|funciones|'
+                           r'perfil|interesad[@oa]s?|contacto)\s*:?\s*$')
+RE_CORTADO = re.compile(r'(?i)(\b(del?|y|e|o|u|a|al|en|con|para|por|la|el|los|las|su|sus)|[+&/–-])\s*$')
 _MINUSCULAS_NOMBRE = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'e', 'van', 'von', 'da', 'do', 'dos'}
 
 
@@ -609,6 +614,47 @@ def _noticias(elementos):
         return al_principio and len(t) <= 150 and not re.search(r'[.;]$', t) and bool(RE_INDICACION.search(t)) \
             and bool(re.search(r'(?i)\b(fotos?|sumario|pi[eé]s?|cartel|logo)\b', t))
 
+    # Ofertas de empleo (usuario 2026-12-19): desde «OFERTAS DE TRABAJO/EMPLEO …» (una nota para la
+    # maquetación, que se quita) hasta el final: cada oferta va en su caja (como en la revista:
+    # 2026 N.4 p.33, N.5 p.27), en la mesa, para colocar las que quepan. Línea corta sin punto, el
+    # puesto («Oftalmólog@ para La Palma»); «Se ofrece:», «Se exige:», «Interesad@s:», rótulos;
+    # las viñetas, condiciones con raya; lo demás, texto.
+    k_of = next((k for k, e in enumerate(elementos) if e.papel in LINEA and RE_OFERTAS.match(txt(e))), None)
+    avisos_of = []     # se dan al final: el primer párrafo («PAG. 24») aún se quita
+    if k_of is not None:
+        avisos_of.append('«%s»: las ofertas de empleo van cada una en su caja, en la mesa (coloca las que quepan)' % txt(elementos[k_of]))
+        del elementos[k_of]
+        n_of, previo = 0, None
+        for e in elementos[k_of:]:
+            t = txt(e)
+            if not t or e.datos.get('nota_maqueta'):
+                continue
+            if RE_SUMARIO.match(t) or RE_PIES_RO.match(t):
+                break
+            if e.papel in LINEA and RE_OFERTA_ROT.match(t):
+                e.papel = 'oferta_rotulo'
+                if not t.endswith(':') and e.trozos:
+                    ult = e.trozos[-1]
+                    e.trozos = e.trozos[:-1] + [replace(ult, texto=ult.texto.rstrip() + ':')]
+            elif e.papel in ('vineta', 'lista_num', 'texto_vineta') or (e.papel in LINEA and re.match(r'[-–—•·]\s', t)):
+                if e.papel in LINEA:
+                    e.trozos = _quitar_principio(e.trozos, len(e.texto) - len(e.texto.lstrip()) + 2)
+                e.papel = 'oferta_guion'
+                tt = txt(e)
+                if RE_CORTADO.search(tt) or (len(tt.split()) == 1 and not tt.endswith('.')):
+                    e.dudas.append('oferta: parece cortada en el Word («%s»): complétala' % tt[-40:])
+            elif e.papel in LINEA and len(t) <= 100 and not re.search(r'[.:;,]$', t) and not t[:1].islower() \
+                    and ':' not in t and not re.search(r'[\w.-]+@[\w-]+\.\w', t) \
+                    and (previo is None or previo.papel != 'oferta_rotulo'):
+                # el puesto; no el contacto de debajo de «Interesad@s:» («Contactar con: …», un correo)
+                e.papel = 'oferta_titulo'
+                n_of += 1
+            else:
+                e.papel = 'oferta_texto'
+            e.datos['oferta'] = n_of
+            previo = e
+        avisos_of.append('ofertas de empleo: %d' % n_of)
+
     # «PAG. 17» al principio
     vistos = 0
     for k, e in enumerate(list(elementos)):
@@ -634,6 +680,8 @@ def _noticias(elementos):
     for e in notas:
         aviso('quitada la indicación para la maquetación «%s»' % txt(e))
         elementos.remove(e)
+    for m in avisos_of:
+        aviso(m)
     # Huecos de foto sueltos («Foto 2», «Fig-1»): fuera
     for e in [e for e in elementos if e.papel in LINEA and RE_HUECO_FOTO.match(txt(e))]:
         aviso('quitado «%s» (hueco de la foto en el Word)' % txt(e))
