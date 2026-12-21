@@ -45,6 +45,10 @@ oferta_titulo       = "13-OFERTA TITULO"   # el puesto: 06-LADILLO (centrado, ma
 oferta_texto        = "13-OFERTA TEXTO"    # 05-TEXTO sin sangría, a la izquierda
 oferta_rotulo       = "13-OFERTA ROTULO"   # «Se ofrece:», «Interesad@s:»: HN 75 Bold, 2 mm antes, 1 después
 oferta_guion        = "13-OFERTA GUION"    # «– » + Sangrar aquí
+# Cuadros de una noticia («CUADRO 1» en el Word, SOM 2026), cada uno en su caja ([cuadros])
+cuadro_titulo       = "14-CUADRO TITULO"   # título del cuadro: Futura Bold condensada, color del artículo (como «PREMIOS SOM» en 2025 N.6 p.6)
+cuadro_rotulo       = "14-CUADRO ROTULO"   # «PREMIO ZEISS 2026», «PRESIDENTE»: HN 75 Bold 9,5, 2 mm antes
+cuadro_texto        = "14-CUADRO TEXTO"    # 05-TEXTO sin sangría, a la izquierda
 
 
 [sumario]
@@ -59,6 +63,15 @@ caja = "sumario"
 # columna, fondo y filete de 0,5 pt «AZUL cabecera 2019» (fondo al 20 %), márgenes 3/3/1/3 mm
 ancho    = 110.82
 relleno  = "AZUL cabecera 2019"
+tinte    = 20
+trazo    = 0.5
+sangrias = [3, 3, 1, 3]   # arriba, izquierda, abajo, derecha
+
+[cuadros]
+# Cada «CUADRO n» del Word (usuario 2026-12-21, SOM: premios, firmas colaboradoras, Junta
+# Directiva) sale del texto a su caja, en la mesa junto a la última página, para colocarlo a mano:
+# todo el ancho de la mancha, fondo del color del artículo al «tinte» % y filete del mismo color
+# (como el fondo de color y los premios de la SOM en 2025 N.6 pp.6-7)
 tinte    = 20
 trazo    = 0.5
 sangrias = [3, 3, 1, 3]   # arriba, izquierda, abajo, derecha

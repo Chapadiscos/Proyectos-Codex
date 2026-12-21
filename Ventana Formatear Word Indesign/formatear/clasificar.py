@@ -565,6 +565,9 @@ RE_SUMARIO = re.compile(r'(?i)^\s*sumarios?\s*:?\s*$')
 RE_OFERTAS = re.compile(r'(?i)^\s*ofertas?\s+de\s+(trabajo|empleo)\b')
 RE_OFERTA_ROT = re.compile(r'(?i)^\s*(se\s+ofrecen?|se\s+exigen?|se\s+requiere|se\s+valorar[aá]n?|requisitos|funciones|'
                            r'perfil|interesad[@oa]s?|contacto)\s*:?\s*$')
+# «CUADRO 1», «CUADRO 3 (DE RELLENO…)» (usuario 2026-12-21, SOM de Información Oftalmológica)
+RE_CUADRO = re.compile(r'(?i)^\s*cuadro\s+(\d+)\b\s*[.:\-–—]?\s*(.*)$')
+RE_PARENTESIS_FINAL = re.compile(r'\s*\(([^()]*)\)\s*$')
 # «FONDO DE COLOR» (usuario 2026-12-19): la noticia va sobre un fondo del color del artículo
 RE_FONDO = re.compile(r'(?i)^\s*[(\[]?\s*((sobre|con|en)\s+)?fondo\s+de\s+color\s*[)\].]?\s*$')
 RE_CORTADO = re.compile(r'(?i)(\b(del?|y|e|o|u|a|al|en|con|para|por|la|el|los|las|su|sus)|[+&/–-])\s*$')
@@ -664,6 +667,72 @@ def _noticias(elementos):
             e.datos['oferta'] = n_of
             previo = e
         avisos_of.append('ofertas de empleo: %d' % n_of)
+
+    # Cuadros (usuario 2026-12-21, SOM de Información Oftalmológica): desde «CUADRO 1» hasta el
+    # siguiente «CUADRO» (o el final, los pies de foto o el sumario), cada cuadro sale del texto a su
+    # caja, en la mesa ([cuadros]). La línea «CUADRO n» se quita; detrás de ella puede venir el
+    # título («CUADRO 1: PREMIOS SOM»). Las indicaciones entre paréntesis («(CON SUS FOTOS
+    # RESPECTIVAS)», «(DE RELLENO, SOLO SI ES NECESARIO…)») y las notas en mayúsculas («PONER LOS
+    # LOGOS DE LAS MISMAS») se quitan, con aviso. Dentro: la primera línea corta, el título; las
+    # líneas cortas en mayúsculas («PREMIO ZEISS 2026», «PRESIDENTE»), rótulos; lo demás, texto.
+    def sin_indicacion(e, donde):
+        m = RE_PARENTESIS_FINAL.search(txt(e))
+        if m and txt(e)[:m.start()].strip() and RE_INDICACION.search(m.group(1)):
+            avisos_of.append('%s: quitada la indicación para la maquetación «(%s)»' % (donde, m.group(1).strip()))
+            e.trozos = _quitar_final(e.trozos, len(e.texto) - len(e.texto.rstrip()) + len(m.group(0)))
+
+    n_cu, k = 0, 0
+    while k < len(elementos):
+        e = elementos[k]
+        m = RE_CUADRO.match(txt(e)) if e.papel in LINEA else None
+        if not m:
+            k += 1
+            continue
+        n_cu += 1
+        donde = 'cuadro %d' % n_cu
+        avisos_of.append('«%s»: el cuadro va en su caja, en la mesa (colócalo a mano)' % txt(e))
+        if RE_PARENTESIS_FINAL.sub('', m.group(2)).strip():
+            # «CUADRO 1: PREMIOS SOM»: el título, sin «CUADRO 1»
+            e.trozos = _quitar_principio(e.trozos, len(e.texto) - len(e.texto.lstrip()) + m.start(2))
+        else:
+            del elementos[k]
+        k_ini, hay_titulo, n_par = k, False, 0
+        while k < len(elementos):
+            e = elementos[k]
+            t = txt(e)
+            if (k > k_ini and e.papel in LINEA and RE_CUADRO.match(t)) or RE_SUMARIO.match(t) or RE_PIES_RO.match(t):
+                break
+            if e.papel not in LINEA + LISTA_PIES or e.datos.get('nota_maqueta'):
+                k += 1
+                continue
+            if e.datos.get('trozos_word'):       # «Autores: Dres. …»: en el cuadro, como en el Word
+                e.trozos = e.datos.pop('trozos_word')
+                t = txt(e)
+            if t:
+                sin_indicacion(e, donde)
+                t = txt(e)
+                if mayusculas(t) > 0.8 and RE_INDICACION.search(t):
+                    avisos_of.append('%s: quitada la indicación para la maquetación «%s»' % (donde, t))
+                    del elementos[k]
+                    continue
+            corta_c = len(t) <= 160 and not re.search(r'[.:;,]$', t)
+            if t and n_par == 0 and corta_c:
+                e.papel = 'cuadro_titulo'
+                e.datos['mantener_caja'] = True
+                hay_titulo = True
+            elif t and len(t) <= 100 and corta_c and mayusculas(t) > 0.8:
+                e.papel = 'cuadro_rotulo'
+                e.datos['mantener_caja'] = True
+            else:
+                e.papel = 'cuadro_texto'
+            e.datos['cuadro'] = n_cu
+            e.notas.append('Noticias: %s' % donde)
+            n_par += 1 if t else 0
+            k += 1
+        if not hay_titulo:
+            avisos_of.append('%s: sin título; si sale pegado a otro cuadro, sepáralos a mano' % donde)
+    if n_cu:
+        avisos_of.append('cuadros: %d, cada uno en su caja en la mesa' % n_cu)
 
     # «FONDO DE COLOR» (usuario 2026-12-19): indicación para la maquetación; la noticia va a 2
     # columnas sobre un fondo del color del artículo (como Topcon en 2022 N.2 p.40). Se quita; la
@@ -847,6 +916,17 @@ def _quitar_principio(trozos, n):
             continue
         nuevos.append(replace(t, texto=t.texto[n:]) if n else t)
         n = 0
+    return nuevos
+
+
+def _quitar_final(trozos, n):
+    """Quita los n últimos caracteres de los trozos."""
+    nuevos = list(trozos)
+    while n > 0 and nuevos:
+        t = nuevos.pop()
+        if n < len(t.texto):
+            nuevos.append(replace(t, texto=t.texto[:len(t.texto) - n]))
+        n -= len(t.texto)
     return nuevos
 
 
@@ -1363,6 +1443,7 @@ def _papel(el, b, texto, zona, hubo_capitulo, antes_de_tabla, previos, ladillos_
         return
     if RE_AUTORES.match(texto):
         el.papel = 'autores'
+        el.datos['trozos_word'] = t          # para devolver «Autores:» dentro de un cuadro (noticias)
         el.trozos = quitar_inicio(t, RE_AUTORES.match(texto).end())
         el.notas.append('quitado «Autores:»')
         return

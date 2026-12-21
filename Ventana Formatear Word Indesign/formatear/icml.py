@@ -42,7 +42,7 @@ ESTILO_DE = {'titulo': 'capitulo_titulo'}
 SIN_NEGRITA = ('ladillo1', 'ladillo2', 'ladillo3', 'titulo_bibliografia', 'titulo_ideas', 'titulo_caso', 'autores',
                'titulo', 'titulo_ing', 'titulo_resumen', 'centro', 'comunicacion',
                'comentarista', 'titulo_comentario', 'autor_comentario', 'antetitulo', 'entradilla', 'autor_noticia',
-               'sumario', 'oferta_titulo', 'oferta_rotulo')
+               'sumario', 'oferta_titulo', 'oferta_rotulo', 'cuadro_titulo', 'cuadro_rotulo')
 
 
 def partes_estilo(nombre):
@@ -344,6 +344,9 @@ class Generador:
                 from dataclasses import replace
                 estilo = self.parrafo['cargo']
                 trozos = [replace(t, i=False) for t in trozos]
+            elif e.papel.startswith('cuadro_'):
+                # Cuadros de una noticia (Información Oftalmológica): sus estilos, o ladillo y texto
+                estilo = self.parrafo.get(e.papel) or self.parrafo['texto' if e.papel == 'cuadro_texto' else 'ladillo2']
             else:
                 estilo = self.parrafo[ESTILO_DE.get(e.papel, e.papel)]
                 # [reglas] titulo_bibliografia = "Referencias": el título que lleva la bibliografía

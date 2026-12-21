@@ -609,6 +609,16 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             if not fondo['muestra']:
                 avisos_texto.append('fondo de color: no hay color del artículo ni muestra en [fondo]: maquetación normal')
                 fondo = None
+    # [cuadros] (Información Oftalmológica, usuario 2026-12-21): cada «CUADRO n» del Word, en su
+    # caja en la mesa, con el color del artículo
+    cuadros = None
+    if any(e.datos.get('cuadro') for e in elementos):
+        if not conf.get('cuadros'):
+            avisos_texto.append('cuadros: esta publicación no tiene [cuadros]: se quedan en el texto')
+        else:
+            cuadros = dict(conf['cuadros'], muestra=color or conf['cuadros'].get('muestra', ''),
+                           titulo=conf['parrafo'].get('cuadro_titulo', ''),
+                           estilos=[conf['parrafo'].get(k, '') for k in ('cuadro_titulo', 'cuadro_rotulo', 'cuadro_texto')])
     manifiesto = {
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
@@ -626,6 +636,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         'sumario_caja': {'etiqueta': conf['sumario']['caja'], 'estilo': conf['parrafo'].get('sumario', '')}
                         if conf.get('sumario', {}).get('caja') else None,
         'fondo': fondo,
+        'cuadros': cuadros,
         'por_paginas': bool(conf.get('paginas', {}).get('por_paginas')),
         # Publicaciones por páginas: las páginas que da el planillo, del nombre de la carpeta del
         # Word («08-10 Canarias Oftalmologia» → 3; «17 Jornada…» → 1). La galerada lleva al menos

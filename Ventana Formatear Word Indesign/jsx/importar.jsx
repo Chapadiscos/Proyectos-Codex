@@ -526,6 +526,52 @@ function importar(m) {
             // el retorno de delante de la primera oferta, si iban al final
             while (historia.characters.length && historia.characters[-1].contents == "\r") historia.characters[-1].remove();
         }
+        // Cuadros de una noticia ([cuadros], Información Oftalmológica, usuario 2026-12-21: «CUADRO 1»
+        // del Word, en la SOM los premios, las firmas y la Junta Directiva): cada uno (de su título
+        // al siguiente) sale del texto a su caja, a todo el ancho de la mancha, con fondo del color
+        // del artículo al tinte % y filete del mismo color; el título, en ese color. Se colocan
+        // luego en la mesa, para montarlos a mano.
+        var cajasCuadro = [];
+        if (m.cuadros && m.cuadros.titulo) {
+            var esCu = {};
+            for (var i = 0; i < m.cuadros.estilos.length; i++) if (m.cuadros.estilos[i]) esCu[m.cuadros.estilos[i]] = true;
+            var psC = historia.paragraphs.everyItem().getElements(), gruposC = [], actualC = null;
+            for (var i = 0; i < psC.length; i++) {
+                var nmC = psC[i].appliedParagraphStyle.name;
+                if (!esCu[nmC]) { actualC = null; continue; }
+                if (nmC == m.cuadros.titulo || !actualC) { actualC = { ini: psC[i].index, fin: 0 }; gruposC.push(actualC); }
+                actualC.fin = psC[i].index + psC[i].characters.length - 1;
+            }
+            var pgC = d.pages[0], bC = pgC.bounds, mpC = pgC.marginPreferences;
+            var anchoC = (bC[3] - bC[1]) - mpC.left - mpC.right, colC = null;
+            try { colC = d.swatches.itemByName(m.cuadros.muestra); if (!colC.isValid) colC = null; } catch (e) {}
+            if (gruposC.length && !colC) res.push("Aviso: cuadros: no está la muestra «" + m.cuadros.muestra + "» en el documento: cajas sin color");
+            for (var g = gruposC.length - 1; g >= 0; g--) {
+                var nc = pgC.parent.textFrames.add({ geometricBounds: [bC[0], bC[1] - 20 - anchoC, bC[0] + 60, bC[1] - 20] });
+                try {
+                    if (colC) {
+                        nc.fillColor = colC; nc.fillTint = m.cuadros.tinte;
+                        nc.strokeColor = colC; nc.strokeTint = 100;
+                    }
+                    nc.strokeWeight = m.cuadros.trazo + "pt";
+                    nc.textFramePreferences.insetSpacing = m.cuadros.sangrias;
+                    nc.textFramePreferences.autoSizingReferencePoint = AutoSizingReferenceEnum.TOP_CENTER_POINT;
+                    nc.textFramePreferences.autoSizingType = AutoSizingTypeEnum.HEIGHT_ONLY;
+                    nc.label = "cuadro";
+                } catch (e) {}
+                historia.characters.itemByRange(gruposC[g].ini, gruposC[g].fin).move(LocationOptions.AT_BEGINNING, nc.parentStory);
+                var stC = nc.parentStory;
+                while (stC.characters.length && stC.characters[-1].contents == "\r") stC.characters[-1].remove();
+                try {
+                    var p0 = stC.paragraphs[0];
+                    p0.spaceBefore = 0;
+                    if (colC && p0.appliedParagraphStyle.name == m.cuadros.titulo) p0.fillColor = colC;
+                } catch (e) {}
+                cajasCuadro.unshift(nc);
+            }
+            // retornos que quedan en el texto donde estaban los cuadros: fuera los párrafos vacíos dobles y el del final
+            while (historia.characters.length && historia.characters[-1].contents == "\r") historia.characters[-1].remove();
+        }
         var ultimo = historia.textContainers[historia.textContainers.length - 1];
         // Páginas que hagan falta al final para que quepa el texto (también después de acortar
         // columnas al colocar figuras y tablas en las páginas)
@@ -1086,6 +1132,14 @@ function importar(m) {
             acomodar(cf, d.pages[d.pages.length - 1], gO[3] - gO[1]);
         }
         if (cajasOferta.length) res.push("Ofertas de empleo: " + cajasOferta.length + ", cada una en su caja en la mesa (coloca las que quepan)");
+        // Los cuadros, cada uno en su caja, en la mesa junto a la última página
+        for (var i = 0; i < cajasCuadro.length; i++) {
+            var cc = cajasCuadro[i];
+            cc.recompose();
+            var gC = cc.geometricBounds;
+            acomodar(cc, d.pages[d.pages.length - 1], gC[3] - gC[1]);
+        }
+        if (cajasCuadro.length) res.push("Cuadros: " + cajasCuadro.length + ", cada uno en su caja en la mesa (colócalos a mano)");
         // Videoartículo: el vídeo, a todo el ancho, con su rótulo («VIDEOARTÍCULO», Times Bold 10 pt
         // centrado) y el marco vacío del fotograma (imagen montada a mano: 2025 N.2, 2026 N.1)
         if (m.video) {
