@@ -196,25 +196,36 @@
       "id": "acta-estrabologica-vlvn2",
       "numero": 8,
       "titulo": "Número completo (VLVN2)",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-21 22:03:25",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": [],
         "correcciones": [],
         "indd": "Acta Estrabologica VLVN2.indd",
-        "pdfs": ["PDFs/*Acta Estrabologica VLVN2*.pdf"],
+        "pdfs": ["PDFs/*Acta Estrabologica VLVN2*.pdf", "PDFs/Acta Estrabologica VLIVN2*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": ["Acta Estrabológica | Material para el número de diciembre de 2026"],
-        "hilos": [20296],
+        "asuntos": [
+          "Acta Estrabológica | Material para el número de diciembre de 2026",
+          "Galeradas y publicación del segundo número de Acta Estrabológica de 2026",
+          "Acta Estrabologica"
+        ],
+        "hilos": [20296, 21190, 21219],
         "atendido_hasta": "2026-12-10 10:48:45"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-21", "texto": "Contestar a Alberto Reche (galeradas y subida a la web de la SEEOP)", "detalle": "La V1 se ha mandado solo a Marilyn (21-12 13:24); a Alberto no le ha llegado nada directamente. También pregunta quién sube los PDF a la web de la SEEOP." }
+      ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Alta del trabajo; fase propuesta por el disco: En maquetación. El número VLVN2 se dio por revisado y listo para publicar el 13-12." },
         { "fecha": "2026-12-14", "texto": "Fase: En maquetación → Correcciones recibidas" },
-        { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → En maquetación" }
+        { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → En maquetación" },
+        { "fecha": "2026-12-21", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-21", "texto": "Enviado V1 del número completo («Acta Estrabologica VLIVN2 V1.pdf», 22,5 MB, enlace de iCloud válido hasta el 20-01-2027) a Marilyn el 21-12 a las 13:24 para revisión y aprobación («Acta Estrabologica»)." },
+        { "fecha": "2026-12-21", "texto": "Alberto Reche, editor («Galeradas y publicación del segundo número…», 20-12 17:38, con copia a Marilyn): quieren publicar el número en la web antes de fin de año. Pide las galeradas para una última revisión y el visto bueno definitivo del PDF. Pregunta también si subimos nosotros los PDF a la web de la SEEOP o si hay que pedir permiso o hablar con alguien.", "tipo": "info" }
       ]
     }
   ]
