@@ -16,9 +16,9 @@
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["publis/Ad 6 2026 Atlas de IPL by Pati.pdf"],
-        "correcciones": ["correcciones/PAGINA * Atlas_IPL_publi*.pdf"],
-        "indd": "PAGINA * Atlas_IPL_publi.indd",
-        "pdfs": ["PAGINA * Atlas_IPL_publi*.pdf", "PDFs/PAGINA * Atlas_IPL_publi*.pdf"],
+        "correcciones": ["correcciones/PAGINA * SOM*.pdf"],
+        "indd": "PAGINA * SOM.indd",
+        "pdfs": ["PAGINA * SOM*.pdf", "PDFs/PAGINA * SOM*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -34,7 +34,8 @@
         { "fecha": "2026-12-17", "texto": "No aparece en el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44): ¿sale en este número?" },
         { "fecha": "2026-12-17", "texto": "Página 5: es la «PUBLI 2 L'ACUITE» del planillo (el .indd ya está como «PAGINA 05 Atlas_IPL_publi.indd»)." },
         { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
-        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 5, L'Acuité, NUEVO (ATLAS), enviado." }
+        { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 5, L'Acuité, NUEVO (ATLAS), enviado." },
+        { "fecha": "2026-12-21", "texto": "Colocada dentro de «PAGINA 03-07 SOM.indd», en su pág. 5 (como «PAGINA 03-07 Madrileña» en 2025): ya no tiene .indd propio («PAGINA 05 Atlas_IPL_publi.indd», a la Papelera; hay que quitarlo del libro). Documento, PDF y correcciones son los de la SOM.", "tipo": "info" }
       ]
     },
     {
@@ -223,8 +224,9 @@
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/03-07 SOM"],
-        "correcciones": [],
-        "pdfs": [],
+        "correcciones": ["correcciones/PAGINA * SOM*.pdf"],
+        "indd": "PAGINA * SOM.indd",
+        "pdfs": ["PAGINA * SOM*.pdf", "PDFs/PAGINA * SOM*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -242,7 +244,8 @@
         { "fecha": "2026-12-18", "texto": "«FOTOS SOM 3/3» (Marilyn, 12:39), también en «textos/03-07 SOM/03-06 Fotos»: 6) Up to date (1 foto); 7) MR Oftalmología deportiva (2); 8) Rapid Fire (1); 9) Discusión de pósteres (es la foto «de la discusión de paneles» del 2/3, que puede ir en cualquier página menos la 7). Fotos de las págs. 3, 4 y 6 completas: 16 en total." },
         { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
         { "fecha": "2026-12-21", "texto": "Juan Manuel (20-12 21:46, segunda versión con el ladillo): «PAGS. 3-4-6-7.docx» en «textos/03-07 SOM». En la pág. 4 va también el staff. Debajo del texto, el cuadro de los premios (cada uno con su foto) y el cuadro de las firmas comerciales colaboradoras con sus logos, que se suele poner en la pág. 4.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Marilyn (21-12 09:49): las firmas comerciales están en «autoportante 1 madrileña 2026.pdf», guardado en «textos/03-07 SOM/04 Firmas comerciales». Los logos seguramente los tiene archivados José, por la SOM.", "tipo": "info" }
+        { "fecha": "2026-12-21", "texto": "Marilyn (21-12 09:49): las firmas comerciales están en «autoportante 1 madrileña 2026.pdf», guardado en «textos/03-07 SOM/04 Firmas comerciales». Los logos seguramente los tiene archivados José, por la SOM.", "tipo": "info" },
+        { "fecha": "2026-12-21", "texto": "Pasada por Crear publicación: «PAGINA 03-07 SOM.indd» (5 págs., la crónica en las dos primeras; los 3 cuadros —premios, firmas, Junta Directiva— en su caja en la mesa). Lleva dentro la publicidad de la pág. 5 (Atlas de IPL, L'Acuité).", "tipo": "info" }
       ]
     },
     {
@@ -289,8 +292,9 @@
       "fase_a_mano": "2026-12-21 21:47:04",
       "carpetas": {
         "originales": ["textos/11 Congreso SEG"],
-        "correcciones": [],
-        "pdfs": [],
+        "correcciones": ["correcciones/PAGINA * Congreso SEG*.pdf"],
+        "indd": "PAGINA * Congreso SEG.indd",
+        "pdfs": ["PAGINA * Congreso SEG*.pdf", "PDFs/PAGINA * Congreso SEG*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -315,8 +319,9 @@
       "fase_a_mano": "2026-12-21 21:47:04",
       "carpetas": {
         "originales": ["textos/12 SESOC"],
-        "correcciones": [],
-        "pdfs": [],
+        "correcciones": ["correcciones/PAGINA * SESOC*.pdf"],
+        "indd": "PAGINA * SESOC.indd",
+        "pdfs": ["PAGINA * SESOC*.pdf", "PDFs/PAGINA * SESOC*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
