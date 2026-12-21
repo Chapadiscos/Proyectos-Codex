@@ -190,17 +190,31 @@ class Documento:
     def _recorrer(self, contenedor, rels, origen):
         if not hasattr(self, '_sin_seccion'):
             self._sin_seccion = []
+        unir_con = None     # párrafo cuya marca de fin se borró con control de cambios
         for el in contenedor:
             if el.tag == W + 'sectPr' and origen == 'cuerpo':
                 self._cerrar_seccion(el)
             elif el.tag == W + 'p':
                 par = self._parrafo(el, rels, origen)
-                self.bloques.append(par)
-                if origen == 'cuerpo':
-                    self._sin_seccion.append(par)
-                    ppr = el.find(W + 'pPr')
-                    if ppr is not None and ppr.find(W + 'sectPr') is not None:
-                        self._cerrar_seccion(ppr.find(W + 'sectPr'))
+                ppr = el.find(W + 'pPr')
+                # Control de cambios (usuario 2026-12-21, Información Oftalmológica p.11): un salto
+                # de párrafo borrado (w:pPr/w:rPr/w:del) une el párrafo con el siguiente, como se ve
+                # en Word; si no, «La jornada del» / «viernes 12 de marzo…» salían como títulos.
+                rpr_p = ppr.find(W + 'rPr') if ppr is not None else None
+                borrada = rpr_p is not None and rpr_p.find(W + 'del') is not None
+                if unir_con is not None:
+                    unir_con.trozos += par.trozos
+                    unir_con.imagenes += par.imagenes
+                    unir_con.enlaces += [e for e in par.enlaces if e not in unir_con.enlaces]
+                    unir_con = unir_con if borrada else None
+                else:
+                    self.bloques.append(par)
+                    if borrada:
+                        unir_con = par
+                    if origen == 'cuerpo':
+                        self._sin_seccion.append(par)
+                if origen == 'cuerpo' and ppr is not None and ppr.find(W + 'sectPr') is not None:
+                    self._cerrar_seccion(ppr.find(W + 'sectPr'))
                 # Cuadros de texto anclados en el párrafo («Puntos clave»): su texto va detrás.
                 # Word guarda cada uno dos veces (la versión VML de reserva, en mc:Fallback).
                 reserva = {id(x) for fb in el.iter(MC + 'Fallback') for x in fb.iter(W + 'txbxContent')}

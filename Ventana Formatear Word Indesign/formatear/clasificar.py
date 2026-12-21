@@ -579,8 +579,16 @@ def _es_persona(t):
     pal = re.findall(r"[^\s.,;]+", t)
     if len(pal) < 3 or re.search(r'\d', t):
         return False
-    return all(w.lower() in _MINUSCULAS_NOMBRE or re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ'’]+(-[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)?|[A-Z]\.?|M\.ª", w)
-               for w in pal)
+    if not all(w.lower() in _MINUSCULAS_NOMBRE or re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ'’]+(-[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)?|[A-Z]\.?|M\.ª", w)
+               for w in pal):
+        return False
+    # Cada persona (separadas por punto, coma o «y») con 5 palabras como mucho, sin las partículas:
+    # «Intensa Reunión Anual de la Sociedad Oftalmológica de Madrid» es un título, no un nombre
+    # (usuario 2026-12-21, SOM de Información Oftalmológica)
+    for parte in re.split(r'\.\s+|,\s*|;\s*|\s+y\s+', t):
+        if len([w for w in re.findall(r"[^\s.,;]+", parte) if w.lower() not in _MINUSCULAS_NOMBRE]) > 5:
+            return False
+    return True
 
 
 def _noticias(elementos):
