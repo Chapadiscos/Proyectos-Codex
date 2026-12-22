@@ -220,7 +220,7 @@
       "numero": 8,
       "titulo": "SOM",
       "paginas": "3-4, 6-7",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
       "carpetas": {
         "originales": ["textos/03-07 SOM"],
@@ -245,7 +245,8 @@
         { "fecha": "2026-12-18", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
         { "fecha": "2026-12-21", "texto": "Juan Manuel (20-12 21:46, segunda versión con el ladillo): «PAGS. 3-4-6-7.docx» en «textos/03-07 SOM». En la pág. 4 va también el staff. Debajo del texto, el cuadro de los premios (cada uno con su foto) y el cuadro de las firmas comerciales colaboradoras con sus logos, que se suele poner en la pág. 4.", "tipo": "info" },
         { "fecha": "2026-12-21", "texto": "Marilyn (21-12 09:49): las firmas comerciales están en «autoportante 1 madrileña 2026.pdf», guardado en «textos/03-07 SOM/04 Firmas comerciales». Los logos seguramente los tiene archivados José, por la SOM.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Pasada por Crear publicación: «PAGINA 03-07 SOM.indd» (5 págs., la crónica en las dos primeras; los 3 cuadros —premios, firmas, Junta Directiva— en su caja en la mesa). Lleva dentro la publicidad de la pág. 5 (Atlas de IPL, L'Acuité).", "tipo": "info" }
+        { "fecha": "2026-12-21", "texto": "Pasada por Crear publicación: «PAGINA 03-07 SOM.indd» (5 págs., la crónica en las dos primeras; los 3 cuadros —premios, firmas, Junta Directiva— en su caja en la mesa). Lleva dentro la publicidad de la pág. 5 (Atlas de IPL, L'Acuité).", "tipo": "info" },
+        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
       ]
     },
     {
@@ -287,9 +288,10 @@
       "numero": 11,
       "titulo": "Congreso Glaucoma",
       "paginas": "11",
-      "fase": "word_recibido",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-21 21:47:04",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/11 Congreso SEG"],
         "correcciones": ["correcciones/PAGINA * Congreso SEG*.pdf"],
@@ -299,14 +301,17 @@
       },
       "correo": {
         "asuntos": ["PAGS. 11 Y 12 (PARA EL LUNES, NO PARA FASTIDIAR EL FINDE)"],
-        "hilos": [21105],
-        "atendido_hasta": "2026-12-19 21:17:08"
+        "hilos": [21105, 21489],
+        "atendido_hasta": "2026-12-22 16:45:08"
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-21", "texto": "Juan Manuel (19-12 21:17, «PAGS. 11 Y 12»): «PAG. 11.docx», 21 Congreso de la SEG (11-13 de marzo, Facultad de Medicina de la UCM; elección de la Junta Directiva 2027-2031). Lleva el cartel y un sumario.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Fase: Sin original → Word recibido" }
+        { "fecha": "2026-12-21", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 11 Congreso SEG.pdf», junto con el de la otra página y los Word corregidos) a Juan Manuel el 22-12 a las 16:45 para revisión y aprobación." }
       ]
     },
     {
@@ -314,9 +319,10 @@
       "numero": 12,
       "titulo": "SESOC",
       "paginas": "12",
-      "fase": "word_recibido",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-21 21:47:04",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/12 SESOC"],
         "correcciones": ["correcciones/PAGINA * SESOC*.pdf"],
@@ -326,14 +332,17 @@
       },
       "correo": {
         "asuntos": ["PAGS. 11 Y 12 (PARA EL LUNES, NO PARA FASTIDIAR EL FINDE)"],
-        "hilos": [21105],
-        "atendido_hasta": "2026-12-19 21:17:08"
+        "hilos": [21105, 21489],
+        "atendido_hasta": "2026-12-22 16:45:08"
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-21", "texto": "Juan Manuel (19-12 21:17, «PAGS. 11 Y 12»): «PAG. 12.docx», XXIV Reunión Anual de la SESOC, «Enfermedad de Ojo Seco» (8 y 9 de abril, Facultad de Medicina de la UCM). Lleva el cartel de la Reunión y un sumario.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Fase: Sin original → Word recibido" }
+        { "fecha": "2026-12-21", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 12 SESOC.pdf», junto con el de la otra página y los Word corregidos) a Juan Manuel el 22-12 a las 16:45 para revisión y aprobación." }
       ]
     },
     {
@@ -341,9 +350,10 @@
       "numero": 13,
       "titulo": "In memoriam Dr. Vila",
       "paginas": "14-16",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-21 21:47:04",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V3",
       "carpetas": {
         "originales": ["textos/14-16 In memoriam Emilio Vila"],
         "correcciones": ["correcciones/PAGINA * In memoriam Emilio Vila*.pdf"],
@@ -359,12 +369,10 @@
           "EL IN MEMORIAM DEL DR. VILA SE QUEDA CORTO",
           "FOTOS DR. VILA"
         ],
-        "hilos": [20614, 20622, 20621, 20620, 20671, 20765, 21107],
-        "atendido_hasta": "2026-12-21 10:53:18"
+        "hilos": [20614, 20622, 20621, 20620, 20671, 20765, 21107, 21353],
+        "atendido_hasta": "2026-12-22 12:15:53"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-21", "texto": "Llenar la media página con las 2 fotos nuevas", "detalle": "MSG_8054.jpg, con el pie: «El Dr. Vila en la presentación de la Ponencia SEO 2024 “Cirugía de los Glaucomas” de los Dres. Cosme Lavín y Jorge Vila. En la foto les acompaña la Dra. M.ª Teresa Dapena.»\nLa otra foto va en el artículo de Julián García Sánchez." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, «IN MEMORIAM DR. VILA Y RAMÓN CASTELLO pags 14 a 16 y 19»), guardado en textos/." },
@@ -379,7 +387,12 @@
         { "fecha": "2026-12-18", "texto": "Carpeta de textos renombrada a «14-16 In memoriam Emilio Vila». Marilyn mandó también 2 fotos del Dr. Vila para la portada (en «textos/Portada»)." },
         { "fecha": "2026-12-19", "texto": "Juan Manuel («EL IN MEMORIAM DEL DR. VILA SE QUEDA CORTO», 18-12 17:11, a Marilyn y a nosotros): falta como media página, horizontal o vertical; habría que pensar algo para llenarla, por ejemplo 2-3 fotos más. Marilyn (17:15): «Lo miro y os lo paso el lunes».", "tipo": "info" },
         { "fecha": "2026-12-21", "texto": "Marilyn (21-12 10:48 y 10:51) para llenar la media página: «MSG_8054.jpg» y la foto del artículo de Julián García Sánchez («FOTO EN EL ARTICULO DE JULIAN GARCIA SANCHEZ (Marilyn 21-12).jpg»), las dos en «textos/14-16 In memoriam Emilio Vila». No tiene más fotos.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Fase: Maquetado - Esperando instrucciones → Maquetado" }
+        { "fecha": "2026-12-21", "texto": "Fase: Maquetado - Esperando instrucciones → Maquetado" },
+        { "fecha": "2026-12-22", "texto": "Enviado V2 («PAGINA 14-16 In memoriam Emilio Vila V2.pdf») a Marilyn el 22-12 a las 09:20, con las fotos: falta rellenar la primera página y 2 pies de foto." },
+        { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 11:25): dos sumarios posibles y los pies de 3 fotos (100 Congreso de la SEO, Madrid 2024; en su consulta; durante una de sus intervenciones).", "tipo": "info" },
+        { "fecha": "2026-12-22", "texto": "Resuelto (pendiente mío): Llenar la media página con las 2 fotos nuevas" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V3 («PAGINA 14-16 In memoriam Emilio Vila V3.pdf») a Juan Manuel el 22-12 a las 12:15, con los sumarios y los pies, para revisión y aprobación." }
       ]
     },
     {
@@ -387,9 +400,10 @@
       "numero": 14,
       "titulo": "Jornada Refracción",
       "paginas": "17",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-19 15:42:13",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/17 Jornada Refracccion"],
         "correcciones": [],
@@ -399,7 +413,8 @@
       },
       "correo": {
         "asuntos": ["FOTOS PAGINA 17"],
-        "hilos": [20626, 20633]
+        "hilos": [20626, 20633, 21390],
+        "atendido_hasta": "2026-12-22 13:08:10"
       },
       "avisos": [],
       "notas": [
@@ -407,7 +422,9 @@
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 17.docx» y 5 fotos de Juan Manuel (17-12 17:56) y otras 5 de Marilyn con los pies (16:46): 1. De izquierda a derecha: Dr. José Luis Urcelay Segura, Dr. Julián García-Sánchez, Prof. María del Carmen Vinuesa, Dra. Ariana Fuentes Zamora y Dr. Julio Ortega Usobiaga. 2. La Dra. Marta Cruzado Boix durante la sesión de retinoscopía. 3. El Dr. David López Delgado durante la sesión de introducción a la cirugía refractiva, seguida también en modalidad online. 4. El Dr. Samuel Díaz Fernández durante la sesión práctica de biometría. 5. Participantes de la XXIX edición del Curso Nacional de Iniciación a la Refracción. Créditos: organización del XXIX Curso Nacional de Iniciación a la Refracción." },
         { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido" },
         { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 17 Jornada Refraccion.indd» (maquetada el 19-12; ya en el libro)." },
-        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 17 Jornada Refraccion.pdf») a Juan Manuel el 22-12 (12:58 las fotos; 13:08 el PDF, que faltaba) para revisión y aprobación." }
       ]
     },
     {
@@ -415,9 +432,10 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-19 15:42:13",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/18 Jornada Neuro"],
         "correcciones": [],
@@ -427,18 +445,23 @@
       },
       "correo": {
         "asuntos": ["fotos pagina 18", "PAG. 18"],
-        "hilos": [20629, 20632]
+        "hilos": [20629, 20632, 21398],
+        "atendido_hasta": "2026-12-22 13:51:02"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Falta Cartel Santonja", "mio": true }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/18 Jornada Euro»: 2 fotos (conferencia Dra. Manuela España y foto de familia), sin texto todavía." },
         { "fecha": "2026-12-17", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 18.docx» y 2 fotos de Juan Manuel (17-12 17:56); 2 fotos de Marilyn (16:57): «pon los pies de foto que ya están puestos en la fotografía»." },
-        { "fecha": "2026-12-19", "texto": "Falta CArtel Santonja", "tipo": "info", "fija": true },
+        { "fecha": "2026-12-19", "texto": "Falta CArtel Santonja", "tipo": "info" },
         { "fecha": "2026-12-19", "texto": "Carpeta de textos renombrada: «textos/18 Jornada Euro» → «textos/18 Jornada Neuro»." },
         { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 18 Jornada Neuro.indd» (maquetada el 19-12; ya en el libro)." },
-        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 18 Jornada Neuro.pdf») a Juan Manuel el 22-12 a las 13:51 para revisión y aprobación; falta el cartel de Santonja." }
       ]
     },
     {
@@ -446,10 +469,10 @@
       "numero": 16,
       "titulo": "In memoriam Ramón Castelló",
       "paginas": "19",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_enviadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-21 21:47:04",
-      "version_enviada": "V1",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V2",
       "carpetas": {
         "originales": ["textos/19 In memoriam Jose Castello"],
         "correcciones": ["correcciones/PAGINA * In memoriam Jose Castello*.pdf"],
@@ -460,12 +483,9 @@
       "correo": {
         "asuntos": ["IN MEMORIAN RAMON CASTELLO", "IN MEMORIAM RAMON CASTELLO"],
         "hilos": [20614, 20627, 20623, 20655],
-        "atendido_hasta": "2026-12-21 09:32:33"
+        "atendido_hasta": "2026-12-22 11:59:57"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Corregir la firma: «Prof. Francisco José Muñoz Negrete» (Marilyn, 18-12 12:46)." },
-        { "tipo": "pendiente_mio", "fecha": "2026-12-21", "texto": "Poner los pies de las fotos 1 a 4 (números en el PDF de Marilyn)", "detalle": "1. Equipo de Santen Iberia\n2. Entrega del reconocimiento por los 10 años de trayectoria en Santen\n3. De izquierda a derecha, con Bruno Figueiredo, Pepe Miguelañez y Fernando Álvarez.\n4. De izquierda a derecha, con Dr. João Matias, Pepe Miguelañez, Dr Francisco Muñoz y Dr Rafael Giménez. El Dr Matias es un médico oftalmólogo de Portugal" }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Word recibido." },
         { "fecha": "2026-12-17", "texto": "Word recibido el 17-12 14:45 (Juan Manuel, mismo correo que el de Vila), guardado en textos/." },
@@ -487,7 +507,11 @@
         { "fecha": "2026-12-18", "texto": "PDF «PAGINA 19 In memoriam Jose Castello.pdf» reenviado también a Juan Manuel el 18-12 a las 11:39." },
         { "fecha": "2026-12-18", "texto": "Marilyn (18-12 12:46), sobre el PDF V1: la firma es «Prof. Francisco José Muñoz Negrete»." },
         { "fecha": "2026-12-21", "texto": "Marilyn (21-12 09:31) reenvía los pies de foto de Pepe Miguelañez (Santen). En el PDF «correcciones/PAGINA 19 In memoriam Jose Castello - pies de foto 21-12.pdf» señala el número de cada foto.", "tipo": "info" },
-        { "fecha": "2026-12-21", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-21", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-22", "texto": "Resuelto (pendiente mío): Corregir la firma: «Prof. Francisco José Muñoz Negrete» (Marilyn, 18-12 12:46)." },
+        { "fecha": "2026-12-22", "texto": "Resuelto (pendiente mío): Poner los pies de las fotos 1 a 4 (números en el PDF de Marilyn)" },
+        { "fecha": "2026-12-22", "texto": "Fase: Correcciones recibidas → Correcciones enviadas" },
+        { "fecha": "2026-12-22", "texto": "Enviado V2 («PAGINA 19 In memoriam Jose Castello V2.pdf», con los pies y la firma corregida) a Juan Manuel el 22-12 a las 11:59: por nuestra parte, terminado salvo correcciones." }
       ]
     },
     {
@@ -495,9 +519,10 @@
       "numero": 17,
       "titulo": "Concurso Fernández-Vega",
       "paginas": "20",
-      "fase": "en_maquetacion",
+      "fase": "enviado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-19 19:41:03",
+      "fase_a_mano": "2026-12-22 17:14:48",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/20 Concurso Fdez-Vega"],
         "correcciones": [],
@@ -507,8 +532,8 @@
       },
       "correo": {
         "asuntos": ["FOTO PAGINA 20", "PAG. 20"],
-        "hilos": [20630, 20634, 20658],
-        "atendido_hasta": "2026-12-18 09:50:15"
+        "hilos": [20630, 20634, 20658, 21473],
+        "atendido_hasta": "2026-12-22 14:56:11"
       },
       "avisos": [],
       "notas": [
@@ -518,7 +543,9 @@
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 20.docx» de Juan Manuel (17-12 17:57) e imagen de la resolución de Marilyn (16:59)." },
         { "fecha": "2026-12-18", "texto": "Marilyn (18-12 09:50): las fotos no van separadas, es una sola imagen con las 3 fotos (la que mandó ayer)." },
         { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 20 Concurso Fdez-Vega.indd» (maquetada el 19-12; ya en el libro)." },
-        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" }
+        { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
+        { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 20 Concurso Fdez-Vega.pdf») a Juan Manuel el 22-12 a las 14:56 para revisión y aprobación: habría que quitar parte del texto para que no entre tan apretado, dejar hueco si quieren el logo de la fundación y comprobar las referencias del artículo." }
       ]
     },
     {
@@ -591,12 +618,14 @@
       "numero": 20,
       "titulo": "SECOIR, Controversias, Plástica, Curso Luis, SEOPP y CEM",
       "paginas": "26",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-22 17:14:48",
       "carpetas": {
         "originales": ["textos/26 Cartel Fdez-Vega"],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Varios.indd",
+        "pdfs": ["PAGINA * Varios*.pdf", "PDFs/PAGINA * Varios*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
@@ -604,9 +633,7 @@
         "hilos": [20677, 20717],
         "atendido_hasta": "2026-12-18 16:28:56"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-18", "texto": "Rehacer el cartel Fernández-Vega para la pág. 26 (Retina 2027, Oviedo, 4 y 5 de junio de 2027; sin programa ni banda azul; Sede y Contacto)." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Al margen del planillo, en magenta y sin página: carteles Canarias, Controversias, Fdez-Vega y Plástica." },
@@ -614,7 +641,11 @@
         { "fecha": "2026-12-18", "texto": "Juan Manuel pidió hablarlo por teléfono (18-12 11:16-11:21); no hubo manera de conectar (11:33). La pregunta de los carteles sigue sin respuesta por escrito." },
         { "fecha": "2026-12-18", "texto": "Usuario: los 4 carteles que están fuera del planillo (Canarias, Controversias, Fdez-Vega y Plástica) no van: son del número anterior." },
         { "fecha": "2026-12-18", "texto": "Marilyn («CARTEL FERNANDEZ-VEGA», 18-12 16:27): el cartel de Fernández-Vega sí va, en la pág. 26, rehecho a partir de «portada.pdf» (guardado en «textos/26 Cartel Fdez-Vega»). Cambios: Congresos Fernández-Vega · Retina 2027 · Oviedo, 4 y 5 de junio de 2027; mismos directores; quitar el programa y la banda azul y poner en su lugar «Sede: Instituto Oftalmológico Fernández-Vega» y «Contacto: marilyn@oftalmo.com».", "tipo": "info" },
-        { "fecha": "2026-12-19", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" }
+        { "fecha": "2026-12-19", "texto": "Fase: Sin original → Word recibido (automático: hay Word)" },
+        { "fecha": "2026-12-22", "texto": "Resuelto (pendiente mío): Rehacer el cartel Fernández-Vega para la pág. 26 (Retina 2027, Oviedo, 4 y 5 de junio de 2027; sin programa ni banda azul; Sede y Contacto)." },
+        { "fecha": "2026-12-22", "texto": "Cartel Fernández-Vega rehecho (22-12 13:36): «textos/26 Cartel Fdez-Vega/Cartel Fdez-Vega 2026.indd» y su PDF, ya colocado en la página.", "tipo": "info" },
+        { "fecha": "2026-12-22", "texto": "Vinculada a «PAGINA 26 Varios.indd» (maquetada el 22-12; ya en el libro)." },
+        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
