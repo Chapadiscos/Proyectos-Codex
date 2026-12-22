@@ -48,11 +48,18 @@ estilo   = "superindice"
 ejemplo  = "IRIS® → IRIS con ® volado"
 
 [[regla]]
+nombre   = "Comillas latinas con comillas dentro"
+descripcion = "“… “…” …” → «… “…” …»: las de fuera, latinas; las de dentro se quedan inglesas (RAE). Va antes de «Comillas latinas» (IO 2026 N.6 p.12: salía «Fármacos en «pipeline»…»)"
+buscar   = '\x{201C}([^\x{201C}\x{201D}\r]*)\x{201C}([^\x{201C}\x{201D}\r]+)\x{201D}([^\x{201C}\x{201D}\r]*)\x{201D}'
+cambiar  = '«$1“$2”$3»'
+ejemplo  = "“Fármacos en “pipeline”, organoides” → «Fármacos en “pipeline”, organoides»"
+
+[[regla]]
 nombre   = "Comillas latinas"
-descripcion = "“…” y \"…\" → «…». Con códigos: en la GREP de InDesign, \" encuentra cualquier comilla doble, también «»"
-buscar   = '[\x{201C}\x{0022}]([^\x{201C}\x{201D}\x{0022}\r]+)[\x{201D}\x{0022}]'
+descripcion = "“…” y \"…\" → «…», salvo dentro de unas latinas (detrás viene «»» antes que «««): así no se convierten las de dentro aunque se aplique dos veces. Con códigos: en la GREP de InDesign, \" encuentra cualquier comilla doble, también «»"
+buscar   = '[\x{201C}\x{0022}]([^\x{201C}\x{201D}\x{0022}\r]+)[\x{201D}\x{0022}](?![^\x{00AB}\x{00BB}\r]*\x{00BB})'
 cambiar  = '«$1»'
-ejemplo  = "“conjuntivitis” → «conjuntivitis»"
+ejemplo  = "“conjuntivitis” → «conjuntivitis»   ·   «Fármacos en “pipeline”» → sin cambio"
 
 [[regla]]
 nombre   = "Comas dobles"
