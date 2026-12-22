@@ -315,6 +315,12 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
     if conf.get('figuras', {}).get('fotos_de_la_carpeta'):
         logos_correo = [a for a in libres if re.fullmatch(r'(?i)image\d*\.(png|jpe?g|gif)', a)]
         libres = [a for a in libres if a not in logos_correo]
+        # Las fotos sin número de las subcarpetas también («03-06 Fotos», «07 Premios» de la SOM,
+        # 2026): figuras.indice_archivos solo toma de ellas las numeradas. Las de originales, no.
+        for sub in sorted(x for x in os.listdir(carpeta) if not x.startswith('.') and os.path.isdir(os.path.join(carpeta, x))
+                          and not figuras.RE_ORIGINALES.search(x)):
+            libres += [os.path.join(sub, f) for f in figuras.archivos_imagen(os.path.join(carpeta, sub))
+                       if figuras.id_archivo(f, solo_numero=False) is None]
 
     def texto_vecino(k, paso):
         """El párrafo de texto anterior (paso -1) o siguiente (+1) al elemento k."""
@@ -550,11 +556,23 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             nombre_foto = sin_tildes(os.path.splitext(a)[0])
             firma = next((f for f in firmas
                           if sum(1 for w in re.findall(r'[a-z]{4,}', sin_tildes(f)) if w not in ('prof', 'dres', 'dras') and w in nombre_foto) >= 2), '')
+            # Un nombre que describe la foto («La Dra. Victoria de Rojas, en un momento de su
+            # Conferencia.jpg», SOM 2026) hace de pie provisional, y con él se buscan sus citas
+            # ([figuras] citas_por_pie); «IMG_1234», «DSC0042», no
+            pie_nombre = unicodedata.normalize('NFC', os.path.splitext(os.path.basename(a))[0]).strip()
+            resto = re.sub(r'(?i)^(?:fotograf[ií]a|foto|imagen|image|img|dscn?|dji|pxl|msg)[\s_.-]*\d*[\s_.-]*', '', pie_nombre)
+            if not re.search(r'[A-Za-zÁÉÍÓÚÑáéíóúñü]{4,}', resto):
+                pie_nombre = ''
+            cit = citas_fotos.citas(pie_nombre, cuerpo_txt, cabecera_txt) if citar and pie_nombre else []
             sueltas.append({
                 'archivos': [os.path.join(carpeta, a)],
                 'buscar_texto': firma[:40],
+                'pie_texto': pie_nombre,
+                'citas': cit,
                 'avisos': ['Foto de la carpeta sin pie en el Word: colócala a mano' +
-                           (' (por su nombre, de la colaboración que firma «%s»)' % firma if firma else '')],
+                           (' (por su nombre, de la colaboración que firma «%s»)' % firma if firma else '') +
+                           (' · pie provisional: el nombre del archivo' if pie_nombre else '') +
+                           (' · su cita en el texto, con la condición del pie' if cit else '')],
             })
         libres[:] = []
 

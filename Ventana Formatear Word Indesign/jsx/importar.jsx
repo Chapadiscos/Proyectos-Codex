@@ -1091,6 +1091,7 @@ function importar(m) {
             if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0), cita);
             else colocarTabla(pag, fg.pie, fg.avisos.slice(0), m.figura.ancho);   // pie solo, sin imagen
         }
+        condicionPie = null;
         for (var i = 0; i < m.tablas.length; i++) {
             var tb = m.tablas[i];
             var re = tb.buscar ? "(?i)\\btablas?\\s+(?:\\d+(?:\\.\\d+)?\\s*(?:,|y|e|-|–)\\s*)*" + tb.buscar + "(?!\\d)" : null;
@@ -1099,8 +1100,12 @@ function importar(m) {
         }
         for (var i = 0; i < m.sueltas.length; i++) {
             var su = m.sueltas[i];
-            colocarFigura(paginaDeTexto(su.buscar_texto), su.archivos, "", "Imagen sin pie", su.avisos.slice(0));
+            // Fotos de la carpeta con un nombre que las describe: el nombre como pie provisional y
+            // sus citas con «Foto N», como las figuras (N sigue a las de las figuras)
+            condicionPie = citasFoto(m.figuras.length + i + 1, su.citas);
+            colocarFigura(paginaDeTexto(su.buscar_texto), su.archivos, "", su.pie_texto || "Imagen sin pie", su.avisos.slice(0));
         }
+        condicionPie = null;
         // Cada sumario, en una copia de la caja de la Biblioteca (comillas y filetes con su formato):
         // el texto en lugar de «Sumario»; en la mesa, junto a la página del párrafo que tenía encima
         if (cajaSumario) {
