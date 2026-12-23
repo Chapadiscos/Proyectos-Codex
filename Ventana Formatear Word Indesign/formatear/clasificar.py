@@ -277,6 +277,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                 % (len(c), (' '.join(c[:2])[:90] + '…') if c else ''))
     if cabecera == 'articulo':
         elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones, claves_minusculas)
+    if claves_minusculas:
+        _claves_sueltas(elementos)
     if cabecera == 'foro':
         elementos[:] = _cabecera_foro(elementos)
     if videoarticulo:
@@ -2311,6 +2313,52 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False,
 RE_PALABRA = re.compile(r"[^\W\d_][^\W_]*(?:[-'’][^\W_]+)*")
 
 
+def _claves_sueltas(elementos):
+    """Palabras clave que la cabecera no ha reconocido (Word con otro orden: la introducción antes
+    del resumen, el abstract primero…): «PALABRAS CLAVE: a, b» en un párrafo, o el rótulo solo y
+    la lista en el siguiente. También separadas por coma y en minúscula salvo la primera (Acta,
+    usuario 2026-12-23), con aviso."""
+    # Los párrafos de las listas no cuentan para los nombres propios (tras «·» todo va con mayúscula)
+    listas = set()
+    for k, e in enumerate(elementos):
+        m = RE_CLAVE.match(e.texto)
+        if m and not e.papel.startswith('palabras_clave'):
+            listas.add(k if e.texto[m.end():].strip() else k + 1)
+    propios, hechas = None, []
+    for k, e in enumerate(elementos):
+        if e.papel.startswith('palabras_clave') or e.papel in ('bibliografia', 'titulo_bibliografia', 'tabla', 'imagen'):
+            continue
+        t = e.texto
+        m = RE_CLAVE.match(t)
+        if not m:
+            continue
+        if propios is None:
+            propios = _nombres_propios([x for i, x in enumerate(elementos) if i not in listas])
+        resto = t[m.end():].strip()
+        if resto and m.group(3) and len(resto) < 400:
+            n, pre = m.end(), []
+            for tr in e.trozos:                 # el rótulo, en sus trozos, sin tocar
+                if n <= 0:
+                    break
+                pre.append(replace(tr, texto=tr.texto[:n]))
+                n -= len(tr.texto)
+            e.trozos = pre + quitar_inicio(e.trozos, m.end())
+            antes = e.texto
+            _claves_en_minuscula(e, propios, len(pre))
+        elif not resto and k + 1 < len(elementos) and elementos[k + 1].papel == 'texto' \
+                and 0 < len(elementos[k + 1].texto.strip()) < 400:
+            e = elementos[k + 1]
+            antes = e.texto
+            _claves_en_minuscula(e, propios, 0)
+        else:
+            continue
+        if e.texto != antes:
+            hechas.append(e)
+    if hechas:
+        hechas[0].datos.setdefault('avisos', []).append(
+            'palabras clave fuera de la cabecera (el Word tiene otro orden): separadas por coma y en minúscula salvo la primera; revisa que estén en su sitio')
+
+
 def _nombres_propios(cuerpo):
     """Palabras que en el texto van con mayúscula en mitad de frase («síndrome de Möbius»,
     «técnica de Hummelsheim»): nombres propios, que conservan la mayúscula."""
@@ -2328,13 +2376,19 @@ def _nombres_propios(cuerpo):
     return {w for w in propios if w.lower() not in minusculas}      # «Estrabismo» suelto no
 
 
-def _claves_en_minuscula(e, propios):
+def _claves_en_minuscula(e, propios, n_rotulo=1):
     """«Palabras clave: Catarata; Lentes intraoculares; Miopía» → «Catarata, lentes
-    intraoculares, miopía» (Acta): separadas por coma y en minúscula salvo la primera; las
+    intraoculares, miopía» (Acta): todas separadas por coma («;», «·», «/») y en minúscula salvo la primera; las
     siglas (LIO, OCT) y los nombres propios del texto (Möbius) se quedan como están."""
     antes, primera, guardadas = e.texto, True, []
-    nuevos = [e.trozos[0]]                   # el rótulo «Palabras clave: »
-    for tr in e.trozos[1:]:
+    nuevos = list(e.trozos[:n_rotulo])       # el rótulo «Palabras clave: »
+    # Todas separadas por coma (usuario 2026-12-23): «;» (MeSH), «·» y «•» («Síndrome de Möbius ·
+    # Estrabismo»), y «/» si la lista no lleva otra cosa («plegamiento ajustable/recto lateral
+    # /sagging eye»; una sola barra puede ser parte de un término)
+    lista = ''.join(tr.texto for tr in e.trozos[n_rotulo:])
+    barra = ',' not in lista and ';' not in lista and lista.count('/') >= 2
+    rx_sep = r'\s*[;·•]\s*' + (r'|\s*/\s*' if barra else '')
+    for tr in e.trozos[n_rotulo:]:
         def cambiar(m):
             nonlocal primera
             w = m.group()
@@ -2347,8 +2401,22 @@ def _claves_en_minuscula(e, propios):
                     return w
                 return w.lower()
             return w
-        txt = re.sub(r'\s*;\s*', ', ', tr.texto)
+        txt = re.sub(rx_sep, ', ', tr.texto)
+        txt = re.sub(r'\s*,(?:\s*,)*[ \t]*', ', ', txt)          # «a ,b», «a,, b» → «a, b»
         nuevos.append(replace(tr, texto=RE_PALABRA.sub(cambiar, txt)))
+    # la coma al final de un trozo y el espacio al principio del siguiente (cursivas): uno solo
+    for i in range(max(n_rotulo, 1), len(nuevos)):
+        if nuevos[i - 1].texto.endswith(' ') and nuevos[i].texto.startswith((' ', ',')):
+            nuevos[i] = replace(nuevos[i], texto=re.sub(r'^[ \t]+', '', nuevos[i].texto))
+            if nuevos[i].texto.startswith(','):        # «a » + «, b»
+                nuevos[i - 1] = replace(nuevos[i - 1], texto=nuevos[i - 1].texto.rstrip(' '))
+    # sin coma suelta al final («…, monovisión, »)
+    while len(nuevos) > n_rotulo and re.search(r',\s*$', nuevos[-1].texto):
+        t = re.sub(r',\s*$', '', nuevos[-1].texto)
+        if t:
+            nuevos[-1] = replace(nuevos[-1], texto=t)
+            break
+        nuevos.pop()
     e.trozos = nuevos
     if e.texto != antes:
         e.notas.append('palabras clave en minúscula (salvo la primera) y separadas por coma (antes: «%s»)' % antes.strip())
