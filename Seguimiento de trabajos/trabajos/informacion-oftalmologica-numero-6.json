@@ -404,9 +404,9 @@
       "numero": 14,
       "titulo": "Jornada Refracción",
       "paginas": "17",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-22 18:56:28",
+      "fase_a_mano": "2026-12-23 10:15:57",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/17 Jornada Refracccion"],
@@ -420,9 +420,7 @@
         "hilos": [20626, 20633, 21390],
         "atendido_hasta": "2026-12-22 17:04:46"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Añadir una coma en la entradilla tras «los días 23 y 24 de octubre,»", "detalle": "Juan Manuel, 22-12 17:04: al final de la primera línea de la entradilla." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 17.docx» y 5 fotos de Juan Manuel (17-12 17:56) y otras 5 de Marilyn con los pies (16:46): 1. De izquierda a derecha: Dr. José Luis Urcelay Segura, Dr. Julián García-Sánchez, Prof. María del Carmen Vinuesa, Dra. Ariana Fuentes Zamora y Dr. Julio Ortega Usobiaga. 2. La Dra. Marta Cruzado Boix durante la sesión de retinoscopía. 3. El Dr. David López Delgado durante la sesión de introducción a la cirugía refractiva, seguida también en modalidad online. 4. El Dr. Samuel Díaz Fernández durante la sesión práctica de biometría. 5. Participantes de la XXIX edición del Curso Nacional de Iniciación a la Refracción. Créditos: organización del XXIX Curso Nacional de Iniciación a la Refracción." },
@@ -432,7 +430,10 @@
         { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 17 Jornada Refraccion.pdf») a Juan Manuel el 22-12 (12:58 las fotos; 13:08 el PDF, que faltaba) para revisión y aprobación." },
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 17:04): lo ve bien; solo una coma en la entradilla.", "tipo": "info" },
-        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-23", "texto": "Resuelto (pendiente mío): Añadir una coma en la entradilla tras «los días 23 y 24 de octubre,»" },
+        { "fecha": "2026-12-23", "texto": "Usuario: correcciones hechas; se las mandará a Juan Manuel con el periódico completo.", "tipo": "info" },
+        { "fecha": "2026-12-23", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -440,9 +441,9 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-22 18:56:28",
+      "fase_a_mano": "2026-12-23 10:15:57",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/18 Jornada Neuro"],
@@ -457,8 +458,7 @@
         "atendido_hasta": "2026-12-22 17:02:46"
       },
       "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Falta Cartel Santonja", "mio": true },
-        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Cambiar el pie «Foto de familia.» por «Foto de familia de los participantes.»" }
+        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Falta Cartel Santonja", "mio": true }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
@@ -472,7 +472,10 @@
         { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 18 Jornada Neuro.pdf») a Juan Manuel el 22-12 a las 13:51 para revisión y aprobación; falta el cartel de Santonja." },
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 17:02): lo ve bien; solo mejorar un pie de foto.", "tipo": "info" },
-        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-23", "texto": "Resuelto (pendiente mío): Cambiar el pie «Foto de familia.» por «Foto de familia de los participantes.»" },
+        { "fecha": "2026-12-23", "texto": "Usuario: correcciones hechas; se las mandará a Juan Manuel con el periódico completo.", "tipo": "info" },
+        { "fecha": "2026-12-23", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -530,9 +533,9 @@
       "numero": 17,
       "titulo": "Concurso Fernández-Vega",
       "paginas": "20",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-22 18:56:28",
+      "fase_a_mano": "2026-12-23 10:15:57",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/20 Concurso Fdez-Vega"],
@@ -546,9 +549,7 @@
         "hilos": [20630, 20634, 20658, 21473],
         "atendido_hasta": "2026-12-22 17:01:15"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-22", "texto": "Quitar el último párrafo del texto («En este sentido, se recuerda la importancia…»)", "detalle": "En este sentido, se recuerda la importancia de realizar revisiones oftalmológicas periódicas, incluso cuando no se perciben alteraciones en la visión. El seguimiento por parte de los profesionales permite valorar la evolución de cada patología y las opciones terapéuticas disponibles en cada caso. Conocer las distintas alteraciones visuales, identificar sus posibles señales de alerta y acudir a revisiones periódicas son aspectos fundamentales para cuidar la salud ocular en todas las etapas de la vida." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/20 Concurso Fdez-Vega»: imagen «Resolución Concurso Fotografía IOFV.png», sin texto." },
@@ -560,7 +561,10 @@
         { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 20 Concurso Fdez-Vega.pdf») a Juan Manuel el 22-12 a las 14:56 para revisión y aprobación: habría que quitar parte del texto para que no entre tan apretado, dejar hueco si quieren el logo de la fundación y comprobar las referencias del artículo." },
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 17:01): «Visto»; quitaría el último párrafo del texto. No dice nada del logo de la fundación.", "tipo": "info" },
-        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-23", "texto": "Resuelto (pendiente mío): Quitar el último párrafo del texto («En este sentido, se recuerda la importancia…»)" },
+        { "fecha": "2026-12-23", "texto": "Usuario: correcciones hechas; se las mandará a Juan Manuel con el periódico completo.", "tipo": "info" },
+        { "fecha": "2026-12-23", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
