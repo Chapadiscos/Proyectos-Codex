@@ -13,6 +13,10 @@ RE_PARENTESIS = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)')
 RE_CORCHETES = re.compile(r'\(\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\)|\[\s*(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\s*\]')
 RE_NUMEROS = re.compile(r'^[\d\s,–-]+$')
 UNIDADES = re.compile(r'(?:\b(?:m|mm|cm|km|µm|dm|mg|kg)|\d)$')
+# Exponente pegado a una letra suelta: «I² = 52,1%», «R² = 0,8», «χ² < …» (Comentarios de Acta
+# 2026 N.2: «(I² = 52,1%)» salía «(I (2) = 52,1%)»)
+RE_LETRA_SUELTA = re.compile(r'(?:^|[^\w])[A-Za-zα-ωΑ-Ω]$')
+RE_OPERADOR = re.compile(r'\s*[=<>≤≥≈]')
 # El punto de una abreviatura no es final de frase: «Kim y cols. (25)» no pasa a «cols (25).»
 RE_ABREVIATURA = re.compile(r'(?i)\b(?:cols?|et al|etc|vols?|figs?|caps?|págs?|pp|aprox|ej|dres?|dras?|sres?|sras?)\.\s*$')
 
@@ -132,7 +136,13 @@ def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013', corchet
         anterior = ''.join(t.texto for t in salida)
         siguiente = next((x[0] for x in expandidas[k + 1:] if x[0]), '')
         dudosa = ''
-        if tipo in ('superíndice', 'unicode') and UNIDADES.search(anterior):
+        if tipo in ('superíndice', 'unicode') and RE_LETRA_SUELTA.search(anterior):
+            if RE_OPERADOR.match(siguiente):
+                # «I² = 52,1%»: exponente seguro, tal cual
+                salida.append(replace(base, texto=texto))
+                continue
+            dudosa = 'va pegada a una letra suelta: ¿exponente (I², R²)?'
+        elif tipo in ('superíndice', 'unicode') and UNIDADES.search(anterior):
             dudosa = 'va pegada a una cifra o unidad: ¿exponente?'
         elif siguiente[:1].isalpha():
             dudosa = 'va en medio de una palabra'
@@ -141,7 +151,7 @@ def normalizar(trozos, n_bibliografia=0, rango_minimo=3, guion='\u2013', corchet
         elif tipo == 'paréntesis' and len(nums) == 1 and n_bibliografia == 0:
             dudosa = 'número suelto entre paréntesis'
         citas.append(Cita(texto, nums, nuevo, tipo, dudosa))
-        if dudosa.startswith('va pegada'):
+        if dudosa.startswith('va pegada'):          # se deja tal cual, con la duda
             salida.append(replace(base, texto=texto, duda='¿Cita o exponente? ' + dudosa))
             continue
         if dudosa == 'va en medio de una palabra':
