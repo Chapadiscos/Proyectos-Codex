@@ -73,7 +73,7 @@ nombre   = "Coma decimal (0.x)"
 descripcion = "Punto decimal → coma; fuera de la bibliografía (DOI, volúmenes…) y de «Figura 4.1», «Tabla 4.2»…"
 buscar   = '(?<![\d.,/])0\.(?=\d)'
 cambiar  = '0,'
-excluir  = ["Bibliografia"]
+excluir  = ["Bibliografia", "Texto Resumen Ingles"]   # el abstract de Acta, con punto (regla propia)
 # Números de figura, tabla… («Figura 4.1», «tablas 4.2 y 4.3»): no son decimales en inglés
 excluir_antes = '\b(?:fig(?:ura)?s?|tablas?|v[ií]deos?|algoritmos?|cuadros?|gr[aá]ficos?|im[aá]gen(?:es)?|cap[ií]tulos?|apartados?|secci[oó]n(?:es)?|anexos?)\.?[\s\u00a0\u2009\u202f]*(?:\d+(?:\.\d+)*[A-Za-z]?[\s\u00a0\u2009\u202f]*(?:,|y|e|o|-|–|a|al)[\s\u00a0\u2009\u202f]*)*'
 # Versión de un programa: nombre propio en mitad de la frase justo delante («utilizó Orbit 1.8»,
@@ -86,7 +86,7 @@ nombre   = "Coma decimal (1 o 2 decimales)"
 descripcion = "Con 3 decimales no se toca: 1.000 es separador de millar"
 buscar   = '(?<![\d.,/])([1-9]\d{0,2})\.(?=\d{1,2}(?![\d.]))'
 cambiar  = '$1,'
-excluir  = ["Bibliografia"]
+excluir  = ["Bibliografia", "Texto Resumen Ingles"]   # el abstract de Acta, con punto (regla propia)
 # Números de figura, tabla… («Figura 4.1», «tablas 4.2 y 4.3»): no son decimales en inglés
 excluir_antes = '\b(?:fig(?:ura)?s?|tablas?|v[ií]deos?|algoritmos?|cuadros?|gr[aá]ficos?|im[aá]gen(?:es)?|cap[ií]tulos?|apartados?|secci[oó]n(?:es)?|anexos?)\.?[\s\u00a0\u2009\u202f]*(?:\d+(?:\.\d+)*[A-Za-z]?[\s\u00a0\u2009\u202f]*(?:,|y|e|o|-|–|a|al)[\s\u00a0\u2009\u202f]*)*'
 # Versión de un programa: nombre propio en mitad de la frase justo delante («utilizó Orbit 1.8»,

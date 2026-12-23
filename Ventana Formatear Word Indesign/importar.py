@@ -56,6 +56,7 @@ def leer_words(docxs, conf):
                     autores_con_coma=r.get('autores_con_coma', False),
                     videoarticulo=r.get('videoarticulo', False),
                     claves_minusculas=r.get('claves_minusculas', False),
+                    decimal_ingles=r.get('decimal_ingles', False),
                     enlaces_con_url=r.get('enlaces_con_url', False),
                     sustituciones=r.get('sustituciones', {}),
                     in_memoriam=r.get('in_memoriam', False),

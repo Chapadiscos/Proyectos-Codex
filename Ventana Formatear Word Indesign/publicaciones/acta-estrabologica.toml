@@ -152,6 +152,26 @@ cambiar  = 'v$1'
 solo     = ["Texto base Español", "Comentarios/Texto Comentarios"]
 ejemplo  = "en el Vídeo 2 → en el vídeo 2"
 
+# Abstract y keywords en inglés con punto decimal (usuario 2026-12-23: «−0.5»); en español, la coma
+# (las reglas comunes de «Coma decimal» no tocan «Texto Resumen Ingles»). La importación ya lo hace
+# (decimal_ingles); esto, para lo que ya está maquetado. «1,250» no (¿millar?), ni «(1,2)» ni
+# «studies1,2» (citas y llamadas).
+[[regla]]
+nombre   = "Punto decimal en inglés (0,x)"
+descripcion = "En el abstract y las keywords: coma decimal → punto"
+buscar   = '(?<![\w.,/])0,(?=\d)'
+cambiar  = '0.'
+solo     = ["Texto Resumen Ingles"]
+ejemplo  = "−0,5 D → −0.5 D   ·   p < 0,05 → p < 0.05"
+
+[[regla]]
+nombre   = "Punto decimal en inglés (1 o 2 decimales)"
+descripcion = "En el abstract y las keywords: coma decimal → punto; con 3 decimales no (puede ser millar)"
+buscar   = '(?<![\w.,/(])([1-9]\d*),(?=\d{1,2}(?![\d,]))'
+cambiar  = '$1.'
+solo     = ["Texto Resumen Ingles"]
+ejemplo  = "12,5 PD → 12.5 PD   ·   1,250 → sin cambio   ·   (1,2) → sin cambio"
+
 [reglas]
 quitar_filiaciones  = true
 negritas_con_vineta = "auto"
@@ -195,6 +215,7 @@ seccion = "Monografía Breve"     # así va en la portadilla de la revista
 [secciones.monografia.reglas]
 cabecera            = "articulo"
 claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+decimal_ingles      = true           # abstract y keywords con punto decimal (−0.5); en español, coma
 ladillos_estilo_word = true      # Título 1/2/3 de Word → Ladillo 1/2/3 (el texto del autor va a veces en «Título 1»)
 pies_video          = true       # «Vídeo 1. …»: pie de vídeo (en papel, fotograma o QR: duda)
 quitar_filiaciones  = false      # en Acta los autores llevan sus llamadas voladas («Laura Soldevila¹˒²»)
@@ -228,6 +249,7 @@ seccion = "Artículo original"     # así va en la portadilla de la revista (202
 [secciones.articulo.reglas]
 cabecera            = "articulo"
 claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+decimal_ingles      = true           # abstract y keywords con punto decimal (−0.5); en español, coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
@@ -264,6 +286,7 @@ seccion = "Comunicación corta"     # así va en la portadilla de la revista (20
 [secciones.comunicacion.reglas]
 cabecera            = "articulo"
 claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+decimal_ingles      = true           # abstract y keywords con punto decimal (−0.5); en español, coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista
@@ -299,6 +322,7 @@ seccion = "Videoartículo"          # así va en la portadilla de la revista (20
 [secciones.videoarticulo.reglas]
 cabecera            = "articulo"
 claves_minusculas   = true           # palabras clave: minúscula salvo la primera, separadas por coma
+decimal_ingles      = true           # abstract y keywords con punto decimal (−0.5); en español, coma
 ladillos_estilo_word = true
 ladillos_mayusculas_negrita = true   # «INTRODUCCIÓN», «RESULTADOS:» → Ladillo 1 (sin «:»); en minúscula, Ladillo 2
 autores_con_coma    = true           # «A¹; B²» → «A¹, B²», como en la revista

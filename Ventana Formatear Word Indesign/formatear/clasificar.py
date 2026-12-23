@@ -134,7 +134,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
                enlaces_con_url=False, partes_en_pagina=False, sustituciones=None,
-               in_memoriam=False, noticias=False):
+               in_memoriam=False, noticias=False, decimal_ingles=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -164,6 +164,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
     pies_video: «Vídeo 1. …» es el pie de un vídeo (estilo del pie de figura, con duda).
     claves_minusculas: palabras clave del resumen y del abstract en minúscula salvo la primera y
     separadas por coma (Acta, 2026-12-11).
+    decimal_ingles: en el abstract, el título en inglés y las keywords, punto decimal («−0,5» →
+    «−0.5»); en español sigue la coma (Acta, 2026-12-23).
     videoarticulo: la «Leyenda del vídeo» del final no va (en la revista, el vídeo va sin
     leyenda: 2025 N.2, 2026 N.1); se quita con aviso.
     cabecera="foro": Foro de casos clínicos (Acta): «Moderador: …» y «Panelistas: …» a la
@@ -279,6 +281,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         elementos[:] = _cabecera_articulo(elementos, autores_con_coma, pie_filiaciones, claves_minusculas)
     if claves_minusculas:
         _claves_sueltas(elementos)
+    if decimal_ingles:
+        _decimal_ingles(elementos)
     if cabecera == 'foro':
         elementos[:] = _cabecera_foro(elementos)
     if videoarticulo:
@@ -2311,6 +2315,44 @@ def _cabecera_articulo(elementos, autores_con_coma=False, pie_filiaciones=False,
 
 
 RE_PALABRA = re.compile(r"[^\W\d_][^\W_]*(?:[-'’][^\W_]+)*")
+
+
+# Coma decimal en inglés: «0,5», «−0,25», «12,75», «0,125»; no «1,250» (puede ser millar en
+# inglés), ni detrás de una letra o cifra («studies1,2»: llamadas), ni «(1,2)» (citas)
+RE_COMA_DECIMAL = re.compile(r'(?<![\w.,/])(\d+),(\d+)(?![\d,])')
+
+
+def _decimal_ingles(elementos):
+    """Abstract, título en inglés y keywords: punto decimal (Acta, usuario 2026-12-23), con aviso."""
+    cambios = []
+    for e in elementos:
+        if e.papel not in ('abstract', 'titulo_ing', 'palabras_clave_en') or not e.trozos:
+            continue
+        nuevos, hubo = [], False
+        for tr in e.trozos:
+            if tr.pos or tr.nota:            # llamadas voladas: no son decimales
+                nuevos.append(tr)
+                continue
+
+            def punto(m):
+                ent, dec = m.group(1), m.group(2)
+                if ent != '0' and len(dec) == 3:
+                    return m.group(0)                   # ¿millar? se deja
+                ini, fin = m.start(), m.end()
+                if tr.texto[max(0, ini - 1):ini] == '(' and re.match(r'(?:[,–-]\d+)*\)', tr.texto[fin:]):
+                    return m.group(0)                   # «(1,2)»: citas
+                cambios.append(m.group(0) + ' → ' + ent + '.' + dec)
+                return ent + '.' + dec
+            t = RE_COMA_DECIMAL.sub(punto, tr.texto)
+            hubo = hubo or t != tr.texto
+            nuevos.append(replace(tr, texto=t))
+        if hubo:
+            e.trozos = nuevos
+            e.notas.append('punto decimal en inglés')
+    if cambios:
+        primero = next(e for e in elementos if e.papel in ('abstract', 'titulo_ing', 'palabras_clave_en'))
+        primero.datos.setdefault('avisos', []).append(
+            'en inglés, punto decimal (en español sigue la coma): %s' % ', '.join('«%s»' % c for c in dict.fromkeys(cambios)))
 
 
 def _claves_sueltas(elementos):
