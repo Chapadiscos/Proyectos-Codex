@@ -234,9 +234,7 @@
         "hilos": [20659, 20681, 20682, 20683, 20684, 21108],
         "atendido_hasta": "2026-12-21 09:50:45"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-21", "texto": "Maquetar las págs. 3-4 y 6-7 de la SOM con el texto nuevo", "detalle": "Staff en la pág. 4. Cuadro de premios, cada uno con su foto (textos/03-07 SOM/07 Premios). Cuadro de firmas comerciales con sus logos en la pág. 4: la lista está en el autoportante; los logos, pedírselos a José si no están en la carpeta de la SOM." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-18", "texto": "Pág. 7, premios de la Reunión de la SOM (Marilyn, 18-12 12:22): «premios som.docx» y 5 fotos (Mejor caso clínico, Zeiss, Facoelche, NOAPS, SOM), en «textos/03-07 SOM/07 Premios». Faltan los originales de las págs. 3-4 y 6." },
@@ -246,7 +244,9 @@
         { "fecha": "2026-12-21", "texto": "Juan Manuel (20-12 21:46, segunda versión con el ladillo): «PAGS. 3-4-6-7.docx» en «textos/03-07 SOM». En la pág. 4 va también el staff. Debajo del texto, el cuadro de los premios (cada uno con su foto) y el cuadro de las firmas comerciales colaboradoras con sus logos, que se suele poner en la pág. 4.", "tipo": "info" },
         { "fecha": "2026-12-21", "texto": "Marilyn (21-12 09:49): las firmas comerciales están en «autoportante 1 madrileña 2026.pdf», guardado en «textos/03-07 SOM/04 Firmas comerciales». Los logos seguramente los tiene archivados José, por la SOM.", "tipo": "info" },
         { "fecha": "2026-12-21", "texto": "Pasada por Crear publicación: «PAGINA 03-07 SOM.indd» (5 págs., la crónica en las dos primeras; los 3 cuadros —premios, firmas, Junta Directiva— en su caja en la mesa). Lleva dentro la publicidad de la pág. 5 (Atlas de IPL, L'Acuité).", "tipo": "info" },
-        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-23", "texto": "PDF «PDFs/PAGINA 03-07 SOM.pdf» (23-12 09:29, 5 págs.) con el texto nuevo, los premios y el agradecimiento a las firmas colaboradoras; aún sin enviar.", "tipo": "info" },
+        { "fecha": "2026-12-23", "texto": "Resuelto (pendiente mío): Maquetar las págs. 3-4 y 6-7 de la SOM con el texto nuevo — Staff en la pág. 4. Cuadro de premios, cada uno con su foto (textos/03-07 SOM/07 Premios). Cuadro de firmas comerciales con sus logos en la pág. 4: la lista está en el autoportante; los logos, pedírselos a José si no están en la carpeta de la SOM." }
       ]
     },
     {
@@ -568,9 +568,10 @@
       "numero": 18,
       "titulo": "Noticia Topcon + ofertas de empleo",
       "paginas": "24",
-      "fase": "en_maquetacion",
+      "fase": "ok_autores",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-19 19:08:33",
+      "fase_a_mano": "2026-12-23 10:06:46",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/24 TopCom Noticia"],
         "correcciones": [],
@@ -580,8 +581,8 @@
       },
       "correo": {
         "asuntos": [],
-        "hilos": [20659, 20697, 20705],
-        "atendido_hasta": "2026-12-18 15:11:01"
+        "hilos": [20659, 20697, 20705, 21504],
+        "atendido_hasta": "2026-12-22 18:57:46"
       },
       "avisos": [
         { "tipo": "pendiente_mio", "fecha": "2026-12-19", "texto": "Sobran 2 ofertas de empleo para otras páginas", "mio": true }
@@ -595,7 +596,11 @@
         { "fecha": "2026-12-19", "texto": "Resuelto (pendiente mío): Poner el logo de TOPCON HEALTHCARE junto a las imágenes." },
         { "fecha": "2026-12-19", "texto": "Fase: Maquetado → Word recibido" },
         { "fecha": "2026-12-19", "texto": "Fase: Word recibido → Maquetado" },
-        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 24 TopCom Noticia.indd» (maquetada el 19-12; ya en el libro)." }
+        { "fecha": "2026-12-19", "texto": "Vinculada a «PAGINA 24 TopCom Noticia.indd» (maquetada el 19-12; ya en el libro)." },
+        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → Enviado al autor" },
+        { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 24 TopCom Noticia.pdf», Topcon + ofertas de empleo) a Juan Manuel, con copia a Carlota, el 22-12 a las 18:54 para revisión; quedan 2 ofertas más en la reserva." },
+        { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 18:57) aprueba la pág. 24: «Lo veo bien»." },
+        { "fecha": "2026-12-23", "texto": "Fase: Enviado al autor → OK Autores" }
       ]
     },
     {
