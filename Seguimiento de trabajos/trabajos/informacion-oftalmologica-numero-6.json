@@ -205,12 +205,13 @@
       "numero": 7,
       "titulo": "Portada (SOM + In memoriam Vila + Feliz 2027 + Sumario)",
       "paginas": "1",
-      "fase": "word_recibido",
+      "fase": "en_maquetacion",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-18 12:37:13",
+      "fase_a_mano": "2026-12-24 13:49:48",
       "carpetas": {
         "originales": ["textos/Portada"],
         "correcciones": [],
+        "indd": "PAGINA 01 n.6 2026.indd",
         "pdfs": [],
         "excluir_pdfs": []
       },
@@ -220,8 +221,7 @@
         "atendido_hasta": "2026-12-23 18:41:12"
       },
       "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el Christmas: lo envía Carlota (Marilyn, 18-12 12:16)." },
-        { "tipo": "pendiente_mio", "fecha": "2026-12-24", "texto": "Maquetar la portada con «portada y observaciones.docx»", "detalle": "Noticia de la SOM con una foto, In memoriam del Dr. Vila con su foto, sumario y felicitación de Navidad o de 2027." }
+        { "tipo": "esperando_autor", "fecha": "2026-12-18", "texto": "Falta el Christmas: lo envía Carlota (Marilyn, 18-12 12:16)." }
       ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
@@ -231,7 +231,10 @@
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): faldón de portada L'Acuité, mismo que el número anterior (el de «PAGINA 01 n.5 2026.indd»)." },
         { "fecha": "2026-12-21", "texto": "Marilyn («FOTOS DR. VILA», 21-12 10:51): para la portada, la foto «portada (1).jpg», que es la misma que «textos/Portada/emilio-vila-1.jpg». La otra de las dos (905979825_…jpg) va en el artículo de Julián García Sánchez del In memoriam. No tiene más fotos.", "tipo": "info" },
         { "fecha": "2026-12-21", "texto": "Juan Manuel (20-12 21:41): cuando esté todo lo demás se hace la portada, «fácil y rápida».", "tipo": "info" },
-        { "fecha": "2026-12-24", "texto": "Juan Manuel («portada y observaciones», 23-12 18:41; guardado en «textos/Portada/portada y observaciones.docx»): en portada van la noticia de la SOM (con su texto) con una foto, el In memoriam del Dr. Vila con su foto, el sumario y la felicitación de Navidad o de 2027.", "tipo": "info" }
+        { "fecha": "2026-12-24", "texto": "Juan Manuel («portada y observaciones», 23-12 18:41; guardado en «textos/Portada/portada y observaciones.docx»): en portada van la noticia de la SOM (con su texto) con una foto, el In memoriam del Dr. Vila con su foto, el sumario y la felicitación de Navidad o de 2027.", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Maquetar la portada con «portada y observaciones.docx» — Noticia de la SOM con una foto, In memoriam del Dr. Vila con su foto, sumario y felicitación de Navidad o de 2027." },
+        { "fecha": "2026-12-24", "texto": "Portada maquetada (24-12) con la noticia de la SOM, el In memoriam del Dr. Vila y el sumario; PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Fase: Word recibido → Maquetado" }
       ]
     },
     {
@@ -239,9 +242,9 @@
       "numero": 8,
       "titulo": "SOM",
       "paginas": "3-4, 6-7",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-24 00:27:00",
+      "fase_a_mano": "2026-12-24 13:49:48",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/03-07 SOM"],
@@ -255,9 +258,7 @@
         "hilos": [20659, 20681, 20682, 20683, 20684, 21108, 21579, 21582, 21602],
         "atendido_hasta": "2026-12-23 18:03:47"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-24", "texto": "Corregir el pie de la foto superior de la pág. 6 (Dr. Soler)", "detalle": "Juan Manuel («ERRATA EN EL PIE DE LA FOTO SUPERIOR DE LA PAG. 6», 23-12 18:03): «El Dr. Soler durante su intervención en el UP to Date, donde dedicó unas palabras al Dr. E. Vila.»\nEn el PDF completo pone «…a quien le dedico unas palabras al Dr. E. Vila.»" }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-18", "texto": "Pág. 7, premios de la Reunión de la SOM (Marilyn, 18-12 12:22): «premios som.docx» y 5 fotos (Mejor caso clínico, Zeiss, Facoelche, NOAPS, SOM), en «textos/03-07 SOM/07 Premios». Faltan los originales de las págs. 3-4 y 6." },
@@ -273,7 +274,10 @@
         { "fecha": "2026-12-24", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-23", "texto": "Enviado V1 («PAGINA 03-07 SOM.pdf», págs. 3-7, enlace de iCloud) a Juan Manuel, con copia a Carlota, el 23-12 a las 11:42 para revisión y aprobación." },
         { "fecha": "2026-12-24", "texto": "Juan Manuel («CAMBIOS EN PIÉS DE FOTO EN PAG. 3-4-6-7», 23-12 12:18): pies correctos de las págs. 3, 4 y 6; ya están en el periódico completo de las 17:42 salvo el de la foto superior de la pág. 6.", "tipo": "info" },
-        { "fecha": "2026-12-24", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-24", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Corregir el pie de la foto superior de la pág. 6 (Dr. Soler) — Juan Manuel («ERRATA EN EL PIE DE LA FOTO SUPERIOR DE LA PAG. 6», 23-12 18:03): «El Dr. Soler durante su intervención en el UP to Date, donde dedicó unas palabras al Dr. E. Vila.»\nEn el PDF completo pone «…a quien le dedico unas palabras al Dr. E. Vila.»" },
+        { "fecha": "2026-12-24", "texto": "Pie de la pág. 6 corregido: ya está en la PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -651,9 +655,9 @@
       "numero": 19,
       "titulo": "Fundación Alió + carteles Toledano",
       "paginas": "25",
-      "fase": "correcciones_recibidas",
+      "fase": "correcciones_aplicadas",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-24 00:27:00",
+      "fase_a_mano": "2026-12-24 13:49:48",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/25 Fundacion Alio"],
@@ -667,9 +671,7 @@
         "hilos": [20635, 21574, 21580, 21603],
         "atendido_hasta": "2026-12-23 18:41:12"
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-24", "texto": "Poner un filete por encima del cartel de Toledano", "detalle": "Juan Manuel («portada y observaciones», 23-12 18:41): para que se vea que no es parte de la noticia." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "Texto «PAG. 25.docx» y 2 fotos de Juan Manuel (17-12 17:58), guardados en la carpeta." },
@@ -680,7 +682,10 @@
         { "fecha": "2026-12-23", "texto": "Enviado V1 («PAGINA 25 Fundacion Alio.pdf») a Juan Manuel, con copia a Carlota, el 23-12 a las 10:23 para revisión y aprobación; faltaba el cartel de Toledano." },
         { "fecha": "2026-12-24", "texto": "Carlota («CARTELES PENDIENTES», 23-12 12:04): cartel de Toledano, guardado en «textos/25 Fundacion Alio/CARTEL TOLEDANO.pdf» y ya colocado en la página.", "tipo": "info" },
         { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Faltan Carteles Toledano" },
-        { "fecha": "2026-12-24", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
+        { "fecha": "2026-12-24", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
+        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Poner un filete por encima del cartel de Toledano — Juan Manuel («portada y observaciones», 23-12 18:41): para que se vea que no es parte de la noticia." },
+        { "fecha": "2026-12-24", "texto": "Usuario: todo actualizado (24-12); PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" }
       ]
     },
     {
@@ -719,7 +724,8 @@
         { "fecha": "2026-12-22", "texto": "Vinculada a «PAGINA 26 Varios.indd» (maquetada el 22-12; ya en el libro)." },
         { "fecha": "2026-12-22", "texto": "Fase: Word recibido → Maquetado" },
         { "fecha": "2026-12-24", "texto": "Carlota («CARTELES PENDIENTES», 23-12 12:04): carteles de SECOIR, Controversias, SEEOP y SECOP («POST.png») para la pág. 26, guardados en «textos/26 Cartel Fdez-Vega»; el de CEM, pendiente de que se lo envíen.", "tipo": "info" },
-        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Faltan 5 carteles" }
+        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Faltan 5 carteles" },
+        { "fecha": "2026-12-24", "texto": "En la PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar. La página lleva los carteles Fernández-Vega y Controversias, el hueco «CARTEL / CEM» y 3 ofertas de empleo: Ceuta, Baleares y Puertollano.", "tipo": "info" }
       ]
     },
     {
@@ -727,24 +733,27 @@
       "numero": 21,
       "titulo": "Calendario",
       "paginas": "27",
-      "fase": "sin_original",
-      "fase_confirmada": false,
+      "fase": "en_maquetacion",
+      "fase_confirmada": true,
+      "fase_a_mano": "2026-12-24 13:49:48",
       "carpetas": {
         "originales": [],
         "correcciones": [],
-        "pdfs": [],
+        "indd": "PAGINA * Calendario.indd",
+        "pdfs": ["PAGINA * Calendario*.pdf", "PDFs/PAGINA * Calendario*.pdf"],
         "excluir_pdfs": []
       },
       "correo": {
         "asuntos": [],
         "hilos": [21603]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-24", "texto": "Actualizar el calendario: aún es el del número anterior", "detalle": "Desde https://informacion-oftalmologica.com/reuniones-y-congresos/" }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
-        { "fecha": "2026-12-24", "texto": "Juan Manuel («portada y observaciones», 23-12 18:41): la agenda se actualiza desde https://informacion-oftalmologica.com/reuniones-y-congresos/", "tipo": "info" }
+        { "fecha": "2026-12-24", "texto": "Juan Manuel («portada y observaciones», 23-12 18:41): la agenda se actualiza desde https://informacion-oftalmologica.com/reuniones-y-congresos/", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Actualizar el calendario: aún es el del número anterior — Desde https://informacion-oftalmologica.com/reuniones-y-congresos/" },
+        { "fecha": "2026-12-24", "texto": "Calendario actualizado (24-12): de enero a abril de 2027; PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
+        { "fecha": "2026-12-24", "texto": "Fase: Sin original → Maquetado" }
       ]
     },
     {

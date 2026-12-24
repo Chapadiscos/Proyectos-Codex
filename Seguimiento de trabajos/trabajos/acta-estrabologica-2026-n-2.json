@@ -196,9 +196,9 @@
       "id": "acta-estrabologica-vlvn2",
       "numero": 8,
       "titulo": "Número completo (VLVN2)",
-      "fase": "correcciones_enviadas",
+      "fase": "ok_autores",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-24 00:27:00",
+      "fase_a_mano": "2026-12-24 13:49:48",
       "version_enviada": "V2",
       "carpetas": {
         "originales": [],
@@ -215,7 +215,7 @@
           "Correcciones de galeradas – Acta Estrabológica, n.º 2/2026"
         ],
         "hilos": [20296, 21190, 21219, 21285, 21593],
-        "atendido_hasta": "2026-12-23 16:16:19"
+        "atendido_hasta": "2026-12-24 09:59:51"
       },
       "avisos": [],
       "notas": [
@@ -230,7 +230,9 @@
         { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → Correcciones recibidas" },
         { "fecha": "2026-12-24", "texto": "Resuelto (pendiente mío): Aplicar las correcciones de Alberto y la Tabla 8, y devolverle la maqueta completa — PDF anotado «Acta_55_2_V1_anotada.pdf» en OneDrive (enlace en su correo de 21-12 22:43, en Spam): falta bajarlo a mano.\nTabla 8 guardada en «CORRECCIONES/Artículo original/Tabla_8_Orbitopatia.docx».\nDevolverle la maqueta completa para la aprobación final, antes de la web y la newsletter." },
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones recibidas → Correcciones enviadas" },
-        { "fecha": "2026-12-24", "texto": "Enviado V2 («Acta Estrabologica VLIVN2 V2.pdf», 22,5 MB, enlace de iCloud) a Alberto Reche el 23-12 a las 16:16, con las correcciones del PDF anotado, para revisión y aprobación." }
+        { "fecha": "2026-12-24", "texto": "Enviado V2 («Acta Estrabologica VLIVN2 V2.pdf», 22,5 MB, enlace de iCloud) a Alberto Reche el 23-12 a las 16:16, con las correcciones del PDF anotado, para revisión y aprobación." },
+        { "fecha": "2026-12-24", "texto": "Alberto Reche (24-12 09:59) aprueba la V2: «Ok podemos publicar el número»." },
+        { "fecha": "2026-12-24", "texto": "Fase: Correcciones enviadas → OK Autores" }
       ]
     }
   ]
