@@ -76,8 +76,9 @@
       "titulo": "Técnica gonioscópica",
       "parte": 1,
       "autores": "",
-      "fase": "correcciones_enviadas",
+      "fase": "ok_autores",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-29 00:02:43",
       "version_enviada": "V3",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 3"],
@@ -88,7 +89,8 @@
       },
       "correo": {
         "asuntos": ["Capítulo 3 - Técnica gonioscópica", "CAPÍTULO 3 - Técnica", "CAPÍTULO 3 - Cambios"],
-        "hilos": [18271, 20379, 20386]
+        "hilos": [18271, 20379, 20386],
+        "atendido_hasta": "2026-12-28 21:14:34"
       },
       "avisos": [],
       "notas": [
@@ -96,7 +98,9 @@
         { "fecha": "2026-12-15", "texto": "Resuelto (esperando respuesta del autor): La cita «Swan-Jacob (Figura 3.1F)» sigue en el texto, pero esa lente ya no está en la Figura 3.1 V2. ¿Se quita?" },
         { "fecha": "2026-12-15", "texto": "Resuelto (pendiente mío): Rehacer la Figura 3.1 con 4 lentes (A Goldmann, B Sussman, C Koeppe, D DVX de Ahmed)." },
         { "fecha": "2026-12-15", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
-        { "fecha": "2026-12-15", "texto": "Enviado V3 (03 Monografia SEG 2027 V3.pdf)" }
+        { "fecha": "2026-12-15", "texto": "Enviado V3 (03 Monografia SEG 2027 V3.pdf)" },
+        { "fecha": "2026-12-29", "texto": "Josefina (28-12 21:14) aprueba los cambios: «Perfecto. Los QR funcionan»." },
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
       ]
     },
     {
@@ -137,8 +141,9 @@
       "titulo": "Anomalías del desarrollo. Glaucoma congénito",
       "parte": 2,
       "autores": "Jesús Téllez Vázquez",
-      "fase": "sin_original",
+      "fase": "word_recibido",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-29 00:02:43",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 5"],
         "correcciones": [],
@@ -147,14 +152,18 @@
         "excluir_pdfs": []
       },
       "correo": {
-        "asuntos": [],
-        "hilos": []
+        "asuntos": ["CAPÍTULO 5 - Congénito"],
+        "hilos": [21692],
+        "atendido_hasta": "2026-12-28 21:15:38"
       },
-      "avisos": [
-        { "tipo": "esperando_autor", "fecha": "2026-12-16", "texto": "Josefina lo enviará a lo largo de esta semana (correo del 15-12 «CAPÍTULO 14 - Cirugía angular»)." }
-      ],
+      "avisos": [],
       "notas": [
-        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" }
+        { "fecha": "2026-12-14", "texto": "Fase confirmada: Sin original" },
+        { "fecha": "2026-12-29", "texto": "Resuelto (esperando respuesta del autor): Josefina lo enviará a lo largo de esta semana (correo del 15-12 «CAPÍTULO 14 - Cirugía angular»)." },
+        { "fecha": "2026-12-29", "texto": "Josefina (28-12 21:07, con copia al Dr. Vila a las 21:15): el último capítulo, «CAPÍTULO 5 V17.docx», maquetado «a su manera» (guardado en «REVISADOS/Capitulo 5»). Las 34 figuras vienen como enlaces de Google Drive (5.1 a 5.13, con «5.6 edit», «5.7 edit» y «5.8 edit»).", "tipo": "info" },
+        { "fecha": "2026-12-29", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Descargar de Google Drive las 34 figuras del capítulo 5 — Enlaces en el correo de Josefina «CAPÍTULO 5 - Congénito» (28-12 21:07). Guardarlas en «REVISADOS/Capitulo 5»." },
+        { "fecha": "2026-12-29", "texto": "Las 34 figuras de Google Drive, descargadas y guardadas en «REVISADOS/Capitulo 5» (5.1 a 5.13, más «5.6 edit», «5.7 edit» y «5.8 edit»).", "tipo": "info" }
       ]
     },
     {
@@ -202,8 +211,9 @@
       "titulo": "Pseudoexfoliación",
       "parte": 2,
       "autores": "",
-      "fase": "enviado",
+      "fase": "correcciones_recibidas",
       "fase_confirmada": true,
+      "fase_a_mano": "2026-12-29 00:02:43",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 7"],
@@ -214,14 +224,21 @@
       },
       "correo": {
         "asuntos": ["Capítulo 7 - Pseudoexfoliación"],
-        "hilos": [20050]
+        "hilos": [20050],
+        "atendido_hasta": "2026-12-28 21:35:29"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Fig. 7.6B: poner el asterisco (ver el Word del 26-11)" },
+        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Fig. 7.7: poner la «editada» en vez de la original" },
+        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Opcional: ajustar las figuras 7.4, 7.6, 7.7 y 7.8 si ayuda a la maquetación", "detalle": "7.4 y 7.8: reducirlas a una columna.\n7.6: la A sobre la B, a una columna (cree que quedaría mejor).\n7.7 (editada): más grande, a dos columnas; se puede editar más achatada si cuadra mejor; ella la edita si se lo pides, o la editas tú y ella la confirma." }
+      ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "Fase propuesta: hilo suyo del 13-12 (3 correos) sin contestar y «CAPÍTULO 7 V12.docx» en CORRECCIONES (en REVISADOS está el V11). No hay PDF enviado en la carpeta PDFs." },
         { "fecha": "2026-12-14", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" },
         { "fecha": "2026-12-15", "texto": "Fase: Correcciones aplicadas → Enviado al autor" },
-        { "fecha": "2026-12-15", "texto": "Enviado V1 (07 Monografia SEG 2027.pdf)" }
+        { "fecha": "2026-12-15", "texto": "Enviado V1 (07 Monografia SEG 2027.pdf)" },
+        { "fecha": "2026-12-29", "texto": "Josefina (28-12 21:35, con copia al Dr. Vila): dos cambios necesarios y otros opcionales en las figuras.", "tipo": "info" },
+        { "fecha": "2026-12-29", "texto": "Fase: Enviado al autor → Correcciones recibidas" }
       ]
     },
     {
@@ -494,7 +511,7 @@
       "fase": "word_recibido",
       "fase_confirmada": true,
       "carpetas": {
-        "originales": ["REVISADOS/Bibliografía Recomendada"],
+        "originales": ["REVISADOS/Bibliografia recomendada"],
         "correcciones": ["CORRECCIONES/Bibliografía Recomendada"],
         "indd": "Partes - Capitulos/Bibliografía Recomendada.indd",
         "pdfs": ["PDFs/Bibliografía Recomendada*.pdf"],
@@ -502,12 +519,13 @@
       },
       "correo": {
         "asuntos": ["Bibliografía"],
-        "hilos": [20424]
+        "hilos": [20424, 21692]
       },
       "avisos": [],
       "notas": [
         { "fecha": "2026-12-15", "texto": "Añadida desde la app; fase propuesta por el disco: Sin original." },
-        { "fecha": "2026-12-15", "texto": "Fase: Sin original → Word recibido" }
+        { "fecha": "2026-12-15", "texto": "Fase: Sin original → Word recibido" },
+        { "fecha": "2026-12-29", "texto": "Josefina (28-12 21:07): nueva versión con la bibliografía del capítulo 5, «BIBLIOGRAFIA RECOMENDADA 28-12-26.docx» (guardada en «REVISADOS/Bibliografia recomendada», junto a la «definitivo» del 15-12).", "tipo": "info" }
       ]
     }
   ]
