@@ -7,8 +7,9 @@
 Vale también una galerada de la carpeta del número: entonces se usa el número de esa carpeta
 ([numero] documento). Lee de cada portadilla del número la sección, el título y los autores (o
 moderador, coordinador y panelistas) y rehace con ellos el sumario de la portada y el índice de
-contenidos. Sin --aplicar solo enseña lo que pondría; con --aplicar, en un paso de deshacer sobre
-el número, sin guardarlo. Ver jsx/portada_indice.jsx y [numero.sumario] en el .toml.
+contenidos, y enlaza cada párrafo con la portadilla de su sección (hipervínculos invisibles). Sin
+--aplicar solo enseña lo que pondría; con --aplicar, en un paso de deshacer sobre el número, sin
+guardarlo. Con --solo-vinculos no se toca el texto (portada e índice ya corregidos a mano). Ver jsx/portada_indice.jsx y [numero.sumario] en el .toml.
 """
 import argparse
 import fnmatch
@@ -50,6 +51,8 @@ def main():
     ap.add_argument('documento', help='el .indd del número (o una galerada de su carpeta)')
     ap.add_argument('--publicacion', required=True)
     ap.add_argument('--aplicar', action='store_true')
+    ap.add_argument('--solo-vinculos', action='store_true',
+                    help='solo los hipervínculos a las secciones; el texto de la portada y el índice no se toca')
     args = ap.parse_args()
 
     with open(args.publicacion, 'rb') as f:
@@ -59,7 +62,7 @@ def main():
     estilos = {k: dict(v, **sumario.get('estilos', {}).get(k, {})) for k, v in ESTILOS.items()}
     datos = {'numero': numero, 'estilos': estilos,
              'maestra': sumario.get('maestra_portadilla', 'Portadilla'),
-             'plurales': sumario.get('plurales', {})}
+             'plurales': sumario.get('plurales', {}), 'solo_vinculos': args.solo_vinculos}
     print('Número: %s' % os.path.basename(numero))
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
         json.dump(datos, f, ensure_ascii=False)

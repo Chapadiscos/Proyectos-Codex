@@ -17,6 +17,10 @@
 // igual el espacio antes de sus párrafos (hasta la mitad); si aun así no cabe, aviso.
 // En los títulos ninguna línea acaba en «y», «de», «la», «los»… ni en un número («16 pacientes»), y
 // ningún nombre de autor se parte entre dos líneas (espacios de no separación). Con «aplicar», un paso de deshacer en el número abierto (o se abre), sin guardar.
+// Hipervínculos: cada párrafo de la portada y del índice (sección, título, autores, rótulos)
+// lleva con un vínculo invisible a la portadilla de su trabajo, como en el VLIVN2. Se ponen
+// también si el texto no cambia (portada e índice ya corregidos a mano) y se rehacen si faltan o
+// apuntan a otra página.
 
 var ARGS = arguments;
 
@@ -109,7 +113,7 @@ function leerPortadillas(d, E, maestra) {
         var ps = parrafosDePagina(p), x = null;
         for (var k = 0; k < ps.length; k++) {
             var est = ps[k].appliedParagraphStyle.name, t = limpio(ps[k].contents);
-            if (!x) { if (est == E.seccion && t) x = { seccion: t, pagina: p.name, titulo: "", autores: "", rotulos: [] }; continue; }
+            if (!x) { if (est == E.seccion && t) x = { seccion: t, pagina: p.name, indice: i, titulo: "", autores: "", rotulos: [] }; continue; }
             if (est == E.seccion) break;
             // Moderador, coordinador y panelistas por su rótulo, con el estilo que sea (en las
             // portadillas antiguas, «03-autores» y «04-centro de trabajo»)
@@ -128,7 +132,7 @@ function agrupar(lista, plurales) {
     var r = [];
     for (var i = 0; i < lista.length; i++) {
         var x = lista[i], u = r.length ? r[r.length - 1] : null;
-        var t = { titulo: x.titulo, autores: x.autores, rotulos: x.rotulos, pagina: x.pagina };
+        var t = { titulo: x.titulo, autores: x.autores, rotulos: x.rotulos, pagina: x.pagina, indice: x.indice };
         if (u && u.base.toLowerCase() == x.seccion.toLowerCase()) u.trabajos.push(t);
         else r.push({ base: x.seccion, seccion: x.seccion, trabajos: [t] });
     }
@@ -298,6 +302,82 @@ function viudas(st, E) {
     return r;
 }
 
+// ---- hipervínculos (usuario, 2026-12-28; como el VLIVN2) ---------------------------------
+// Cada párrafo de la portada y del índice lleva, con un vínculo invisible, a la portadilla de su
+// trabajo; el de la sección, a la de su primer trabajo. Valen los párrafos que haya (también
+// los corregidos a mano): se recorren en orden contra los bloques de las portadillas.
+
+// [{q: párrafo, pagina: índice de la página en el documento}]
+function destinosPorParrafo(st, E, bloques) {
+    var ps = st.paragraphs, desde = muestras(st, E).primero, r = [], b = -1, j = -1;
+    if (desde < 0) throw "no encuentro el primer párrafo «" + E.seccion + "»";
+    for (var q = desde; q < ps.length; q++) {
+        var est = ps[q].appliedParagraphStyle.name;
+        if (!limpio(ps[q].contents)) continue;
+        if (est == E.seccion) {
+            b++; j = -1;
+            if (b >= bloques.length) throw "tiene más secciones que portadillas hay en el número";
+            r.push({ q: q, pagina: bloques[b].trabajos[0].indice });
+            continue;
+        }
+        if (b < 0) continue;
+        if (est == E.titulo) {
+            j++;
+            if (j >= bloques[b].trabajos.length) throw "«" + bloques[b].seccion + "» tiene más títulos que portadillas";
+        }
+        r.push({ q: q, pagina: bloques[b].trabajos[j < 0 ? 0 : j].indice });
+    }
+    if (b != bloques.length - 1) throw "tiene " + (b + 1) + " secciones y el número " + bloques.length;
+    return r;
+}
+
+function enlacesDe(n, st) {
+    var r = [], hs = n.hyperlinks;
+    for (var i = 0; i < hs.length; i++) {
+        try {
+            var s = hs[i].source;
+            if (s instanceof HyperlinkTextSource && s.sourceText.parentStory.id == st.id) r.push(hs[i]);
+        } catch (e) {}
+    }
+    return r;
+}
+
+// ¿Tiene ya un vínculo cada párrafo, a su página?
+function enlacesBien(n, st, E, bloques) {
+    try {
+        var ds = destinosPorParrafo(st, E, bloques), hs = enlacesDe(n, st), ps = st.paragraphs, a = {};
+        if (hs.length != ds.length) return false;
+        for (var i = 0; i < hs.length; i++) a[hs[i].source.sourceText.paragraphs[0].index] = hs[i].destination.destinationPage.documentOffset;
+        for (var i = 0; i < ds.length; i++) if (a[ps[ds[i].q].index] !== ds[i].pagina) return false;
+        return true;
+    } catch (e) { return false; }
+}
+
+function quitarEnlaces(n, st) {
+    var hs = enlacesDe(n, st);
+    for (var i = hs.length - 1; i >= 0; i--) { var s = hs[i].source; hs[i].remove(); try { s.remove(); } catch (e) {} }
+    var ts = n.hyperlinkTextSources;
+    for (var i = ts.length - 1; i >= 0; i--) try { if (ts[i].sourceText.parentStory.id == st.id) ts[i].remove(); } catch (e) {}
+}
+
+function destino(n, indice) {
+    var p = n.pages[indice], nombre = "Portadilla pag. " + p.name;
+    var d = n.hyperlinkPageDestinations.itemByName(nombre);
+    if (d.isValid) { if (d.destinationPage.id == p.id) return d; d.remove(); }
+    return n.hyperlinkPageDestinations.add(p, { name: nombre });
+}
+
+function enlazar(n, st, E, bloques) {
+    quitarEnlaces(n, st);
+    var ds = destinosPorParrafo(st, E, bloques), ps = st.paragraphs;
+    for (var i = 0; i < ds.length; i++) {
+        var par = ps[ds[i].q];
+        var src = n.hyperlinkTextSources.add(par.characters.itemByRange(0, fin(par)));
+        n.hyperlinks.add(src, destino(n, ds[i].pagina), { visible: false });
+    }
+    return ds.length;
+}
+
 function textoActual(st, desde) {
     var ps = st.paragraphs, r = [];
     for (var q = desde; q < ps.length; q++) {
@@ -347,25 +427,41 @@ function textoNuevo(ls) {
         if (!stI) o.push("Aviso: no encuentro el índice (párrafos «" + E.indice.seccion + "»): no se toca");
         var lsP = lineas(bloques), lsI = lineas(bloques);
         // Comentarios a la literatura y demás sin título: en el índice tampoco llevan página
-        var cambia = [];
-        if (stP && textoActual(stP, muestras(stP, E.portada).primero) != textoNuevo(lsP)) cambia.push("la portada");
-        if (stI) { for (var i = 0; i < lsI.length; i++) lsI[i].conPagina = true; if (textoActual(stI, muestras(stI, E.indice).primero) != textoNuevo(lsI)) cambia.push("el índice"); }
-        if (!cambia.length) { o.push("La portada y el índice ya tienen estos contenidos: no cambia nada."); return o.join("\n"); }
-        if (modo != "aplicar") { o.push("Cambiaría: " + cambia.join(" y ") + " de «" + n.name + "»."); return o.join("\n"); }
+        var cambia = [], cambiaP = false, cambiaI = false;
+        if (stP && textoActual(stP, muestras(stP, E.portada).primero) != textoNuevo(lsP)) { cambiaP = true; cambia.push("la portada"); }
+        if (stI) { for (var i = 0; i < lsI.length; i++) lsI[i].conPagina = true; if (textoActual(stI, muestras(stI, E.indice).primero) != textoNuevo(lsI)) { cambiaI = true; cambia.push("el índice"); } }
+        // Hipervínculos a las secciones: faltan si cambia el texto o si no está cada uno en su sitio
+        if (datos.solo_vinculos) { cambiaP = cambiaI = false; cambia = []; }
+        var vinculos = [];
+        if (stP && (cambiaP || !enlacesBien(n, stP, E.portada, bloques))) vinculos.push("la portada");
+        if (stI && (cambiaI || !enlacesBien(n, stI, E.indice, bloques))) vinculos.push("el índice");
+        if (!cambia.length && !vinculos.length) { o.push("La portada y el índice ya tienen estos contenidos y sus hipervínculos a las secciones: no cambia nada."); return o.join("\n"); }
+        if (modo != "aplicar") {
+            if (cambia.length) o.push("Cambiaría: " + cambia.join(" y ") + " de «" + n.name + "».");
+            if (vinculos.length) o.push("Pondría los hipervínculos a las secciones en " + vinculos.join(" y ") + ".");
+            return o.join("\n");
+        }
 
         var res = {};
         app.doScript(function () {
-            if (stP) { var dP = muestras(stP, E.portada).primero; rehacer(stP, E.portada, lsP); res.p = encajar(stP, dP); }
-            if (stI) { var dI = muestras(stI, E.indice).primero; rehacer(stI, E.indice, lsI); res.i = encajar(stI, dI); }
+            if (stP) {
+                if (cambiaP) { quitarEnlaces(n, stP); var dP = muestras(stP, E.portada).primero; rehacer(stP, E.portada, lsP); res.p = encajar(stP, dP); }
+                res.vp = enlazar(n, stP, E.portada, bloques);
+            }
+            if (stI) {
+                if (cambiaI) { quitarEnlaces(n, stI); var dI = muestras(stI, E.indice).primero; rehacer(stI, E.indice, lsI); res.i = encajar(stI, dI); }
+                res.vi = enlazar(n, stI, E.indice, bloques);
+            }
         }, ScriptLanguage.JAVASCRIPT, undefined, UndoModes.ENTIRE_SCRIPT, "Portada e índice");
-        var pags = [[stP, res.p, "La portada", E.portada, "rehecha"], [stI, res.i, "El índice", E.indice, "rehecho"]];
+        var pags = [[stP, res.p, "La portada", E.portada, "rehecha", cambiaP, res.vp], [stI, res.i, "El índice", E.indice, "rehecho", cambiaI, res.vi]];
         for (var i = 0; i < pags.length; i++) {
             var st = pags[i][0];
             if (!st) continue;
             var marco = st.textContainers[0], pg = "";
             try { pg = marco.parentPage.name; } catch (e) {}
             var donde = " ⟦marco:" + n.name + "|" + marco.id + "⟧";
-            o.push(pags[i][2] + " (pág. " + pg + ") " + pags[i][4] + ".");
+            o.push(pags[i][2] + " (pág. " + pg + ") " + (pags[i][5] ? pags[i][4] : "sin cambios de texto") + "; " + pags[i][6] + " hipervínculos a las secciones.");
+            if (!pags[i][5]) continue;
             if (pags[i][1] === 0) o.push("Aviso: " + pags[i][2].toLowerCase() + " no cabe ni con la mitad de espacio entre párrafos: sobra texto" + donde);
             else if (pags[i][1] < 100) o.push("Aviso: " + pags[i][2].toLowerCase() + " no cabía: espacio antes de sus párrafos al ⟪" + pags[i][1] + " %⟫" + donde);
             var v = viudas(st, pags[i][3]);
