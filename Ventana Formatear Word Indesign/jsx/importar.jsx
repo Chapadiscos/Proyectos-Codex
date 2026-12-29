@@ -865,7 +865,8 @@ function importar(m) {
         // la misma altura (recortadas en proporción si hace falta) y separadas por un filete
         // blanco. La altura sale de la proporción real de la imagen, sin ajustes automáticos
         // (el estilo de objeto rellena el marco y FRAME_TO_CONTENT lo hacía crecer hacia arriba).
-        function colocarImagenes(pliego, x0, y, ancho, archivos, avisos) {
+        function colocarImagenes(pliego, x0, y, ancho, archivos, avisos, montaje) {
+            if (montaje) return colocarMontaje(pliego, x0, y, ancho, archivos, avisos, montaje);
             var n = archivos.length, w = ancho / n, rects = [], ratios = [];
             for (var i = 0; i < n; i++) {
                 var caja = [y, x0 + i * w, y + w * 0.75, x0 + (i + 1) * w];
@@ -910,6 +911,49 @@ function importar(m) {
             }
             return { objetos: objetos, alto: h };
         }
+        // Compuesta como el montaje del autor («5.7 edit.png», formatear/montaje.py): cada parte en
+        // su panel (fracciones de la figura), con el trozo que se ve en el montaje (recorte, en
+        // fracciones de la parte ya girada) y su giro; filetes blancos en las juntas.
+        function colocarMontaje(pliego, x0, y, ancho, archivos, avisos, mt) {
+            var alto = ancho / mt.proporcion, objetos = [], lineas = [];
+            for (var i = 0; i < mt.paneles.length; i++) {
+                var p = mt.paneles[i], c = p.caja;
+                var caja = [y + c[1] * alto, x0 + c[0] * ancho, y + c[3] * alto, x0 + c[2] * ancho];
+                var r = pliego.rectangles.add({ geometricBounds: caja });
+                try { r.appliedObjectStyle = d.objectStyles.itemByName(m.figura.estilo_objeto); } catch (e) {}
+                if (m.figura.sin_trazo) try {
+                    r.strokeWeight = 0;
+                    r.strokeColor = d.swatches.itemByName("None");
+                    r.fillColor = d.swatches.itemByName("None");
+                } catch (e) {}
+                try { r.frameFittingOptions.autoFit = false; } catch (e) {}
+                r.geometricBounds = caja;
+                try {
+                    var g = r.place(File(archivos[p.parte]))[0];
+                    if (p.giro) g.absoluteRotationAngle = p.giro;
+                    var gb = g.geometricBounds;
+                    var anchoG = (caja[3] - caja[1]) / p.recorte[2];
+                    var k = anchoG / (gb[3] - gb[1]);
+                    g.horizontalScale = g.horizontalScale * k;
+                    g.verticalScale = g.verticalScale * k;
+                    gb = g.geometricBounds;
+                    var altoG = gb[2] - gb[0];
+                    g.move(undefined, [caja[1] - p.recorte[0] * anchoG - gb[1], caja[0] - p.recorte[1] * altoG - gb[0]]);
+                } catch (e) { avisos.push("No se pudo colocar " + File(archivos[p.parte]).name + ": " + e); }
+                objetos.push(r);
+                // Juntas: el borde derecho y el de abajo de cada panel, si no son los de la figura
+                if (c[2] < 0.999) lineas.push([[caja[3], caja[0]], [caja[3], caja[2]]]);
+                if (c[3] < 0.999) lineas.push([[caja[1], caja[2]], [caja[3], caja[2]]]);
+            }
+            for (var i = 0; i < lineas.length; i++) {
+                var l = pliego.graphicLines.add();
+                l.paths[0].entirePath = lineas[i];
+                l.strokeWeight = m.figura.filete + "pt";
+                try { l.strokeColor = d.swatches.itemByName("Paper"); } catch (e) {}
+                objetos.push(l);
+            }
+            return { objetos: objetos, alto: alto };
+        }
         // Pie de ilustración nativo (Objeto > Pie de ilustración > Generar pie de ilustración
         // estático): lo coloca según la configuración de pie de ilustración de la maqueta (pegado
         // bajo la imagen, estilo Pie Figura) y lo agrupa con ella. Devuelve el marco del pie.
@@ -925,14 +969,14 @@ function importar(m) {
         }
         // Figura: imágenes + pie nativo, todo en un grupo. En las compuestas el pie se genera
         // con la primera imagen (todas tienen la misma altura) y se ensancha a toda la figura.
-        function colocarFigura(pagina, archivos, pieICML, textoPie, avisos, cita) {
+        function colocarFigura(pagina, archivos, pieICML, textoPie, avisos, cita, montaje) {
             var ancho = m.figura.ancho, h = provisional(pagina), pliego = pagina.parent;
-            var im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos);
+            var im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos, montaje);
             if (cita && ANCHO_PAGINA && (im.alto < ALTO_MIN_IMAGEN || im.alto + 15 > altoMaximo())) {
                 // A una columna quedaría demasiado baja (compuesta en fila, muy apaisada): a todo el ancho
                 for (var i = im.objetos.length - 1; i >= 0; i--) im.objetos[i].remove();
                 ancho = ANCHO_PAGINA;
-                im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos);
+                im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos, montaje);
             }
             if (cita && im.alto + 15 > altoMaximo()) {
                 // Más alta que la página (con su pie y algo de texto): más estrecha, en proporción
@@ -942,12 +986,14 @@ function importar(m) {
                 for (var i = im.objetos.length - 1; i >= 0; i--) im.objetos[i].remove();
                 avisos.push("reducida a " + ancho2 + " mm de ancho (a " + ancho + " no cabía de alto en la página)");
                 ancho = ancho2;
-                im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos);
+                im = colocarImagenes(pliego, h.x, h.y, ancho, archivos, avisos, montaje);
             }
             var tf = pieNativo(im.objetos[0]);
             var tb = tf.geometricBounds;
             if (tf.parent.constructor.name == "Group") tf.parent.ungroup();
-            tf.geometricBounds = [tb[0], h.x, tb[2], h.x + ancho];
+            // Bajo la figura entera (en un montaje la primera imagen puede no ser la de abajo)
+            var bajo = h.y + im.alto + (tb[0] - im.objetos[0].geometricBounds[2]);
+            tf.geometricBounds = [bajo, h.x, bajo + (tb[2] - tb[0]), h.x + ancho];
             tf.contents = "";
             if (pieICML) colocarICML(tf, pieICML);
             else tf.contents = textoPie;
@@ -1088,7 +1134,7 @@ function importar(m) {
             }
             var pag = re ? paginaDeCita(re) : paginaDeTexto(fg.buscar_texto);
             var cita = enPagina && re && fg.archivos.length ? { re: re, nombre: fg.nombre || ("Figura " + fg.buscar) } : null;
-            if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0), cita);
+            if (fg.archivos.length) colocarFigura(pag, fg.archivos, fg.pie, "", fg.avisos.slice(0), cita, fg.montaje);
             else colocarTabla(pag, fg.pie, fg.avisos.slice(0), m.figura.ancho);   // pie solo, sin imagen
         }
         condicionPie = null;

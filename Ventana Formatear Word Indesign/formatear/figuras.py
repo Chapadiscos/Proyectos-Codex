@@ -51,6 +51,27 @@ def id_archivo(nombre, solo_numero=True):
 
 
 RE_ORIGINALES = re.compile(r'original', re.I)
+# Montaje del autor de una figura compuesta, con las partes ya colocadas: «5.7 edit.png»,
+# «Figura 5.7 montaje.jpg» (SEG cap. 5, 2026-12-29). Solo si la figura también viene por partes
+# (5.7A, 5.7B…): entonces no es una figura, guía la composición. «Figura 2.1 Editada.jpg» es la
+# figura corregida, no un montaje.
+RE_MONTAJE = re.compile(r'^(?:fig(?:ura)?[\s_.]*)?(\d+(?:\.\d+)*)[\s_-]*(?:edit|montaje|composici[oó]n)\b', re.I)
+
+
+def _montaje(f, nombres):
+    """Número de la figura si f es su montaje (con partes en nombres), o None."""
+    m = RE_MONTAJE.match(os.path.splitext(f)[0].strip())
+    if not m:
+        return None
+    num = '.'.join(str(int(x)) for x in m.group(1).split('.'))
+    partes = [k for k in (id_archivo(x) for x in nombres) if k and k != num and _numero(k) == num]
+    return num if partes else None
+
+
+def montajes(carpeta):
+    """{número de figura: ruta} de los montajes del autor en la carpeta del capítulo."""
+    nombres = archivos_imagen(carpeta)
+    return {num: os.path.join(carpeta, f) for f in nombres for num in [_montaje(f, nombres)] if num}
 
 
 def indice_archivos(carpeta):
@@ -58,7 +79,10 @@ def indice_archivos(carpeta):
     con la ruta relativa). Si una figura está en una subcarpeta de originales y en otra (las
     editadas), se usa la otra."""
     por_id = {}
-    for f in archivos_imagen(carpeta):
+    nombres = archivos_imagen(carpeta)
+    for f in nombres:
+        if _montaje(f, nombres):
+            continue                    # montaje del autor (montajes()), no una figura
         por_id.setdefault(id_archivo(f), []).append(f)
     subs = sorted(d for d in os.listdir(carpeta) if not d.startswith('.') and os.path.isdir(os.path.join(carpeta, d)))
     extra = {}

@@ -33,7 +33,7 @@ sys.path.insert(0, AQUI)
 from formatear.docx import Documento, Trozo   # noqa: E402
 from formatear.clasificar import Elemento, clasificar, renumerar_referencias, apartados_con_capitulo, \
     dudas_de_referencias    # noqa: E402
-from formatear import figuras, icml, publicacion, videoarticulo, citas_fotos    # noqa: E402
+from formatear import figuras, icml, montaje, publicacion, videoarticulo, citas_fotos    # noqa: E402
 
 
 def leer_words(docxs, conf):
@@ -280,6 +280,41 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
         return nuevo + n[len(viejo):] if viejo and n.startswith(viejo + '.') else n
     gen = icml.Generador(conf)
     por_id = figuras.indice_archivos(carpeta)
+    montajes = figuras.montajes(carpeta)
+    cache_montajes = os.path.join(destino_dir, 'montajes.json')
+    try:
+        with open(cache_montajes, encoding='utf-8') as fc:
+            montajes_hechos = json.load(fc)
+    except (OSError, ValueError):
+        montajes_hechos = {}
+
+    def montaje_de(archivos, avisos):
+        """Figura compuesta con montaje del autor («5.7 edit.png»): paneles, parte de cada uno,
+        recorte y giro (formatear/montaje.py), para componerla igual en InDesign."""
+        m = figuras.RE_NUM.match(figuras.id_archivo(os.path.basename(archivos[0])) or '')
+        ruta = montajes.get(m.group(0)) if m else None
+        if not ruta:
+            return None
+        clave = '|'.join('%s:%d' % (a, os.path.getmtime(a)) for a in [ruta] + archivos)
+        if clave not in montajes_hechos:
+            r = montaje.componer(ruta, archivos)
+            montajes_hechos[clave] = r if r and r['error'] <= 20 else None
+            try:
+                with open(cache_montajes, 'w', encoding='utf-8') as fc:
+                    json.dump(montajes_hechos, fc, ensure_ascii=False)
+            except OSError:
+                pass
+        r = montajes_hechos[clave]
+        nombre = os.path.basename(ruta)
+        avisos[:] = [a for a in avisos if '¿compuesta o hay que elegir?' not in a]
+        if r is None:
+            avisos.append('Figura %s: hay montaje del autor (%s), pero no se ha podido seguir: compuesta en fila'
+                          % (m.group(0), nombre))
+            return None
+        giros = [os.path.basename(archivos[p['parte']]) for p in r['paneles'] if p['giro']]
+        avisos.append('Figura %s: compuesta como el montaje del autor (%s)%s' % (
+            m.group(0), nombre, ', con %s girada' % ', '.join(giros) if giros else ''))
+        return r
 
     def escribir(nombre_archivo, contenido):
         ruta = os.path.join(destino_dir, nombre_archivo)
@@ -474,6 +509,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
                 avisos.append('Sin archivo suelto: imagen sacada del Word (puede tener poca resolución)')
             else:
                 avisos.append('No se ha encontrado ninguna imagen para esta figura')
+        compuesta = montaje_de(archivos, avisos) if len(archivos) > 1 else None
         pie = e
         if f['extra']:
             from dataclasses import replace
@@ -489,6 +525,7 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             'buscar_texto': texto_vecino(f['k'] - 1, -1)[:40],
             'nombre': 'Figura ' + ', '.join(numero_nuevo(i) for i in ids) if ids else 'Figura sin número (párrafo %d)' % e.origen,
             'archivos': archivos,
+            'montaje': compuesta,
             'pie': escribir('figura_%02d.icml' % (n + 1), gen.pie_figura(pie)),
             'avisos': avisos + e.dudas,
             'citas': citas_fotos.citas(' '.join([e.texto] + [x.texto for x in f['extra']]), cuerpo_txt, cabecera_txt)
