@@ -406,9 +406,7 @@
         "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas"],
         "hilos": [20257]
       },
-      "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Corregir dos llamadas con la numeración antigua (pág. 75, tabla 12.8, «Córnea turbia»)", "detalle": "«(Vídeo 13.3)» → «(Vídeo 12.3)» y «(Apartado 9)» → «(apartado 12.9)». De paso: pág. 74, «(Apartado 12.11)» en minúscula, como en el resto." }
-      ],
+      "avisos": [],
       "notas": [
         { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
         { "fecha": "2026-12-14", "texto": "Fase confirmada: Galerada" },
@@ -424,7 +422,8 @@
         { "fecha": "2026-12-17", "texto": "Fase: Maquetado → Galerada" },
         { "fecha": "2026-12-29", "texto": "Fase: Galerada → Maquetado" },
         { "fecha": "2026-12-29", "texto": "PDF «12 Monografia SEG 2027 (Nueva numeracion).pdf» (29-12 15:28, 17 págs.): primera prueba con la numeración nueva; figuras 11, 12 y 13 cambiadas.", "tipo": "info" },
-        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Hay enlaces a otros apartados y capítulos dentro del texto. Comprobar — Revisadas en el PDF nuevo: todas bien salvo dos con la numeración antigua (pág. 75)." }
+        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Hay enlaces a otros apartados y capítulos dentro del texto. Comprobar — Revisadas en el PDF nuevo: todas bien salvo dos con la numeración antigua (pág. 75)." },
+        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Corregir dos llamadas con la numeración antigua (pág. 75, tabla 12.8, «Córnea turbia») — Usuario: corregida la página 75; la 74 está bien." }
       ]
     },
     {
