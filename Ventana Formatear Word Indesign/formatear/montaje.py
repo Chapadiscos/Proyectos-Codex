@@ -4,8 +4,19 @@ blanca o un salto brusco de una foto a otra) y se busca qué parte va en cada pa
 de ella se ve (el autor recorta). Con eso importar.jsx compone la figura igual, con las partes
 en alta resolución."""
 import itertools
+import site
+import sys
 
-from PIL import Image, ImageChops, ImageStat
+try:
+    from PIL import Image, ImageChops, ImageStat
+except ImportError:
+    # La app lanza el motor con «python3 -I», que deja fuera los paquetes del usuario (donde
+    # está Pillow): solo para esto, se añaden y se vuelve a probar
+    try:
+        sys.path.append(site.getusersitepackages())
+        from PIL import Image, ImageChops, ImageStat
+    except ImportError:
+        Image = None
 
 LADO = 600          # el montaje se analiza con este lado mayor (px)
 MINIATURA = 40      # lado mayor de cada panel al compararlo con las partes
@@ -164,6 +175,8 @@ def componer(ruta_montaje, partes):
     'recorte': [x, y, ancho, alto], 'giro': 0|90|180|270}]} (fracciones; el recorte, de la parte ya
     girada; el giro, en grados en sentido antihorario, como en InDesign), o None si el montaje no
     se entiende."""
+    if Image is None:
+        return None             # sin Pillow: compuesta en fila, con aviso
     n = len(partes)
     gris = _cargar(ruta_montaje, LADO)
     ps = paneles(gris, n)
