@@ -114,7 +114,9 @@ def _tabla_de_figuras(tabla):
 
 def _expandir_figuras(bloques):
     """Las tablas de figuras se deshacen en sus párrafos, columna a columna (imagen y su pie
-    debajo: «imagen 1, Figura 1, imagen 2, Figura 2»), para que salgan como figuras."""
+    debajo: «imagen 1, Figura 1, imagen 2, Figura 2»), para que salgan como figuras. Sus
+    párrafos van con las columnas de la sección de la tabla (casos clínicos del cap. 5 de SEG:
+    recuadros de una celda con título, texto, imagen y pie, en secciones a una columna)."""
     res = []
     for b in bloques:
         if not (isinstance(b, Tabla) and _tabla_de_figuras(b)):
@@ -124,6 +126,8 @@ def _expandir_figuras(bloques):
             for fila in b.filas:
                 for p in (fila[c] if c < len(fila) else []):
                     p.indice = b.indice
+                    if not p.columnas:
+                        p.columnas = getattr(b, 'columnas', 0)
                     res.append(p)
     return res
 
@@ -134,7 +138,7 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
                casos_por_figuras=False, comentarista='', pies_video=False, ladillos_mayusculas_negrita=False,
                autores_con_coma=False, pie_filiaciones=False, videoarticulo=False, claves_minusculas=False,
                enlaces_con_url=False, partes_en_pagina=False, sustituciones=None,
-               in_memoriam=False, noticias=False, decimal_ingles=False):
+               in_memoriam=False, noticias=False, decimal_ingles=False, ladillo1_si_falta=False):
     """Devuelve (elementos, modo): modo es cómo se han tratado las negritas con viñeta.
     cabecera="articulo": el Word empieza con título, autores, resumen… de un artículo de revista.
     cabecera="comentarios": el Word es de un comentarista de «Comentarios a la literatura»
@@ -307,6 +311,8 @@ def clasificar(doc, negritas_con_vineta='auto', cabecera='', ladillos_mayusculas
         _casos_por_columnas(elementos)
     if casos_por_figuras:
         _casos_por_figuras(elementos)
+    if ladillo1_si_falta:
+        _ladillo1_si_falta(elementos)
     if partes_en_pagina:
         _partes_en_pagina(elementos)
     _huecos_bibliografia(elementos)
@@ -988,9 +994,14 @@ def _capitulo_a_titulo(elementos):
         if t.texto.rstrip().endswith('.'):
             t.trozos = _quitar_final(t.trozos, 1)
         sig += 1
+    # En negrita solo si el título también lo va y son varios nombres («A B C, D E y F G»): así
+    # vienen en el cap. 5 de SEG; una negrita suelta detrás del título suele ser un ladillo.
+    t = elementos[sig - 1] if sig else None
+    varios = t is not None and negrita(t.trozos) > 0.9 and len(elementos) > sig \
+        and re.search(r'[^\W\d_]{2,} [^\W\d_]{2,}.*(?:,| y | e ).*[^\W\d_]{2,} [^\W\d_]{2,}', elementos[sig].texto)
     if sig < len(elementos) and elementos[sig].papel != 'autores' and parece_autores(elementos[sig].texto) \
-            and not RE_LADILLO_NUM.match(elementos[sig].texto) and not elementos[sig].papel.startswith('ladillo') \
-            and negrita(elementos[sig].trozos) < 0.9:
+            and not RE_LADILLO_NUM.match(elementos[sig].texto) \
+            and ((not elementos[sig].papel.startswith('ladillo') and negrita(elementos[sig].trozos) < 0.9) or varios):
         elementos[sig].papel = 'autores'
         elementos[sig].notas.append('nombres detrás del título: autores')
 
@@ -1122,6 +1133,17 @@ def _casos_por_columnas(elementos):
             e.notas.append('a una columna en el Word: texto de caso clínico')
         elif e.papel == 'pie_figura':
             e.datos['caso'] = True
+
+
+def _ladillo1_si_falta(elementos):
+    """Capítulo sin ningún ladillo 1 (apartados en negrita sin número ni mayúsculas, SEG cap. 5):
+    los ladillos suben un nivel; los apartados principales del libro son ladillo 1."""
+    if any(e.papel == 'ladillo1' for e in elementos) or not any(e.papel == 'ladillo2' for e in elementos):
+        return
+    for e in elementos:
+        if e.papel in ('ladillo2', 'ladillo3'):
+            e.papel = 'ladillo1' if e.papel == 'ladillo2' else 'ladillo2'
+            e.notas.append('sin ningún ladillo 1 en el capítulo: sube un nivel')
 
 
 def _casos_por_figuras(elementos):

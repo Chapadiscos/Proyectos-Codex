@@ -50,6 +50,7 @@ def leer_words(docxs, conf):
                     ladillos_sin_numero=r.get('ladillos_sin_numero', False),
                     casos_por_columnas=r.get('casos_por_columnas', False),
                     casos_por_figuras=r.get('casos_por_figuras', False),
+                    ladillo1_si_falta=r.get('ladillo1_si_falta', False),
                     partes_en_pagina=r.get('partes_en_pagina', False),
                     pies_video=r.get('pies_video', False),
                     ladillos_mayusculas_negrita=r.get('ladillos_mayusculas_negrita', False),

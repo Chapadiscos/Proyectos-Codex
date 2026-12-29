@@ -142,6 +142,9 @@ partes_en_pagina    = true
 # Capítulo-atlas (cap. 9): cada figura con un solo párrafo que la describe detrás → caso clínico
 # (pie de caso, descripción como texto de caso; «Quistes primarios» encima, título de caso).
 casos_por_figuras   = true
+# Capítulo sin ningún ladillo 1 (apartados en negrita sin número, cap. 5): los ladillos suben
+# un nivel, como en los demás capítulos.
+ladillo1_si_falta   = true
 
 # Cabecera de la portadilla desde la Biblioteca de la publicación: el elemento se coloca en la
 # primera página (margen izquierdo, a «y» mm del borde superior) y recibe el título y los autores
