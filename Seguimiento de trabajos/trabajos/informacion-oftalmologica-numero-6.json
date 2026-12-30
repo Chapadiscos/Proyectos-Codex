@@ -12,9 +12,9 @@
       "titulo": "Atlas IPL publi",
       "paginas": "03-07",
       "publicidad": true,
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:16:42",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["publis/Ad 6 2026 Atlas de IPL by Pati.pdf"],
         "correcciones": ["correcciones/PAGINA * SOM*.pdf"],
@@ -38,7 +38,8 @@
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 5, L'Acuité, NUEVO (ATLAS), enviado." },
         { "fecha": "2026-12-21", "texto": "Colocada dentro de «PAGINA 03-07 SOM.indd», en su pág. 5 (como «PAGINA 03-07 Madrileña» en 2025): ya no tiene .indd propio («PAGINA 05 Atlas_IPL_publi.indd», a la Papelera; hay que quitarlo del libro). Documento, PDF y correcciones son los de la SOM.", "tipo": "info" },
         { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
-        { "fecha": "2026-12-23", "texto": "Páginas: 03-07 (del nombre del .indd)" }
+        { "fecha": "2026-12-23", "texto": "Páginas: 03-07 (del nombre del .indd)" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -46,9 +47,9 @@
       "numero": 2,
       "titulo": "BVI Nota de prensa",
       "paginas": "22",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:18:41",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["publis/BVI_nota-prensa_6-2026.pdf"],
@@ -73,7 +74,8 @@
         { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
         { "fecha": "2026-12-23", "texto": "Fase: OK Autores → Enviado al autor" },
         { "fecha": "2026-12-23", "texto": "Enviado V1 (PAGINA 22 BVI_Nota de prensa.pdf)" },
-        { "fecha": "2026-12-23", "texto": "Fase: Enviado al autor → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Enviado al autor → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -82,9 +84,9 @@
       "titulo": "BVI publi",
       "paginas": "21",
       "publicidad": true,
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:16:50",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["publis/BVI_publi_6-2026.pdf"],
         "correcciones": ["correcciones/PAGINA * BVI_publi*.pdf"],
@@ -105,7 +107,8 @@
         { "fecha": "2026-12-17", "texto": "Página 21 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
         { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 21, BVI, NUEVO (ISOPURE), enviado." },
-        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -113,9 +116,9 @@
       "numero": 4,
       "titulo": "Historia",
       "paginas": "23",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:18:48",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/23 articulo historia"],
@@ -136,7 +139,8 @@
         { "fecha": "2026-12-17", "texto": "Fase: Enviado al autor → Correcciones aplicadas" },
         { "fecha": "2026-12-17", "texto": "Página 23 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
         { "fecha": "2026-12-17", "texto": "Originales en «textos/23 articulo historia»: carpeta renombrada con la página." },
-        { "fecha": "2026-12-23", "texto": "Fase: Correcciones aplicadas → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Correcciones aplicadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -145,9 +149,9 @@
       "titulo": "MAESTROS Topcon publi",
       "paginas": "13",
       "publicidad": true,
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:16:46",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["publis/ANUNCIO MAESTRO 28x40.pdf"],
         "correcciones": ["correcciones/PAGINA * MAESTROS_Topcon_publi*.pdf"],
@@ -168,7 +172,8 @@
         { "fecha": "2026-12-17", "texto": "Página 13 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
         { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): pág. 13, TOPCON, NUEVO (MAESTRO 3), enviado." },
-        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -177,9 +182,9 @@
       "titulo": "TheaLoz publi",
       "paginas": "2",
       "publicidad": true,
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:16:37",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["publis/AAFF-anuncio 28x40cm_Thea.pdf"],
         "correcciones": ["correcciones/PAGINA * TheaLoz_publi*.pdf"],
@@ -199,7 +204,8 @@
         { "fecha": "2026-12-17", "texto": "Página 2 según el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44)." },
         { "fecha": "2026-12-17", "texto": "Fase: Colocado → Maquetado (la publicidad pasa a tener las mismas fases que el resto)" },
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): interior de portada THEA, THEALOZ, mismo que el número anterior. Comprobado: «publis/AAFF-anuncio 28x40cm_Thea.pdf» es idéntico al del Nº 5 (mismo md5)." },
-        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -207,9 +213,9 @@
       "numero": 7,
       "titulo": "Portada (SOM + In memoriam Vila + Feliz 2027 + Sumario)",
       "paginas": "1",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["textos/Portada"],
         "correcciones": [],
@@ -222,7 +228,9 @@
         "hilos": [20680, 20700, 21107, 21603, 21635],
         "atendido_hasta": "2026-12-28 19:02:37"
       },
-      "avisos": [],
+      "avisos": [
+        { "tipo": "pendiente_mio", "fecha": "2026-12-30", "texto": "Contestar a Eva (Gráficas MAE) dónde llevar los ferros", "detalle": "Lo pregunta el 30-12 a las 11:20. Carlota no los quiere." }
+      ],
       "notas": [
         { "fecha": "2026-12-17", "texto": "Añadida al índice desde el planillo «Paginación Nº 6-2026.pdf» de Juan Manuel (17-12 14:44); fase propuesta: Sin original." },
         { "fecha": "2026-12-17", "texto": "En el planillo, «L'Acuité» también aparece en magenta al pie de la portada." },
@@ -239,7 +247,11 @@
         { "fecha": "2026-12-29", "texto": "Carlota (28-12 10:45): correcciones de estilo en el PDF (WeTransfer; guardado en «correcciones/Informacion Oftalmologica n.6 2026.pdf») y la felicitación «Tarjeta navideña AVPM 2027.png» (en «IMAGENES», con una versión ensanchada). Con esos cambios, ya se podría enviar a imprenta.", "tipo": "info" },
         { "fecha": "2026-12-29", "texto": "Resuelto (esperando respuesta del autor): Falta el Christmas: lo envía Carlota (Marilyn, 18-12 12:16)." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Carlota (30-12 09:04) da el periódico por bueno con la corrección de la pág. 17: «puedes enviarle ya el periódico a Eva. No hace falta que me envíe ferros».", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Fotos ampliadas («AMPLIADA») en la portada, págs. 14-16, 25 y 26. PDF de imprenta «PDFs (IMPRENTA)/Informacion Oftalmologica n.6 2026 (IMPRENTA).pdf» (30-12 09:39) y «PDFs/…V4.pdf» (10:34).", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "PDF de imprenta enviado a Eva (Gráficas MAE) el 30-12 a las 10:36, con copia a Carlota.", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -247,9 +259,9 @@
       "numero": 8,
       "titulo": "SOM",
       "paginas": "3-4, 6-7",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/03-07 SOM"],
@@ -284,7 +296,8 @@
         { "fecha": "2026-12-24", "texto": "Pie de la pág. 6 corregido: ya está en la PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones aplicadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones aplicadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -292,9 +305,9 @@
       "numero": 10,
       "titulo": "Canarias Oftalmológica",
       "paginas": "8-10",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/08-10 Canarias Oftalmologia"],
@@ -322,7 +335,8 @@
         { "fecha": "2026-12-18", "texto": "Marilyn (18-12 16:28) contesta «Gracias» al PDF V1: acuse de recibo, sin correcciones todavía.", "tipo": "info" },
         { "fecha": "2026-12-23", "texto": "Enviado V1 (PAGINA 08-10 Canarias Oftalmologia.pdf)" },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Enviado al autor → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Enviado al autor → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -330,9 +344,9 @@
       "numero": 11,
       "titulo": "Congreso Glaucoma",
       "paginas": "11",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-22 18:56:28",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/11 Congreso SEG"],
@@ -355,7 +369,8 @@
         { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 11 Congreso SEG.pdf», junto con el de la otra página y los Word corregidos) a Juan Manuel el 22-12 a las 16:45 para revisión y aprobación." },
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 17:01) aprueba las págs. 11 y 12: «Las veo bien»." },
-        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → OK Autores" }
+        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -363,9 +378,9 @@
       "numero": 12,
       "titulo": "SESOC",
       "paginas": "12",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-22 18:56:28",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/12 SESOC"],
@@ -388,7 +403,8 @@
         { "fecha": "2026-12-22", "texto": "Fase: Maquetado → Enviado al autor" },
         { "fecha": "2026-12-22", "texto": "Enviado V1 («PAGINA 12 SESOC.pdf», junto con el de la otra página y los Word corregidos) a Juan Manuel el 22-12 a las 16:45 para revisión y aprobación." },
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 17:01) aprueba las págs. 11 y 12: «Las veo bien»." },
-        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → OK Autores" }
+        { "fecha": "2026-12-22", "texto": "Fase: Enviado al autor → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -396,9 +412,9 @@
       "numero": 13,
       "titulo": "In memoriam Dr. Vila",
       "paginas": "14-16",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V3",
       "carpetas": {
         "originales": ["textos/14-16 In memoriam Emilio Vila"],
@@ -443,7 +459,8 @@
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
         { "fecha": "2026-12-24", "texto": "Periódico completo («Informacion Oftalmologica n.6 2026.pdf», 28 págs.) enviado a Juan Manuel el 23-12 a las 17:42, a falta de la portada, rematar la pág. 26 y actualizar la pág. 27 del calendario." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -451,9 +468,9 @@
       "numero": 14,
       "titulo": "Jornada Refracción",
       "paginas": "17",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/17 Jornada Refracccion"],
@@ -484,7 +501,9 @@
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
         { "fecha": "2026-12-24", "texto": "Periódico completo («Informacion Oftalmologica n.6 2026.pdf», 28 págs.) enviado a Juan Manuel el 23-12 a las 17:42, a falta de la portada, rematar la pág. 26 y actualizar la pág. 27 del calendario." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Carlota (30-12 09:04) corrige solo un pie de foto de la pág. 17 (en «correcciones/Informacion Oftalmologica n.6 2026 V3.pdf»); corregido a las 09:18.", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -492,9 +511,9 @@
       "numero": 15,
       "titulo": "Jornada Neuro + cartel Santonja",
       "paginas": "18",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/18 Jornada Neuro"],
@@ -530,7 +549,8 @@
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
         { "fecha": "2026-12-24", "texto": "Periódico completo («Informacion Oftalmologica n.6 2026.pdf», 28 págs.) enviado a Juan Manuel el 23-12 a las 17:42, a falta de la portada, rematar la pág. 26 y actualizar la pág. 27 del calendario." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -538,9 +558,9 @@
       "numero": 16,
       "titulo": "In memoriam Ramón Castelló",
       "paginas": "19",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V2",
       "carpetas": {
         "originales": ["textos/19 In memoriam Jose Castello"],
@@ -582,7 +602,8 @@
         { "fecha": "2026-12-22", "texto": "Fase: Correcciones recibidas → Correcciones enviadas" },
         { "fecha": "2026-12-22", "texto": "Enviado V2 («PAGINA 19 In memoriam Jose Castello V2.pdf», con los pies y la firma corregida) a Juan Manuel el 22-12 a las 11:59: por nuestra parte, terminado salvo correcciones." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -590,9 +611,9 @@
       "numero": 17,
       "titulo": "Concurso Fernández-Vega",
       "paginas": "20",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/20 Concurso Fdez-Vega"],
@@ -625,7 +646,8 @@
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones aplicadas → Correcciones enviadas" },
         { "fecha": "2026-12-24", "texto": "Periódico completo («Informacion Oftalmologica n.6 2026.pdf», 28 págs.) enviado a Juan Manuel el 23-12 a las 17:42, a falta de la portada, rematar la pág. 26 y actualizar la pág. 27 del calendario." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones enviadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -633,9 +655,9 @@
       "numero": 18,
       "titulo": "Noticia Topcon + ofertas de empleo",
       "paginas": "24",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:06:46",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/24 TopCom Noticia"],
@@ -665,7 +687,8 @@
         { "fecha": "2026-12-22", "texto": "Juan Manuel (22-12 18:57) aprueba la pág. 24: «Lo veo bien»." },
         { "fecha": "2026-12-23", "texto": "Fase: Enviado al autor → OK Autores" },
         { "fecha": "2026-12-24", "texto": "Juan Manuel («portada y observaciones», 23-12 18:41) añade otras 2 ofertas de empleo: oftalmólog@s para Puertollano (Hospital Santa Bárbara) y para Baleares (Divico Consultores). No dice en qué página van; el texto está en «textos/Portada/portada y observaciones.docx».", "tipo": "info" },
-        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Sobran 2 ofertas de empleo para otras páginas" }
+        { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Sobran 2 ofertas de empleo para otras páginas" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -673,9 +696,9 @@
       "numero": 19,
       "titulo": "Fundación Alió + carteles Toledano",
       "paginas": "25",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "version_enviada": "V1",
       "carpetas": {
         "originales": ["textos/25 Fundacion Alio"],
@@ -705,7 +728,8 @@
         { "fecha": "2026-12-24", "texto": "Usuario: todo actualizado (24-12); PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
         { "fecha": "2026-12-24", "texto": "Fase: Correcciones recibidas → Correcciones aplicadas" },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Correcciones aplicadas → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Correcciones aplicadas → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -713,9 +737,9 @@
       "numero": 20,
       "titulo": "SECOIR, Controversias, Plástica, Curso Luis, SEOPP y CEM",
       "paginas": "26",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["textos/26 Cartel Fdez-Vega"],
         "correcciones": [],
@@ -746,7 +770,8 @@
         { "fecha": "2026-12-24", "texto": "En la PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar. La página lleva los carteles Fernández-Vega y Controversias, el hueco «CARTEL / CEM» y 3 ofertas de empleo: Ceuta, Baleares y Puertollano.", "tipo": "info" },
         { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Rematar la pág. 26 con los carteles; falta el de CEM (pendiente de Carlota) — En el periódico completo del 23-12 la página aún lleva el hueco «CARTEL / CEM»." },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -754,9 +779,9 @@
       "numero": 21,
       "titulo": "Calendario",
       "paginas": "27",
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": [],
         "correcciones": [],
@@ -777,7 +802,8 @@
         { "fecha": "2026-12-24", "texto": "Calendario actualizado (24-12): de enero a abril de 2027; PDF completo «PDFs/Informacion Oftalmologica n.6 2026 V2.pdf» (24-12 13:46, 28 págs.), aún sin enviar.", "tipo": "info" },
         { "fecha": "2026-12-24", "texto": "Fase: Sin original → Maquetado" },
         { "fecha": "2026-12-29", "texto": "Periódico completo V3 («PDFs/Informacion Oftalmologica n.6 2026 V3.pdf», 28 págs.) enviado a Carlota y Juan Manuel el 28-12 a las 16:37 con sus correcciones; Juan Manuel lo aprueba (28-12 19:02): «con esto cerramos 2026»." },
-        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-29", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     },
     {
@@ -786,9 +812,9 @@
       "titulo": "Alcon publi (contraportada)",
       "paginas": "28",
       "publicidad": true,
-      "fase": "ok_autores",
+      "fase": "terminado",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-23 10:17:00",
+      "fase_a_mano": "2026-12-30 20:42:21",
       "carpetas": {
         "originales": ["publis/IO-Alcon-Unity-Contra-28x40-PRINT.pdf"],
         "correcciones": [],
@@ -809,7 +835,8 @@
         { "fecha": "2026-12-18", "texto": "Hoja de publicidad de Marilyn («publicidad IO 6», 18-12 13:16; guardada como «PUBLICIDAD Nº 6 2026.doc»): contraportada ALCON, UNITY, mismo anuncio que el número anterior. En el Nº 5 es «05-SEPTIEMBRE-OCTUBRE 2026/PAGINA 32 ALCON.indd» (PDF en «pdfs imprenta/PAGINA 32 ALCON.pdf»)." },
         { "fecha": "2026-12-18", "texto": "Fase: Word recibido → Maquetado" },
         { "fecha": "2026-12-18", "texto": "«PAGINA 28 ALCON_publi.indd»: copia de «PAGINA 32 ALCON.indd» del Nº 5, con el anuncio «IO-Alcon-Unity-Contra-28x40-PRINT.pdf» copiado del Nº 4 a «publis/» y revinculado ahí; numeración automática (la del libro) y añadida al final de «Informacion Oftalmologica n.6 2026.indb»." },
-        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" }
+        { "fecha": "2026-12-23", "texto": "Fase: Maquetado → OK Autores" },
+        { "fecha": "2026-12-30", "texto": "Fase: OK Autores → Terminado" }
       ]
     }
   ]
