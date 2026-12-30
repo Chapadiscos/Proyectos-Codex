@@ -141,9 +141,9 @@
       "titulo": "Anomalías del desarrollo. Glaucoma congénito",
       "parte": 2,
       "autores": "Jesús Téllez Vázquez",
-      "fase": "en_maquetacion",
+      "fase": "galerada",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 00:02:43",
+      "fase_a_mano": "2026-12-30 11:09:45",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 5"],
         "correcciones": [],
@@ -165,7 +165,8 @@
         { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Descargar de Google Drive las 34 figuras del capítulo 5 — Enlaces en el correo de Josefina «CAPÍTULO 5 - Congénito» (28-12 21:07). Guardarlas en «REVISADOS/Capitulo 5»." },
         { "fecha": "2026-12-29", "texto": "Las 34 figuras de Google Drive, descargadas y guardadas en «REVISADOS/Capitulo 5» (5.1 a 5.13, más «5.6 edit», «5.7 edit» y «5.8 edit»).", "tipo": "info" },
         { "fecha": "2026-12-29", "texto": "Fase: Word recibido → Galerada (automático: galerada hecha en Crear publicación)" },
-        { "fecha": "2026-12-29", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" }
+        { "fecha": "2026-12-29", "texto": "Fase: Galerada → Maquetado (automático: «Finalizar» hecho en Crear publicación)" },
+        { "fecha": "2026-12-30", "texto": "Fase: Maquetado → Galerada" }
       ]
     },
     {
@@ -392,7 +393,8 @@
       "autores": "",
       "fase": "en_maquetacion",
       "fase_confirmada": true,
-      "fase_a_mano": "2026-12-29 15:35:17",
+      "fase_a_mano": "2026-12-30 20:40:16",
+      "version_enviada": "V1",
       "carpetas": {
         "originales": ["REVISADOS/Capitulo 12"],
         "correcciones": [],
@@ -406,11 +408,15 @@
         ]
       },
       "correo": {
-        "asuntos": ["CAPÍTULO 12 - Lentes gonioscópicas"],
-        "hilos": [20257]
+        "asuntos": [
+          "CAPÍTULO 12 - Lentes gonioscópicas",
+          "CAPÍTULO 12 - Lentes gonioscópicas y gonioscopia quirúrgica"
+        ],
+        "hilos": [20257, 21718]
       },
       "avisos": [
-        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Enlace Anexo (Tablas) y otras secciones del capítulo y libro", "mio": true }
+        { "tipo": "pendiente_mio", "fecha": "2026-12-29", "texto": "Enlace Anexo (Tablas) y otras secciones del capítulo y libro", "mio": true },
+        { "tipo": "esperando_autor", "fecha": "2026-12-30", "texto": "Aprobación de las tablas del Anexo (A1 y A2)", "detalle": "PDF «12 SEG 2027 Anexo.pdf» enviado el 30-12 13:26. Con el visto bueno: subirlo y poner el enlace QR en el capítulo 12." }
       ],
       "notas": [
         { "fecha": "2026-12-14", "texto": "El Word se llama «CAPÍTULO 13 V3.docx» (se renumera 13→12). Recibido el 5-12; «Modificaciones» el 13-12." },
@@ -430,7 +436,12 @@
         { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Hay enlaces a otros apartados y capítulos dentro del texto. Comprobar — Revisadas en el PDF nuevo: todas bien salvo dos con la numeración antigua (pág. 75)." },
         { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Corregir dos llamadas con la numeración antigua (pág. 75, tabla 12.8, «Córnea turbia») — Usuario: corregida la página 75; la 74 está bien." },
         { "fecha": "2026-12-29", "texto": "Resuelto (pendiente mío): Enlaces a vídeo y Anexo. También hay hipervinculos a otras secciones del libro" },
-        { "fecha": "2026-12-29", "texto": "PDF «(Nueva numeracion)» rehecho (29-12 21:32, folios 87–103) con las llamadas corregidas: «Vídeo 12.3», «Apartado 12.9»; «Apartado» en mayúscula en todo el capítulo.", "tipo": "info" }
+        { "fecha": "2026-12-29", "texto": "PDF «(Nueva numeracion)» rehecho (29-12 21:32, folios 87–103) con las llamadas corregidas: «Vídeo 12.3», «Apartado 12.9»; «Apartado» en mayúscula en todo el capítulo.", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Fase: Maquetado → Enviado al autor (automático: correo del 30-12-26 13:26 mío, Enviado PDF)" },
+        { "fecha": "2026-12-30", "texto": "Josefina (30-12 00:28) manda las tablas que faltaban: «Tablas_del_capitulo.docx» (en REVISADOS/Capitulo 12). Las tablas A1 y A2, las del QR, son sus 4 últimas páginas.", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Anexo maquetado aparte: «12 SEG 2027 Anexo.indd» y su PDF (30-12 11:04, 8 págs.). Enviado a Josefina el 30-12 13:26 para que lo apruebe. Con su visto bueno se sube a la red para el enlace QR del capítulo 12.", "tipo": "info" },
+        { "fecha": "2026-12-30", "texto": "Fase: Enviado al autor → Maquetado" },
+        { "fecha": "2026-12-30", "texto": "El correo del 30-12 13:26 solo llevaba el PDF del Anexo para aprobar, no el capítulo: el capítulo con la numeración nueva aún no se ha enviado.", "tipo": "info" }
       ]
     },
     {
