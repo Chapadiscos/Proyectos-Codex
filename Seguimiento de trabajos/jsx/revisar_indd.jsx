@@ -19,7 +19,37 @@
     function ignorar(n) { return n == "Risk word" || /^VH\s*\u00B7/.test(n); }
     var RE_QR = /c[oó]digos?\s+QR/gi;
     // Referencias a otros capítulos: «capítulo 12», «capítulos 5 y 6», «cap. 3» (no los títulos «CAPÍTULO 3»)
-    var RE_CAP = /\b(cap[íi]tulos?|cap\.)\s+(\d+)((\s*(,|y|e|-|–|a)\s*\d+)*)/gi;
+    // Y también (2026-12-30): apartados («apartado 12.7.3»), figuras, tablas y vídeos con número de capítulo
+    // («Figura 7.6», «Vídeo 13.3»; la app deja solo las de otros capítulos) y anexos.
+    var RE_REFS = [
+        { tipo: "capitulo", re: /\b(cap[íi]tulos?|cap\.)\s+(\d+)((\s*(,|y|e|-|–|a)\s*\d+)*)/gi },
+        { tipo: "apartado", re: /\b(apartados?|secci[oó]n|secciones|ep[ií]grafes?)\s+(\d+(\.\d+)*)((\s*(,|y|e|-|–|a)\s*\d+(\.\d+)*)*)/gi },
+        { tipo: "figura", re: /\b(figuras?|figs?\.|tablas?|v[íi]deos?)\s+(\d+\.\d+[a-zA-Z]?)((\s*(,|y|e|-|–|a)\s*(\d+\.)?\d+[a-zA-Z]?)*)/gi },
+        { tipo: "anexo", re: /\b(anexos?)\b(\s+([IVX]+|\d+|[A-Z])\b)?/gi }
+    ];
+    // Números de capítulo a los que apunta una referencia: «12.7.3» → 12; «7.6 y 7.8» → 7; «apartado 9» → ninguno
+    function capitulosDe(tipo, m) {
+        var r = [];
+        if (tipo == "capitulo") {
+            var ns = (m[2] + m[3]).match(/\d+/g);
+            for (var i = 0; i < ns.length; i++) r.push(parseInt(ns[i], 10));
+        } else if (tipo == "apartado" || tipo == "figura") {
+            var todos = m[0].match(/\d+\.\d+/g) || [];
+            for (var j = 0; j < todos.length; j++) {
+                var n = parseInt(todos[j], 10), ya = false;
+                for (var k = 0; k < r.length; k++) if (r[k] == n) ya = true;
+                if (!ya) r.push(n);
+            }
+        }
+        return r;
+    }
+    // «figura», «tabla» o «video» según la palabra
+    function tipoDe(tipo, palabra) {
+        if (tipo != "figura") return tipo;
+        if (/^tab/i.test(palabra)) return "tabla";
+        if (/^v/i.test(palabra)) return "video";
+        return "figura";
+    }
 
     function json(v) {
         if (v === null || v === undefined) return "null";
@@ -294,26 +324,35 @@
                     var sq = sec(mq); if (sq) sq.qr.push(pg);
                 }
             }
-            // Referencias a capítulos: ¿tienen ya hipervínculo o referencia cruzada?
-            RE_CAP.lastIndex = 0;
-            while ((m = RE_CAP.exec(texto)) !== null) {
-                if (m[1] == m[1].toUpperCase() && m[1].length > 4) continue;   // «CAPÍTULO 3»: un título
-                // Citas de la bibliografía («Springer; 2006. Capítulo 2», «En: …»): no son capítulos de este libro
-                var antes = texto.substring(Math.max(0, m.index - 160), m.index).split(/[\r\n]/).pop();
-                if (/\b(1[89]|20)\d{2}[a-z]?\s*[.;:,)]\s*$/.test(antes) || /(\bEn:|\bIn:|\bEds?\.|\bpp\.|\bed\.)/i.test(antes)) continue;
-                try { if (/biblio|referenc|lectura/i.test(cont.characters[m.index].appliedParagraphStyle.name)) continue; } catch (e) {}
-                var nums = (m[2] + m[3]).match(/\d+/g), pgr = "?", enl = false, mr = null;
-                try {
-                    mr = cont.characters[m.index].parentTextFrames[0];
-                    pgr = paginaDe(mr);
-                    enl = enlazada(cont, m.index, m.index + m[0].length);
-                } catch (e) {}
-                if (pgr == "mesa" || pgr.indexOf("maestra") == 0) continue;
-                var ref = { texto: m[0], capitulos: [], pagina: pgr, enlazado: enl,
-                            contexto: texto.substr(Math.max(0, m.index - 45), m[0].length + 90).replace(/[\r\n\t]+/g, " ") };
-                for (var q = 0; q < nums.length; q++) ref.capitulos.push(parseInt(nums[q], 10));
-                r.referencias.push(ref);
-                var sr = sec(mr); if (sr) sr.referencias.push(ref);
+            // Referencias (capítulos, apartados, figuras/tablas/vídeos, anexos): ¿tienen ya hipervínculo o referencia cruzada?
+            for (var rr = 0; rr < RE_REFS.length; rr++) {
+                var RE = RE_REFS[rr].re, tipo0 = RE_REFS[rr].tipo;
+                RE.lastIndex = 0;
+                while ((m = RE.exec(texto)) !== null) {
+                    if (m[1] == m[1].toUpperCase() && m[1].length > 4) continue;   // «CAPÍTULO 3», «ANEXO»: un título
+                    // Citas de la bibliografía («Springer; 2006. Capítulo 2», «En: …»): no son capítulos de este libro
+                    // (en ExtendScript, "".split() da [] y pop() undefined: de ahí el || "")
+                    var antes = texto.substring(Math.max(0, m.index - 160), m.index).split(/[\r\n]/).pop() || "";
+                    if (/\b(1[89]|20)\d{2}[a-z]?\s*[.;:,)]\s*$/.test(antes) || /(\bEn:|\bIn:|\bEds?\.|\bpp\.|\bed\.)/i.test(antes)) continue;
+                    try { if (/biblio|referenc|lectura/i.test(cont.characters[m.index].appliedParagraphStyle.name)) continue; } catch (e) {}
+                    if (tipo0 == "anexo") {
+                        // Un párrafo que es solo «Anexo 1» es el título del anexo, no una referencia
+                        var despues = texto.substring(m.index + m[0].length).split(/[\r\n]/)[0] || "";
+                        // (y «Anexo. Catálogo de…» al principio del párrafo, también)
+                        if (antes.replace(/\s/g, "") == "" && (despues.replace(/[\s.:]/g, "").length < 3 || /^[.:]/.test(despues))) continue;
+                    }
+                    var pgr = "?", enl = false, mr = null;
+                    try {
+                        mr = cont.characters[m.index].parentTextFrames[0];
+                        pgr = paginaDe(mr);
+                        enl = enlazada(cont, m.index, m.index + m[0].length);
+                    } catch (e) {}
+                    if (pgr == "mesa" || pgr.indexOf("maestra") == 0) continue;
+                    var ref = { tipo: tipoDe(tipo0, m[1]), texto: m[0], capitulos: capitulosDe(tipo0, m), pagina: pgr, enlazado: enl,
+                                contexto: texto.substr(Math.max(0, m.index - 45), m[0].length + 90).replace(/[\r\n\t]+/g, " ") };
+                    r.referencias.push(ref);
+                    var sr = sec(mr); if (sr) sr.referencias.push(ref);
+                }
             }
             if (!hayCondiciones) continue;
             var tr = cont.textStyleRanges, n;

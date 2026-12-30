@@ -887,7 +887,8 @@ struct VistaTrabajo: View {
                 TableColumn("Avisos") { p in
                     CeldaAvisos(avisos: p.avisos, videos: almacen.correo(docID, p.id)?.enlacesVideos != nil ? 0
                                                           : almacen.disco(docID, p.id)?.videos.count ?? 0,
-                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id), libro: t.tipo == "libro").pendientes.count,
+                                enlaces: estadoReferencias(almacen.disco(docID, p.id), almacen.indd(docID, p.id), libro: t.tipo == "libro",
+                                                           propio: p.sinNumero == true ? nil : p.numero).pendientes.count,
                                 qr: almacen.indd(docID, p.id)?.videosPendientes ?? [],
                                 sueltos: almacen.sueltos(docID, p.id), docID: docID, pieza: p,
                                 porGuardar: almacen.correo(docID, p.id)?.videosPorGuardar ?? [],
@@ -1274,7 +1275,7 @@ struct CeldaAvisos: View {
             }
             if enlaces > 0 {
                 Label("\(enlaces)", systemImage: "link.badge.plus").foregroundStyle(.orange)
-                    .help("\(enlaces) referencia\(enlaces == 1 ? "" : "s") a otros capítulos pendiente\(enlaces == 1 ? "" : "s") de enlazar en InDesign")
+                    .help("\(enlaces) referencia\(enlaces == 1 ? "" : "s") (capítulos, apartados, figuras, tablas, vídeos o anexos) pendiente\(enlaces == 1 ? "" : "s") de enlazar en InDesign")
             }
             if videos > 0 {
                 if let r = enlacesRecibidos {
@@ -1364,6 +1365,7 @@ struct DetallePieza: View {
     @AppStorage("detalleTecnicoAbierto") private var tecnicoAbierto = false
 
     var body: some View {
+        ScrollViewReader { desplazar in
         Form {
             if periodico {
                 Section {
@@ -1408,7 +1410,17 @@ struct DetallePieza: View {
                 if let desde = desdeFase { Text("En esta fase desde el \(desde)").font(.caption).foregroundStyle(.secondary) }
                 LineaCorreo(estado: estadoCorreo)
                 ForEach(Array(alertas.enumerated()), id: \.offset) { _, a in
-                    Label(a.texto, systemImage: a.icono).foregroundStyle(a.color)
+                    if let destino = a.destino {
+                        Button {
+                            withAnimation { desplazar.scrollTo(destino, anchor: .top) }
+                        } label: {
+                            Label(a.texto, systemImage: a.icono).foregroundStyle(a.color)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Ir a la lista, con «Mostrar en InDesign» en cada una")
+                    } else {
+                        Label(a.texto, systemImage: a.icono).foregroundStyle(a.color)
+                    }
                 }
                 if let i = disco?.indd {
                     Button {
@@ -1490,6 +1502,13 @@ struct DetallePieza: View {
                     .frame(width: 380)
                 }
             } header: { Text("Avisos") }
+
+            // Justo debajo de Avisos (usuario, 2026-12-30: abajo del todo no se encontraba); «Referencias sin enlazar» lleva aquí
+            let refs = estadoReferencias(disco, indd, libro: libro, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero)
+            if !refs.lista.isEmpty {
+                SeccionReferencias(estado: refs, titulos: titulos, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero, ruta: indd?.ruta)
+                    .id("referencias")
+            }
 
             let ps = propuestas(pieza, disco, estadoCorreo)
             if !ps.isEmpty {
@@ -1658,11 +1677,6 @@ struct DetallePieza: View {
 
             if let x = indd { SeccionInDesign(x: x, actual: x.fechaArchivo == disco?.indd?.fecha, marcasRecorridas: disco?.pasos["marcas"] != nil) }
 
-            let refs = estadoReferencias(disco, indd, libro: libro)
-            if !refs.lista.isEmpty {
-                SeccionReferencias(estado: refs, titulos: titulos, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero)
-            }
-
             if let d = disco, !d.pasos.isEmpty || d.indd != nil && !d.inddPlantilla {
                 Section("Crear Publicación") {
                     ForEach(pasosCrearPublicacion, id: \.clave) { paso in
@@ -1693,6 +1707,7 @@ struct DetallePieza: View {
             }
         }
         .formStyle(.grouped)
+        }
     }
 
     /// Fecha de la última nota de cambio de fase (o del cambio a mano).
@@ -1703,7 +1718,7 @@ struct DetallePieza: View {
         return pieza.faseAMano.map { fechaLegible(String($0.prefix(10))) }
     }
 
-    struct Alerta { let texto: String; let icono: String; let color: Color }
+    struct Alerta { let texto: String; let icono: String; let color: Color; var destino: String? = nil }
 
     /// Lo que hay que mirar de las secciones técnicas (plegadas abajo), en una línea cada cosa.
     var alertas: [Alerta] {
@@ -1732,8 +1747,8 @@ struct DetallePieza: View {
                 if x.sinGuardar == true { r.append(Alerta(texto: "Abierto en InDesign con cambios sin guardar", icono: "pencil.circle", color: .orange)) }
             }
         }
-        let refs = estadoReferencias(disco, indd, libro: libro).pendientes
-        if !refs.isEmpty { r.append(Alerta(texto: "Referencias a otros capítulos sin enlazar: \(refs.count)", icono: "link.badge.plus", color: .orange)) }
+        let refs = estadoReferencias(disco, indd, libro: libro, propio: pieza.sinNumero == true || periodico ? nil : pieza.numero).pendientes
+        if !refs.isEmpty { r.append(Alerta(texto: "Referencias sin enlazar: \(refs.count)", icono: "link.badge.plus", color: .orange, destino: "referencias")) }
         return r
     }
 

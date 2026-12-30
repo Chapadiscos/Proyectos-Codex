@@ -14,6 +14,7 @@
     for (var k = 0; k < todos.length; k++) if (todos[k].id == id) { obj = todos[k]; break; }
     if (!obj) return "No encuentro el objeto (¿ha cambiado el documento desde la revisión?)";
     app.activeDocument = d;
+    try { d.layoutWindows[0].bringToFront(); } catch (e) {}   // su ventana, delante
     var sp = obj; while (sp && !(sp instanceof Spread) && !(sp instanceof MasterSpread)) sp = sp.parent;
     try { if (sp) app.activeWindow.activeSpread = sp; } catch (e) {}
     d.select(obj);

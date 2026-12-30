@@ -202,32 +202,65 @@ func leerConInDesign(_ rutas: [String: String], secciones: [String: String] = [:
 /// Selecciona un objeto de un .indd en InDesign 2027 y lo encaja en la ventana (abre InDesign y el
 /// documento si hace falta). Devuelve un texto de error o nil.
 func mostrarEnInDesign(ruta: String, id: Int) async -> String? {
-    if !inDesignAbierto() { guard await abrirInDesign() else { return "No he podido abrir InDesign 2027." } }
-    let jsx = proyecto.appendingPathComponent("jsx/mostrar_en_indesign.jsx")
+    await ejecutarParaMostrar("mostrar_en_indesign.jsx", [ruta, "\(id)"])
+}
+
+/// Selecciona en InDesign un trozo de texto (una referencia por enlazar) y lo encaja en la ventana.
+/// Se busca por el texto y su contexto, porque el documento puede haber cambiado desde la revisión.
+func mostrarTextoEnInDesign(ruta: String, texto: String, contexto: String, pagina: String?) async -> String? {
+    await ejecutarParaMostrar("mostrar_texto_en_indesign.jsx", [ruta, texto, contexto, pagina ?? ""])
+}
+
+/// Ejecuta un .jsx en InDesign 2027 (texto del script); devuelve lo que devuelve el script o el error.
+private func doScriptInDesign(_ codigo: String, timeout: Int = 300) -> (ok: Bool, salida: String) {
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Seguimiento-\(UUID().uuidString).jsx")
-    func js(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
-    do {
-        try "app.doScript(File(\"\(js(jsx.path))\"), ScriptLanguage.JAVASCRIPT, [\"\(js(ruta))\", \"\(id)\"]);"
-            .write(to: tmp, atomically: true, encoding: .utf8)
-    } catch { return error.localizedDescription }
+    do { try codigo.write(to: tmp, atomically: true, encoding: .utf8) } catch { return (false, error.localizedDescription) }
     defer { try? FileManager.default.removeItem(at: tmp) }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    p.arguments = ["-e", "with timeout of 300 seconds", "-e",
+    p.arguments = ["-e", "with timeout of \(timeout) seconds", "-e",
                    "tell application \"\(rutaInDesign)\" to do script (POSIX file \"\(tmp.path)\") language javascript",
                    "-e", "end timeout"]
     let out = Pipe(), err = Pipe(); p.standardOutput = out; p.standardError = err
-    do { try p.run() } catch { return error.localizedDescription }
+    do { try p.run() } catch { return (false, error.localizedDescription) }
     p.waitUntilExit()
     let r = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if p.terminationStatus != 0 {
-        return String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Error de InDesign"
+        return (false, String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Error de InDesign")
     }
-    if r != "ok" { return r }
+    return (true, r)
+}
+
+private func ejecutarParaMostrar(_ script: String, _ args: [String]) async -> String? {
+    var recienAbierto = false
+    if !inDesignAbierto() {
+        guard await abrirInDesign() else { return "No he podido abrir InDesign 2027." }
+        recienAbierto = true
+    }
+    // InDesign delante ANTES del script: recién arrancado y en segundo plano, abría el documento y llegaba a la
+    // página, pero la selección se perdía (se veía la página entera sin nada seleccionado; usuario, 2026-12-30)
     await MainActor.run {
         NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == rutaInDesign }?.activate()
     }
-    return nil
+    try? await Task.sleep(for: .milliseconds(recienAbierto ? 2000 : 300))
+    let jsx = proyecto.appendingPathComponent("jsx/\(script)")
+    func js(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: "\r", with: "\\r")
+            // Lo que no es ASCII, como \uXXXX: el .jsx temporal no lleva BOM y ExtendScript podría leerlo en otra codificación
+            .utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : String(format: "\\u%04X", $0) }.joined()
+    }
+    let llamada = "app.doScript(File(\"\(js(jsx.path))\"), ScriptLanguage.JAVASCRIPT, [\(args.map { "\"\(js($0))\"" }.joined(separator: ", "))]);"
+    // Hasta 2 intentos: si el script dice «ok» pero no ha quedado nada seleccionado, se repite una vez
+    for intento in 1...2 {
+        let (ok, r) = doScriptInDesign(llamada)
+        if !ok { return r }
+        if r != "ok" { return r }
+        let (ok2, sel) = doScriptInDesign("app.selection.length > 0 ? 'si' : 'no';", timeout: 30)
+        if !ok2 || sel == "si" { return nil }
+        if intento == 1 { try? await Task.sleep(for: .seconds(2)) }
+    }
+    return "InDesign ha ido a la página pero no ha dejado el texto seleccionado; vuelve a pulsar «Mostrar en InDesign»."
 }
 
 // MARK: - Pasos de Crear Publicación
