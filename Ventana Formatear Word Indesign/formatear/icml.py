@@ -128,6 +128,7 @@ class Generador:
         self.n_dudas = 0
         self.registro = []      # cada duda con su texto y su motivo (informes/<capítulo>-marcas.json)
         self.con_notas = conf.get('dudas', {}).get('notas', False)
+        self.enlaces = []       # hipervínculos del Word: (Self de su HyperlinkTextSource, dirección)
 
     # ---- piezas -------------------------------------------------------------
     def estilo_caracter(self, t):
@@ -172,11 +173,13 @@ class Generador:
             duda = t.duda or duda_extra
             if t.duda:
                 self.anotar(t.duda, t.texto)
-            return '<CharacterStyleRange AppliedCharacterStyle=%s%s><Content>%s</Content></CharacterStyleRange>' % (
+            return '<CharacterStyleRange AppliedCharacterStyle=%s%s>%s</CharacterStyleRange>' % (
                 quoteattr(ref_estilo('CharacterStyle', estilo)),
                 (' AppliedConditions=%s' % quoteattr(ref_condicion(condicion(duda)))) if duda else '',
-                escape(t.texto))
+                self.enlace('<Content>%s</Content>' % escape(t.texto), t))
         estilo = self.estilo_caracter(t)
+        if t.url and not estilo and self.caracter.get('hipervinculo'):
+            estilo = self.caracter['hipervinculo']     # [caracter] hipervinculo: el del libro
         attrs = ' AppliedCharacterStyle=%s' % quoteattr(ref_estilo('CharacterStyle', estilo) if estilo else SIN_ESTILO)
         if estilo:
             self.usados_c.add(estilo)
@@ -191,7 +194,39 @@ class Generador:
             self.anotar(t.duda, texto)
         contenido = '<Content>%s</Content>' % escape(texto)
         contenido = contenido.replace(SANGRAR_AQUI, '<?ACE 7?>')     # dentro de <Content>, como InDesign
+        contenido = self.enlace(contenido, t)
         return '<CharacterStyleRange%s>%s%s</CharacterStyleRange>' % (attrs, nota, contenido)
+
+    def enlace(self, contenido, t):
+        """El texto de un hipervínculo del Word, dentro de su HyperlinkTextSource: al colocar el
+        ICML, InDesign crea el hipervínculo (y reutiliza el destino si la dirección se repite)."""
+        if not t.url:
+            return contenido
+        src = 'hts_word_%d' % (len(self.enlaces) + 1)
+        self.enlaces.append((src, t.url))
+        return '<HyperlinkTextSource Self="%s" Name="Hipervínculo del Word %d" Hidden="false">%s</HyperlinkTextSource>' % (
+            src, len(self.enlaces), contenido)
+
+    def defs_enlaces(self, cuerpo):
+        """Destinos e hipervínculos de los HyperlinkTextSource que lleva este ICML."""
+        # InDesign junta los destinos de distintos ICML por DestinationUniqueKey: la clave sale de
+        # la dirección (misma dirección → mismo destino; con 1, 2, 3… en cada ICML se mezclaban).
+        import zlib
+        usados = [(src, url) for src, url in self.enlaces if '"%s"' % src in cuerpo]
+        destinos, antes, despues = {}, [], []
+        for src, url in usados:
+            if url not in destinos:
+                destinos[url] = 'HyperlinkURLDestination/url_word_%d' % (len(destinos) + 1)
+                antes.append('<HyperlinkURLDestination Self=%s Name=%s DestinationURL=%s Hidden="false" '
+                             'DestinationUniqueKey="%d"/>' % (quoteattr(destinos[url]), quoteattr(url[:250]),
+                                                              quoteattr(url), 100000000 + zlib.crc32(url.encode()) % 900000000))
+            n = src.rsplit('_', 1)[1]
+            despues.append('<Hyperlink Self="hl_word_%s" Name="Hipervínculo del Word %s" Source="%s" Visible="false" '
+                           'Highlight="None" Width="Thin" BorderStyle="Solid" Hidden="false" DestinationUniqueKey="%d">'
+                           '<Properties><BorderColor type="enumeration">Black</BorderColor>'
+                           '<Destination type="object">%s</Destination></Properties></Hyperlink>' % (
+                               n, n, src, 100000000 + zlib.crc32(('%s|%s' % (n, url)).encode()) % 900000000, destinos[url]))
+        return ''.join(antes), ''.join(despues)
 
     def anotar(self, motivo, texto):
         """Apunta una duda para la ventana «Recorrer marcas» (el nombre de la condición, ya con
@@ -558,6 +593,7 @@ class Generador:
                       if getattr(self, 'usa_lista_propia', False) else '')
         defs_c = ''.join('<CharacterStyle Self=%s Name=%s/>' % (
             quoteattr(ref_estilo('CharacterStyle', n)), quoteattr(n)) for n in sorted(self.usados_c))
+        destinos, hipervinculos = self.defs_enlaces(cuerpo)
         return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
                 '<?aid style="50" type="snippet" readerVersion="6.0" featureSet="513" product="8.0(370)" ?>\n'
                 '<?aid SnippetType="InCopyInterchange"?>\n'
@@ -565,9 +601,11 @@ class Generador:
                 '%s%s\n'
                 '<RootCharacterStyleGroup Self="rcs"><CharacterStyle Self="%s" Name="$ID/[No character style]"/>'
                 '%s</RootCharacterStyleGroup>\n'
-                '<RootParagraphStyleGroup Self="rps">%s</RootParagraphStyleGroup>\n'
+                '<RootParagraphStyleGroup Self="rps">%s</RootParagraphStyleGroup>\n%s'
                 '<Story Self="historia" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n">\n'
-                '%s\n</Story>\n</Document>\n') % (defs_cond, defs_lista, SIN_ESTILO, defs_c, ''.join(defs_p), cuerpo)
+                '%s\n</Story>\n%s</Document>\n') % (defs_cond, defs_lista, SIN_ESTILO, defs_c, ''.join(defs_p),
+                                                   destinos + '\n' if destinos else '', cuerpo,
+                                                   hipervinculos + '\n' if hipervinculos else '')
 
 
 ALFABETOS_RAROS = ('HEBREW', 'ARABIC', 'CYRILLIC', 'CJK', 'HANGUL', 'THAI', 'DEVANAGARI')

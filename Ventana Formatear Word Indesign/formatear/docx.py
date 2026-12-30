@@ -30,6 +30,7 @@ class Trozo:
     pt: float = 0.0
     nota: int = 0          # número de nota final si el trozo es su llamada
     duda: str = ''         # motivo, si este trozo concreto hay que revisarlo en InDesign
+    url: str = ''          # dirección de su hipervínculo en el Word (se crea también en InDesign)
 
 
 @dataclass
@@ -57,6 +58,16 @@ class Tabla:
     indice: int = 0
     combinadas: list = field(default_factory=list)  # filas → celdas → (columnas que ocupa, 'restart'|'continue'|'')
     anchos: list = field(default_factory=list)      # ancho de cada columna de la rejilla, en twips
+
+
+def _url_de_campo(instr):
+    """Dirección de un campo de Word «HYPERLINK "https://…" \\o "…"», o '' si no es un enlace
+    externo (los «HYPERLINK \\l marcador» son vínculos dentro del propio Word)."""
+    m = re.match(r'\s*HYPERLINK\s+"([^"]+)"', instr)
+    if not m:
+        return ''
+    url = m.group(1)
+    return url if url.startswith(('http://', 'https://', 'mailto:')) else ''
 
 
 def _val(el, tag, defecto=None):
@@ -90,6 +101,9 @@ class Documento:
         self._leer_numeracion()
         self.bloques = []
         self.notas_finales = {}   # id → número ordinal de la nota
+        self._url = ''            # hipervínculo del Word en el que se está leyendo
+        self._campo = None        # instrucción del campo de Word que se está leyendo (HYPERLINK …)
+        self._url_campo = ''      # dirección del campo HYPERLINK cuyo resultado se está leyendo
         self._leer_cuerpo()
 
     # ---- estilos --------------------------------------------------------
@@ -269,7 +283,7 @@ class Documento:
         unidos = []
         for t in par.trozos:
             if unidos and not t.nota and not unidos[-1].nota and \
-                    (t.b, t.i, t.u, t.pos, t.pt) == (unidos[-1].b, unidos[-1].i, unidos[-1].u, unidos[-1].pos, unidos[-1].pt):
+                    (t.b, t.i, t.u, t.pos, t.pt, t.url) == (unidos[-1].b, unidos[-1].i, unidos[-1].u, unidos[-1].pos, unidos[-1].pt, unidos[-1].url):
                 unidos[-1].texto += t.texto
             else:
                 unidos.append(t)
@@ -290,7 +304,15 @@ class Documento:
                 destino = rels.get(el.get(R + 'id') or '', '') if el.tag == W + 'hyperlink' else ''
                 if destino.startswith(('http://', 'https://')) and destino not in par.enlaces:
                     par.enlaces.append(destino)
+                # El texto del hipervínculo lleva su dirección (mailto: también) para crearlo en
+                # InDesign; los vínculos a marcadores del propio Word (w:anchor) no.
+                antes = self._url
+                if el.tag == W + 'fldSimple':
+                    destino = _url_de_campo(el.get(W + 'instr') or '')
+                if destino.startswith(('http://', 'https://', 'mailto:')):
+                    self._url = destino
                 self._runs(el, par, cadena_p, rels)
+                self._url = antes
             elif el.tag == W + 'sdt':
                 c = el.find(W + 'sdtContent')
                 if c is not None:
@@ -383,7 +405,20 @@ class Documento:
         f = self._formato(r.find(W + 'rPr'), cadena_p)
         texto = []
         for x in r:
-            if x.tag == W + 't':
+            if x.tag == W + 'fldChar':
+                # Campo HYPERLINK de Word: begin, instrucción, separate, texto visible, end.
+                tipo = x.get(W + 'fldCharType')
+                if tipo == 'begin':
+                    self._campo = ''
+                elif tipo == 'separate':
+                    self._url_campo = _url_de_campo(self._campo or '')
+                    self._campo = None
+                elif tipo == 'end':
+                    self._url_campo, self._campo = '', None
+            elif x.tag == W + 'instrText':
+                if self._campo is not None:
+                    self._campo += x.text or ''
+            elif x.tag == W + 't':
                 texto.append(x.text or '')
             elif x.tag == W + 'tab':
                 texto.append('\t')
@@ -410,7 +445,7 @@ class Documento:
                 for img in ([] if blips else x.iter(V + 'imagedata')):
                     par.imagenes.append(rels.get(img.get(R + 'id')) or '')
         if texto:
-            par.trozos.append(Trozo(''.join(texto), **f))
+            par.trozos.append(Trozo(''.join(texto), url=self._url or self._url_campo, **f))
 
     def imagen(self, ruta):
         return self.z.read(ruta)

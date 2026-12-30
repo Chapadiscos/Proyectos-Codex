@@ -50,6 +50,7 @@ signo_figura    = ":"        # detrás del número de figura: «Figura 4.1:» (e
 simbolos        = "→←↔⇒"       # caracteres que la fuente del texto no tiene
 estilo_simbolos = "Symbol"
 simbolos_superindice = "™®℠℗"   # al importar van con el estilo de superíndice (Super); © no, va a tamaño normal
+hipervinculo    = "Hipervinculo"   # texto de los hipervínculos del Word (se crean también en InDesign)
 
 # Estilos de párrafo cuya fuente no es la del texto: sus equivalentes de negrita y cursiva
 # (por grupo de estilos o nombre de estilo sin grupo). "" = no aplicar ese formato.

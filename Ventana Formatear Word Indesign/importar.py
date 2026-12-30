@@ -17,6 +17,7 @@ la página donde se citan por primera vez.
 """
 import argparse
 import glob
+import html
 import json
 import os
 import re
@@ -676,6 +677,18 @@ def preparar(docxs, conf, destino_dir, nombre, carpeta_indd=None):
             cuadros = dict(conf['cuadros'], muestra=color or conf['cuadros'].get('muestra', ''),
                            titulo=conf['parrafo'].get('cuadro_titulo', ''),
                            estilos=[conf['parrafo'].get(k, '') for k in ('cuadro_titulo', 'cuadro_rotulo', 'cuadro_texto')])
+    # Hipervínculos del Word del autor: se crean en InDesign (icml.Generador.enlace); se avisa de
+    # cuántos hay y de los que no han llegado a la maqueta (el texto se quitó o se movió).
+    en_word = set()
+    for d in docxs:
+        en_word |= direcciones_de_enlaces(convertidos.get(d, d))
+    creados = {u for _, u in gen.enlaces}
+    if en_word or creados:
+        avisos_texto.append('hipervínculos del Word: %d %s, creados en InDesign%s' % (
+            len(en_word), 'dirección' if len(en_word) == 1 else 'direcciones', ' (estilo «%s»)' % conf['caracter']['hipervinculo']
+            if conf['caracter'].get('hipervinculo') else ''))
+    for u in sorted(en_word - creados):
+        avisos_texto.append('hipervínculo del Word sin crear en InDesign (ponlo a mano): %s' % u)
     manifiesto = {
         'maqueta': os.path.join(AQUI, conf['maqueta']),
         'destino': nombre_indd,
@@ -886,6 +899,37 @@ def paginas_planillo(carpeta):
         return 0
     a, b = int(m.group(1)), int(m.group(2) or m.group(1))
     return b - a + 1 if 0 < b - a + 1 <= 16 else 0
+
+
+def direcciones_de_enlaces(ruta):
+    """Direcciones externas (http, https, mailto) de los hipervínculos de un .docx: los w:hyperlink
+    del cuerpo, las notas y los cuadros de texto, y los campos HYPERLINK."""
+    from formatear.docx import _url_de_campo
+    res = set()
+    try:
+        z = zipfile.ZipFile(ruta)
+    except (OSError, zipfile.BadZipFile):
+        return res
+    with z:
+        for nombre in z.namelist():
+            if not re.match(r'word/(document|footnotes|endnotes)\.xml$', nombre):
+                continue
+            xml = z.read(nombre).decode('utf-8', 'replace')
+            rels_n = 'word/_rels/%s.rels' % nombre.split('/')[-1]
+            rels = {}
+            if rels_n in z.namelist():
+                for m in re.finditer(r'<Relationship [^>]*>', z.read(rels_n).decode('utf-8', 'replace')):
+                    i, t = re.search(r'Id="([^"]+)"', m.group(0)), re.search(r'Target="([^"]+)"', m.group(0))
+                    if i and t:
+                        rels[i.group(1)] = html.unescape(t.group(1))
+            for m in re.finditer(r'<w:hyperlink [^>]*r:id="([^"]+)"', xml):
+                res.add(rels.get(m.group(1), ''))
+            for m in re.finditer(r'w:instr="([^"]*)"', xml):
+                res.add(_url_de_campo(html.unescape(m.group(1))))
+            instr = ''.join(re.findall(r'<w:instrText[^>]*>([^<]*)</w:instrText>', xml))
+            for m in re.finditer(r'HYPERLINK\s+"[^"]+"', html.unescape(instr)):
+                res.add(_url_de_campo(m.group(0)))
+    return {u for u in res if u.startswith(('http://', 'https://', 'mailto:'))}
 
 
 def main():
